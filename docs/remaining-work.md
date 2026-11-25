@@ -26,6 +26,7 @@ Review target date: ~28/10/2026. Each task: follow the `ihinga-new-page` skill, 
 - [x] Farmer settings simplified (Profile · Farm · Messages · Password, PillSelect, any crop can be added); custom "Other" report type; officer opens reports to review on the review page — 13/10/2026
 - [x] Cooperative dashboard "Needs you today" (Module 11): join requests from sign-up and Settings accepted into a group, per-group not-acknowledged with Remind / Told in person, officer advice and plan-ahead to pass on; typed actions, coordination note and duplicate message list removed — 13/10/2026
 - [x] Training lessons (Module 11): officer adds / edits / removes lessons, cooperative leader shares them with groups, farmers open them from the bell or Recommendations → Learn — 13/10/2026
+- [x] Sign-in brand block (IHINGA AI · Musanze District) is now a button that returns to the landing page from sign-in, sign-up, two-step, invite and forgot-password — 25/11/2026
 - [ ] Task 7 — Crop calendar gaps (Module 8)
 - [ ] Task 8 — Fix-in-code-later list (`docs/fix-in-code-later.md`)
 - [ ] Task 9 — Consistency pass across all roles + mobile (design self-check on every page)

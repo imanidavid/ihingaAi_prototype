@@ -268,6 +268,23 @@ export const SignInView: React.FC<SignInViewProps> = ({
     }, 350);
   };
 
+  // Logo + name. Shown as a link to the landing page on the sign-in hero.
+  const brandMark = (
+    <>
+      <div className="w-10 h-10 rounded-full bg-[#E4ECDB] flex items-center justify-center shadow-xs flex-shrink-0">
+        <Sprout className="w-5 h-5 text-[#1F4A34]" strokeWidth={2.25} />
+      </div>
+      <div className="flex flex-col">
+        <span className="text-[17px] font-bold tracking-tight text-white leading-tight">
+          IHINGA AI
+        </span>
+        <span className="text-[11px] text-[#E4ECDB] font-medium">
+          Musanze District
+        </span>
+      </div>
+    </>
+  );
+
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F4F6EF] text-[#17271D]">
       {/* ========================================================================= */}
@@ -291,21 +308,21 @@ export const SignInView: React.FC<SignInViewProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[#1F4A34] via-[#1F4A34]/55 to-[#1F4A34]/35" />
         </div>
 
-        {/* Brand Header */}
+        {/* Brand Header — clicking it returns to the landing page */}
         <div className="relative z-10 space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#E4ECDB] flex items-center justify-center shadow-xs flex-shrink-0">
-              <Sprout className="w-5 h-5 text-[#1F4A34]" strokeWidth={2.25} />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[17px] font-bold tracking-tight text-white leading-tight">
-                IHINGA AI
-              </span>
-              <span className="text-[11px] text-[#E4ECDB] font-medium">
-                Musanze District
-              </span>
-            </div>
-          </div>
+          {onBackToHome ? (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              aria-label="Back to home"
+              title="Back to home"
+              className="flex items-center gap-3 text-left cursor-pointer rounded-full transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E4ECDB]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F4A34]"
+            >
+              {brandMark}
+            </button>
+          ) : (
+            <div className="flex items-center gap-3">{brandMark}</div>
+          )}
         </div>
 
         {/* Hero Heading and Subheading */}
