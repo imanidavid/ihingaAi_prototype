@@ -2875,8 +2875,7 @@ export const LOW_RESPONSE_PCT = 50;
 /** Cooperative performance metrics, computed from the store. */
 export function computeCoopPerformance(
   members: CoopMember[],
-  groups: CoopGroup[],
-  messages: CoopMessage[]
+  groups: CoopGroup[]
 ) {
   const active30 = members.filter((m) => daysBeforeNow(m.lastActive) <= 30).length;
   const weeklyActive = COOP_ACTIVITY_WEEKS.map((w) => ({
@@ -2912,7 +2911,6 @@ export function computeCoopPerformance(
     deliveries,
     ackPct: deliveries > 0 ? Math.round((acknowledged / deliveries) * 100) : null,
     reportsThisSeason: groups.reduce((sum, g) => sum + g.reportsThisSeason, 0),
-    messagesSent: messages.length,
     byGroup,
   };
 }
@@ -3148,22 +3146,11 @@ export function lessonsForGroup(
 }
 
 // =========================================================================
-// COOPERATIVE MESSAGES — who receives what
+// BROADCASTS — who receives what
 // =========================================================================
-/** Does this cooperative message reach this member? (direct messages, their group, or all) */
-export function messageReachesMember(
-  message: CoopMessage,
-  member: CoopMember,
-  groupRecords: CoopGroupRecord[]
-): boolean {
-  if (message.recipientMemberIds && message.recipientMemberIds.length > 0) {
-    return message.recipientMemberIds.includes(member.id);
-  }
-  const groupName = groupRecords.find((g) => g.id === member.groupId)?.name.toLowerCase();
-  return message.groups.some((label) => {
-    const l = label.toLowerCase();
-    return l.startsWith('all') || (!!groupName && l.startsWith(groupName));
-  });
+/** Does this officer broadcast reach a farmer in this sector? */
+export function messageReachesSector(message: CoopMessage, sector: string): boolean {
+  return message.sectors.includes('All sectors') || message.sectors.includes(sector);
 }
 
 // =========================================================================
@@ -3218,50 +3205,63 @@ export const COOPERATIVE_DATA: CoopData = {
   },
 };
 
+// =========================================================================
+// BROADCASTS (store field `messages`) — sent by the agricultural officer from the Messages page
+// to one or more Musanze sectors (or all of them). Counts come from the admin sector register.
+// =========================================================================
+function broadcastFarmers(sectors: string[]): number {
+  if (sectors.includes('All sectors')) return totalRegisteredFarmers(INITIAL_SECTOR_REGISTER);
+  return sectors.reduce((sum, s) => sum + registeredFarmers(INITIAL_SECTOR_REGISTER, s), 0);
+}
+
+const OFFICER_BROADCAST_SENDER = {
+  senderName: OFFICER_DATA.profile.fullName,
+  senderRole: 'officer' as const,
+  senderCoop: OFFICER_DATA.profile.roleTitle,
+};
+
 export const INITIAL_COOP_MESSAGES: CoopMessage[] = [
   {
-    id: 'msg-coop-1',
-    senderName: 'Aline Uwimana',
-    senderCoop: 'Musanze Potato Growers Cooperative',
-    groups: ['All groups (186)'],
-    recipientCount: 186,
-    deliveredCount: 186,
-    channelSplit: { sms: 152, voice: 13, inApp: 21 },
-    channels: ['SMS', 'Voice', 'In-app'] as ('SMS' | 'Voice' | 'In-app')[],
+    id: 'msg-officer-1',
+    ...OFFICER_BROADCAST_SENDER,
+    sectors: ['All sectors'],
+    recipientCount: broadcastFarmers(['All sectors']),
+    deliveredCount: broadcastFarmers(['All sectors']),
+    channelSplit: computeChannelSplit(broadcastFarmers(['All sectors'])),
+    channels: ['SMS', 'Voice', 'In-app'],
     sentAt: '26/09 09:30',
-    messageEn: 'Seed potato distribution notice for Season 2026/27 A at Kinigi central store starts tomorrow 08:00.',
-    messageRw: "Kugabagaba imbuto y'ibirayi y'igihembwe 2026/27 A mu bubiko bukuru bwa Kinigi biratangira ejo saa mbiri za mugitondo.",
+    messageEn: 'Heavy rain from Tuesday 02:00. Clear terrace drains today and do not spray until the rain passes.',
+    messageRw: "Imvura nyinshi itangira kuwa kabiri saa munani. Sukuramo imiferege y'amazi kandi ntukore imiti kugeza imvura ishize.",
     isDemo: false,
   },
   {
-    id: 'msg-coop-2',
-    senderName: 'Aline Uwimana',
-    senderCoop: 'Musanze Potato Growers Cooperative',
-    groups: ['Kinigi growers (82)'],
-    recipientCount: 82,
-    deliveredCount: 82,
-    channelSplit: { sms: 67, voice: 6, inApp: 9 },
-    channels: ['SMS', 'Voice', 'In-app'] as ('SMS' | 'Voice' | 'In-app')[],
+    id: 'msg-officer-2',
+    ...OFFICER_BROADCAST_SENDER,
+    sectors: ['Kinigi', 'Muhoza'],
+    recipientCount: broadcastFarmers(['Kinigi', 'Muhoza']),
+    deliveredCount: broadcastFarmers(['Kinigi', 'Muhoza']),
+    channelSplit: computeChannelSplit(broadcastFarmers(['Kinigi', 'Muhoza'])),
+    channels: ['SMS', 'Voice', 'In-app'],
     sentAt: '24/09 15:00',
-    messageEn: 'Terrace drain clearance reminder before high-intensity downpours forecast from Monday.',
-    messageRw: "Kwibutsa gusukura imiferege y'amazi ku materasi mbere y'imvura nyinshi iteganyijwe kuwa mbere.",
+    messageEn: 'Late blight risk is high for potato. Check the lower leaves each morning and remove sick leaves.',
+    messageRw: "Ingorane y'indwara y'ibibara ku birayi ni nyinshi. Reba amababi yo hasi buri gitondo kandi ukureho abarwaye.",
     isDemo: false,
   },
   {
-    id: 'msg-coop-3',
-    senderName: 'Aline Uwimana',
-    senderCoop: 'Musanze Potato Growers Cooperative',
-    groups: ['Busogo & Muhoza growers (104)'],
-    recipientCount: 104,
-    deliveredCount: 104,
-    channelSplit: { sms: 85, voice: 7, inApp: 12 },
-    channels: ['SMS', 'Voice', 'In-app'] as ('SMS' | 'Voice' | 'In-app')[],
+    id: 'msg-officer-3',
+    ...OFFICER_BROADCAST_SENDER,
+    sectors: ['Busogo', 'Muhoza'],
+    recipientCount: broadcastFarmers(['Busogo', 'Muhoza']),
+    deliveredCount: broadcastFarmers(['Busogo', 'Muhoza']),
+    channelSplit: computeChannelSplit(broadcastFarmers(['Busogo', 'Muhoza'])),
+    channels: ['SMS', 'Voice', 'In-app'],
     sentAt: '21/09 10:15',
-    messageEn: 'Fungicide bulk purchasing deadline extended to Wednesday 17:00 at sector collection points.',
-    messageRw: "Igihe ntarengwa cyo kugurira hamwe imiti yo gutera cyongerewe kugeza kuwa gatatu 17:00.",
+    messageEn: 'Fungicide bulk buying closes Wednesday 17:00 at the sector collection points.',
+    messageRw: "Igihe cyo kugurira hamwe imiti yo gutera kirangira kuwa gatatu saa kumi n'imwe ku bigo by'umurenge.",
     isDemo: false,
   },
 ];
+
 
 
 

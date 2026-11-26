@@ -67,6 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'forecast', label: 'Risk forecast', icon: CloudRain },
     { id: 'warnings', label: 'Warnings', icon: AlertTriangle },
+    { id: 'messages', label: 'Messages', icon: MessageSquare },
     { id: 'observations', label: 'Observations', icon: Eye },
     { id: 'weather_data', label: 'Weather data', icon: CloudUpload },
     { id: 'training', label: 'Training', icon: GraduationCap },
@@ -77,7 +78,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const coopNavItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'members', label: 'Members & groups', icon: Users },
-    { id: 'messages', label: 'Messages', icon: MessageSquare },
     { id: 'meetings', label: 'Meetings', icon: CalendarDays },
     { id: 'training', label: 'Training', icon: GraduationCap },
     { id: 'settings', label: 'Settings', icon: Settings },

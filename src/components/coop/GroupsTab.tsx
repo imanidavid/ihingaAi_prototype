@@ -1,15 +1,14 @@
 import React from 'react';
-import { ArrowRight, FileText, MessageSquare, Plus, UserCheck, Users } from 'lucide-react';
+import { ArrowRight, FileText, Plus, UserCheck, Users } from 'lucide-react';
 import { CoopGroup } from '../../types';
 import { RISK_LEVEL_COLORS } from '../../data/musanzeData';
-import { CARD_CLASS, EmptyState, IconCircle, PRIMARY_BUTTON, SECONDARY_BUTTON } from './CoopUi';
+import { CARD_CLASS, EmptyState, IconCircle, PRIMARY_BUTTON } from './CoopUi';
 
 export const GroupsTab: React.FC<{
   groups: CoopGroup[];
   onOpenGroup: (group: CoopGroup) => void;
-  onMessageGroup: (groupName: string) => void;
   onCreateGroup: () => void;
-}> = ({ groups, onOpenGroup, onMessageGroup, onCreateGroup }) => {
+}> = ({ groups, onOpenGroup, onCreateGroup }) => {
   if (groups.length === 0) {
     return (
       <div className={CARD_CLASS}>
@@ -87,13 +86,9 @@ export const GroupsTab: React.FC<{
           </div>
 
           <div className="flex items-center gap-2 pt-3 border-t border-[rgba(31,74,52,0.06)]">
-            <button type="button" onClick={() => onOpenGroup(g)} className={`${SECONDARY_BUTTON} flex-1`}>
+            <button type="button" onClick={() => onOpenGroup(g)} className={`${PRIMARY_BUTTON} flex-1`}>
               <FileText className="w-3.5 h-3.5" />
-              <span>Open</span>
-            </button>
-            <button type="button" onClick={() => onMessageGroup(g.name)} className={`${PRIMARY_BUTTON} flex-1`}>
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Message group</span>
+              <span>Open group</span>
             </button>
           </div>
         </div>

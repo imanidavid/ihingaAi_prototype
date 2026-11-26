@@ -27,6 +27,7 @@ import {
   CoopMemberRole,
   CoopMeeting,
   CoopMessage,
+  CoopAudience,
   EquipmentBooking,
   RegisteredFarmer,
   TrainingMaterial,
@@ -71,7 +72,7 @@ import { ObservationsView } from './components/ObservationsView';
 import { OfficerDashboardView } from './components/OfficerDashboardView';
 import { OfficerReportsView } from './components/OfficerReportsView';
 import { CooperativeDashboardView } from './components/CooperativeDashboardView';
-import { CooperativeMessagesView } from './components/CooperativeMessagesView';
+import { OfficerMessagesView } from './components/OfficerMessagesView';
 import { CooperativeMembersView } from './components/CooperativeMembersView';
 import { CooperativeMeetingsView } from './components/CooperativeMeetingsView';
 import { OfficerTrainingView } from './components/officer/OfficerTrainingView';
@@ -112,7 +113,7 @@ import {
   formatDayShort,
   meetingInviteeCount,
   meetingReachesGroup,
-  messageReachesMember,
+  messageReachesSector,
   parseDMY,
   reportNameOf,
   sortMeetings,
@@ -123,6 +124,8 @@ import {
   INITIAL_LOGIN_ATTEMPTS,
   INITIAL_RAIN_FORECASTS,
   MUSANZE_RECORD,
+  OFFICER_DATA,
+  registeredFarmers,
   STATION_SECTOR,
   parseRainGaugeCsv,
   SECTOR_RISK_NOTES,
@@ -133,9 +136,7 @@ import {
   INITIAL_COOP_JOIN_REQUESTS,
   INITIAL_TRAINING_MATERIALS,
   INITIAL_TRAINING_SHARES,
-  trainingShareText,
   lessonsForGroup,
-  PASS_ON_WINDOW_DAYS,
   computeCropPhase,
   computeCropRiskMatrix,
   planItemsForCrops,
@@ -185,16 +186,13 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [generatedReports, setGeneratedReports] = useState<GeneratedReport[]>(INITIAL_GENERATED_REPORTS);
 
-  // Shared cooperative broadcast messages store
+  // Officer broadcasts (sidebar Messages): one record per broadcast to one or more sectors
   const [messages, setMessages] = useState<CoopMessage[]>(INITIAL_COOP_MESSAGES);
   const [isMessageComposerOpen, setIsMessageComposerOpen] = useState(false);
   const [messageComposerPrefill, setMessageComposerPrefill] = useState<{
-    group?: string;
+    audience?: string;
     en?: string;
     rw?: string;
-    member?: CoopMember;
-    /** Set when the leader shares a lesson; sending records the share. */
-    lessonId?: string;
   }>({});
   const [isScheduleMeetingOpen, setIsScheduleMeetingOpen] = useState(false);
 
@@ -637,26 +635,6 @@ export default function App() {
     () => planItemsForCrops(planAheadItems, userSettings.cropsGrown),
     [planAheadItems, userSettings.cropsGrown]
   );
-  // Cooperative leader: the officer's active advice and near plan-ahead items for the cooperative's sectors and crops
-  const coopSectors = useMemo(() => [...new Set(coopGroupRecords.map((g) => g.sector))], [coopGroupRecords]);
-  const coopCrops = useMemo(() => [...new Set(coopMembers.flatMap((m) => m.crops))], [coopMembers]);
-  const coopAdviceToPassOn = useMemo(() => {
-    const seen = new Set<string>();
-    return coopSectors
-      .flatMap((sector) => visibleAdvisories(cropAdvisories, warnings, sector, coopCrops))
-      .filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
-  }, [coopSectors, coopCrops, cropAdvisories, warnings]);
-  const coopPlanToPassOn = useMemo(
-    () =>
-      planItemsForCrops(planAheadItems, coopCrops).filter((p) => {
-        // Only dated items in the coming week; seasons and past deadlines stay on the officer's list
-        if (p.due.kind === 'season') return false;
-        const days = (parseDMY(p.due.date, p.due.time || '23:59').getTime() - NOW_DATE.getTime()) / 86400000;
-        return days >= 0 && days <= PASS_ON_WINDOW_DAYS;
-      }),
-    [planAheadItems, coopCrops]
-  );
-
   // Crop phases: each crop the farmer grows, their planting date and the crop growth model's stage
   const farmerCropPhases = useMemo(
     () =>
@@ -751,15 +729,15 @@ export default function App() {
           };
         }),
 
-      // 3. Cooperative messages that reach this farmer (all members, their group, or them directly)
+      // 3. Officer broadcasts that reach this farmer's sector
       ...messages
-        .filter((m) => !!farmerMember && messageReachesMember(m, farmerMember, coopGroupRecords))
+        .filter((m) => messageReachesSector(m, farmerSector))
         .map((m) => {
           const notifId = `coop-msg-${m.id}`;
           return {
             id: notifId,
             type: 'message' as const,
-            title: `Message from ${m.senderCoop || 'Musanze Potato Growers Cooperative'}`,
+            title: `Broadcast from your agricultural officer`,
             subtitle: m.messageEn,
             time: m.sentAt || '28/09 14:00',
             isRead: readNotificationIds.includes(notifId),
@@ -796,7 +774,7 @@ export default function App() {
         };
       }),
     ];
-  }, [farmerActiveAlerts, farmerMyReports, messages, farmerMember, farmerMeetings, farmerLessons, coopGroupRecords, readNotificationIds]);
+  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds]);
 
   // Officer notifications: reports awaiting review + active officer warnings
   const officerNotifications: NotificationItem[] = useMemo(() => {
@@ -852,22 +830,8 @@ export default function App() {
           targetData: w,
         })),
 
-      // 2. Broadcast messages sent
-      ...messages.map((m) => {
-        const notifId = `coop-sent-${m.id}`;
-        return {
-          id: notifId,
-          type: 'message' as const,
-          title: `Broadcast to ${m.groups.join(', ')}`,
-          subtitle: `Delivered to ${m.deliveredCount || m.recipientCount} members · ${m.channels.join(', ')}`,
-          time: m.sentAt,
-          isRead: readNotificationIds.includes(notifId),
-          targetId: m.id,
-          targetData: m,
-        };
-      }),
     ];
-  }, [officerActiveWarnings, messages, coopSummary.groupSectors, readNotificationIds]);
+  }, [officerActiveWarnings, coopSummary.groupSectors, readNotificationIds]);
 
   // Administrator: access requests waiting for a decision
   const adminNotifications: NotificationItem[] = useMemo(
@@ -1483,10 +1447,34 @@ export default function App() {
     showToast(`${eq?.name} booked · ${formatDayShort(booking.date)} ${booking.slot}`);
   };
 
-  const openComposer = (prefill: { group?: string; en?: string; rw?: string; member?: CoopMember; lessonId?: string }) => {
+  const openComposer = (prefill: { audience?: string; en?: string; rw?: string }) => {
     setMessageComposerPrefill(prefill);
     setIsMessageComposerOpen(true);
   };
+
+  // Sector audiences for the broadcast composer, from the admin's sector register
+  const broadcastAudiences = useMemo(
+    () =>
+      MUSANZE_RECORD.allSectors.map((sector) => ({
+        name: sector,
+        farmers: registeredFarmers(sectorRegister, sector),
+      })),
+    [sectorRegister]
+  );
+
+  const broadcastSender = useMemo(() => {
+    const account = accounts.find((a) => a.id === currentAccountId);
+    if (role === 'admin') {
+      return {
+        name: account?.fullName || 'IHINGA AI administrator',
+        title: 'IHINGA AI · Administrator',
+      };
+    }
+    return {
+      name: account?.fullName || OFFICER_DATA.profile.fullName,
+      title: OFFICER_DATA.profile.roleTitle,
+    };
+  }, [accounts, currentAccountId, role]);
 
   // =========================================================================
   // ADMINISTRATION HANDLERS (users & access) — every change is one store update + one audit event
@@ -1649,7 +1637,7 @@ export default function App() {
     const isEdit = trainingMaterials.some((m) => m.id === lesson.id);
     setTrainingMaterials((prev) => (isEdit ? prev.map((m) => (m.id === lesson.id ? lesson : m)) : [lesson, ...prev]));
     logAudit(isEdit ? 'Edited lesson' : 'Added lesson', lesson.title);
-    showToast(isEdit ? 'Lesson saved' : 'Lesson added. Cooperative leaders can share it now');
+    showToast(isEdit ? 'Lesson saved' : 'Lesson added. Publish it to farmers when ready');
   };
 
   const handleRemoveLesson = (id: string) => {
@@ -1658,6 +1646,15 @@ export default function App() {
     setTrainingShares((prev) => prev.filter((s) => s.materialId !== id));
     logAudit('Removed lesson', lesson?.title || id);
     showToast('Lesson removed');
+  };
+
+  const handleShareLesson = (lesson: TrainingMaterial, audience: CoopAudience) => {
+    setTrainingShares((prev) => [
+      { id: `share-officer-${Date.now()}`, materialId: lesson.id, audience, sharedOn: NOW.dateFormatted },
+      ...prev,
+    ]);
+    logAudit('Published lesson', `${lesson.title} · ${audience === 'all' ? 'all farmers' : audience.length + ' groups'}`);
+    showToast(`Published "${lesson.title}" to ${audience === 'all' ? 'all farmers' : 'the selected groups'}`);
   };
 
   // Plan-ahead items (officer)
@@ -2017,7 +2014,7 @@ export default function App() {
                 voiceSettings={voiceSettings}
                 onSaveTemplate={handleSaveTemplate}
                 onSaveVoiceSettings={handleSaveVoiceSettings}
-                onOpenComposer={() => openComposer({ group: 'All groups' })}
+                onOpenComposer={() => openComposer({ audience: 'All sectors' })}
               />
             )}
 
@@ -2061,9 +2058,6 @@ export default function App() {
                 <CooperativeDashboardView
                   groups={coopGroups}
                   onScheduleMeeting={() => setIsScheduleMeetingOpen(true)}
-                  onOpenMessageComposer={(prefillGroup, prefillEn, prefillRw) =>
-                    openComposer({ group: prefillGroup, en: prefillEn, rw: prefillRw })
-                  }
                   onSelectGroup={(group) => {
                     setDrawerContent({ type: 'coop_group', data: group });
                   }}
@@ -2079,15 +2073,12 @@ export default function App() {
                   groupRisk={Object.fromEntries(
                     coopGroups.map((g) => [g.id, computeSectorClimateRisk(g.sector, warnings, sectorForecastRisk)])
                   )}
-                  messages={messages}
                   groupRecords={coopGroupRecords}
                   members={coopMembers}
                   joinRequests={coopJoinRequests}
                   onAcceptJoin={handleAcceptJoinRequest}
                   onDeclineJoin={handleDeclineJoinRequest}
                   onMarkToldInPerson={handleMarkToldInPerson}
-                  adviceToPassOn={coopAdviceToPassOn}
-                  planToPassOn={coopPlanToPassOn}
                   nextMeeting={sortMeetings(meetings).find((m) => parseDMY(m.date, m.time).getTime() > NOW_DATE.getTime())}
                 />
               ) : (
@@ -2216,25 +2207,19 @@ export default function App() {
                 members={coopMembers}
                 groupRecords={coopGroupRecords}
                 groups={coopGroups}
-                messages={messages}
                 accounts={accounts}
                 onAddMember={handleAddCoopMember}
                 onChangeRole={handleChangeCoopRole}
                 onRemoveMember={handleRemoveCoopMember}
                 onCreateGroup={handleCreateCoopGroup}
-                onMessageMember={(member) => openComposer({ member })}
-                onMessageGroup={(groupName) => openComposer({ group: groupName })}
                 onOpenGroup={(group) => setDrawerContent({ type: 'coop_group', data: group })}
               />
             )}
 
             {currentView === 'messages' && (
-              <CooperativeMessagesView
+              <OfficerMessagesView
                 messages={messages}
-                onOpenMessageComposer={() => {
-                  setMessageComposerPrefill({ group: 'All groups' });
-                  setIsMessageComposerOpen(true);
-                }}
+                onOpenMessageComposer={() => openComposer({ audience: 'All sectors' })}
                 onSelectMessage={(msg) => {
                   setDrawerContent({ type: 'coop_message', data: msg });
                 }}
@@ -2255,9 +2240,11 @@ export default function App() {
               <OfficerTrainingView
                 materials={trainingMaterials}
                 shares={trainingShares}
+                groupRecords={coopGroupRecords}
                 authorName={reportNameOf(accounts.find((a) => a.id === currentAccountId)?.fullName || 'Claudine Mukamana')}
                 onSave={handleSaveLesson}
                 onRemove={handleRemoveLesson}
+                onShare={handleShareLesson}
               />
             )}
 
@@ -2269,10 +2256,6 @@ export default function App() {
                 onBook={handleBookEquipment}
                 materials={trainingMaterials}
                 shares={trainingShares}
-                onShareMaterial={(material: TrainingMaterial) => {
-                  const text = trainingShareText(material);
-                  openComposer({ group: 'All groups', en: text.en, rw: text.rw, lessonId: material.id });
-                }}
               />
             )}
 
@@ -2390,47 +2373,28 @@ export default function App() {
         savedItemIds={savedItemIds}
         onToggleSave={handleToggleSaveItem}
         onRetrySendObservation={handleRetrySendObservation}
-        onRemindGroup={(group) =>
-          openComposer({
-            group: group.name,
-            en: `Advisory reminder for ${group.name}: Please acknowledge active hazard warnings and follow blight prevention steps.`,
-            rw: `Kwibutsa abahinzi bo muri ${group.name}: Mukore kwemeza imburagihe z'akaga kandi mukurikize amabwiriza yo kwirinda imvura n'imvura y'umurengera.`,
-          })
-        }
-        onMessageGroup={(group) => openComposer({ group: group.name })}
       />
 
-      {/* Message Composer Modal for Cooperative Member Broadcasts */}
+      {/* Message Composer Modal for Officer Sector Broadcasts */}
       <MessageComposerModal
         isOpen={isMessageComposerOpen}
         onClose={() => setIsMessageComposerOpen(false)}
         onSendMessage={(newMsg) => {
           setMessages((prev) => [newMsg, ...prev]);
-          // Sharing a lesson: the groups that got the message can open it in Recommendations
-          const lessonId = messageComposerPrefill.lessonId;
-          if (lessonId && !messageComposerPrefill.member) {
-            const audience = newMsg.groups.includes('All groups')
-              ? ('all' as const)
-              : coopGroupRecords.filter((g) => newMsg.groups.includes(g.name)).map((g) => g.id);
-            setTrainingShares((prev) => [
-              { id: `share-demo-${Date.now()}`, materialId: lessonId, audience, sharedOn: NOW.dateFormatted },
-              ...prev,
-            ]);
-            const title = trainingMaterials.find((m) => m.id === lessonId)?.title || lessonId;
-            logAudit('Shared lesson', `${title} · ${newMsg.groups.join(', ')}`);
-          }
-          logAudit('Sent message', `${newMsg.groups.join(', ')} · ${newMsg.recipientCount}`);
-          const split = newMsg.channelSplit || { sms: 67, voice: 6, inApp: 9 };
+          logAudit('Sent message', `${newMsg.sectors.join(', ')} · ${newMsg.recipientCount}`);
+          const split = newMsg.channelSplit;
           setToastMessage(
-            `Sent to ${newMsg.recipientCount} ${newMsg.recipientCount === 1 ? 'member' : 'members'} (SMS ${split.sms} · Voice ${split.voice} · In-app ${split.inApp})`
+            `Sent to ${newMsg.recipientCount.toLocaleString('en-US')} farmers (SMS ${split.sms.toLocaleString('en-US')} · Voice ${split.voice.toLocaleString('en-US')} · In-app ${split.inApp.toLocaleString('en-US')})`
           );
           setTimeout(() => setToastMessage(null), 4000);
         }}
-        prefillTargetGroup={messageComposerPrefill.group}
+        audiences={broadcastAudiences}
+        prefillAudience={messageComposerPrefill.audience}
         prefillEn={messageComposerPrefill.en}
         prefillRw={messageComposerPrefill.rw}
-        prefillMember={messageComposerPrefill.member}
-        groups={coopGroups}
+        senderName={broadcastSender.name}
+        senderRole={role}
+        senderTitle={broadcastSender.title}
       />
 
       {/* Schedule meeting (cooperative leader) — shared to members' crop calendars and bells */}

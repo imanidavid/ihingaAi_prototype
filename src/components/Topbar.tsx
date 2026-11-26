@@ -18,6 +18,7 @@ import {
   LogOut,
   User,
   CalendarDays,
+  MessageSquare,
 } from 'lucide-react';
 import {
   MUSANZE_RECORD,
@@ -151,6 +152,13 @@ const OFFICER_APP_VIEWS: {
     icon: <AlertTriangle className="w-3.5 h-3.5 text-[#D9772F]" />,
   },
   {
+    id: 'messages',
+    title: 'Messages',
+    subtitle: 'Sector broadcasts and delivery receipts',
+    keywords: ['messages', 'sms', 'broadcast', 'voice', 'sectors', 'farmers'],
+    icon: <MessageSquare className="w-3.5 h-3.5 text-[#1F4A34]" />,
+  },
+  {
     id: 'observations',
     title: 'Observations',
     subtitle: 'Field observations and verification pipeline',
@@ -274,13 +282,6 @@ const COOP_APP_VIEWS: {
     subtitle: 'Kinigi, Busogo, and Muhoza potato grower groups',
     keywords: ['members', 'groups', 'kinigi', 'busogo', 'muhoza', 'growers'],
     icon: <User className="w-3.5 h-3.5 text-[#1F4A34]" />,
-  },
-  {
-    id: 'messages',
-    title: 'Messages',
-    subtitle: 'Broadcast alerts and SMS updates to member groups',
-    keywords: ['messages', 'sms', 'broadcast', 'voice', 'members'],
-    icon: <FileText className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
   {
     id: 'meetings',

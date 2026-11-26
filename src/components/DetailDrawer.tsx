@@ -15,7 +15,6 @@ import {
   AlertCircle,
   Users,
   MessageSquare,
-  Send,
   Smartphone,
   PhoneCall,
   Bell,
@@ -44,8 +43,6 @@ interface DetailDrawerProps {
   savedItemIds?: string[];
   onToggleSave?: (id: string) => void;
   onRetrySendObservation?: (id: string) => void;
-  onRemindGroup?: (group: CoopGroup) => void;
-  onMessageGroup?: (group: CoopGroup) => void;
 }
 
 export const DetailDrawer: React.FC<DetailDrawerProps> = ({
@@ -54,8 +51,6 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   savedItemIds,
   onToggleSave,
   onRetrySendObservation,
-  onRemindGroup,
-  onMessageGroup,
 }) => {
   const [internalSaved, setInternalSaved] = useState(false);
   const [isAcknowledged, setIsAcknowledged] = useState(false);
@@ -177,7 +172,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   : isCoopGroup
                   ? 'Group risk & members'
                   : isCoopMessage
-                  ? 'Cooperative message'
+                  ? 'Sector broadcast'
                   : 'Agronomic advisory'}
               </span>
             </div>
@@ -765,13 +760,13 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 {/* Delivery stats card */}
                 <div className="p-4 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] space-y-2 text-[12px]">
                   <div className="flex justify-between">
-                    <span className="text-[#5B665E]">Target groups:</span>
-                    <span className="font-semibold text-[#17271D]">{messageData.groups.join(', ')}</span>
+                    <span className="text-[#5B665E]">Target sectors:</span>
+                    <span className="font-semibold text-[#17271D]">{messageData.sectors.join(', ')}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#5B665E]">Delivered count:</span>
                     <span className="font-semibold text-[#1F4A34]">
-                      {messageData.deliveredCount || messageData.recipientCount} members
+                      {messageData.deliveredCount || messageData.recipientCount} farmers
                     </span>
                   </div>
                   <div className="pt-2 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[11px]">
@@ -815,36 +810,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
           {/* Drawer Sticky Footer Action Buttons */}
           <div className="p-4 border-t border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/70 flex items-center gap-2.5">
-            {isCoopGroup ? (
-              <div className="flex items-center gap-2.5 w-full">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (groupData && onRemindGroup) {
-                      onRemindGroup(groupData);
-                      onClose();
-                    }
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Remind them</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (groupData && onMessageGroup) {
-                      onMessageGroup(groupData);
-                      onClose();
-                    }
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-full bg-white border border-[#1F4A34]/40 text-[#1F4A34] hover:bg-[#E4ECDB] text-[13px] font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Message group</span>
-                </button>
-              </div>
-            ) : isCoopMessage ? (
+            {isCoopMessage ? (
               <button
                 type="button"
                 onClick={onClose}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronRight, MessageSquare, Send, Sprout, UserPlus, Users, Check } from 'lucide-react';
+import { Calendar, ChevronRight, Sprout, UserPlus, Users, Check } from 'lucide-react';
 import potatoImg from '../assets/images/irish_potato_crop_1790594286456.jpg';
 import {
   CoopGroup,
@@ -7,9 +7,6 @@ import {
   CoopJoinRequest,
   CoopMeeting,
   CoopMember,
-  CoopMessage,
-  CropAdvisory,
-  PlanAheadItem,
   RiskLevel,
 } from '../types';
 import {
@@ -18,26 +15,23 @@ import {
   RISK_LEVEL_COLORS,
   computeCoopSummary,
   formatDayShort,
-  formatPlanDue,
   memberAcknowledged,
   suggestGroupFor,
 } from '../data/musanzeData';
 import { PillSelect } from './PillSelect';
 import { CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
 
-type NavTarget = 'messages' | 'meetings' | 'members';
+type NavTarget = 'meetings' | 'members';
 
 interface CooperativeDashboardViewProps {
-  onOpenMessageComposer: (prefillGroup?: string, prefillEn?: string, prefillRw?: string) => void;
   onSelectGroup: (group: CoopGroup) => void;
   onShowToast: (msg: string) => void;
   onScheduleMeeting: () => void;
   onNavigateView: (view: NavTarget) => void;
-  /** Open a warning (what, where, when, message text, officer advice) before reminding members. */
+  /** Open a warning (what, where, when and its message) from the not-acknowledged row. */
   onOpenWarning: (warningId: string) => void;
   /** Each group's climate risk (its sector's forecast and active weather warnings). */
   groupRisk: Record<string, RiskLevel>;
-  messages: CoopMessage[];
   /** Groups computed from the store (members, warnings, acknowledgement, reports). */
   groups: CoopGroup[];
   groupRecords: CoopGroupRecord[];
@@ -47,9 +41,6 @@ interface CooperativeDashboardViewProps {
   onAcceptJoin: (requestId: string, groupId: string) => void;
   onDeclineJoin: (requestId: string) => void;
   onMarkToldInPerson: (memberIds: string[], warningId: string) => void;
-  /** The officer's active advice and near plan-ahead items for the cooperative's sectors and crops. */
-  adviceToPassOn: CropAdvisory[];
-  planToPassOn: PlanAheadItem[];
   nextMeeting?: CoopMeeting;
 }
 
@@ -72,22 +63,18 @@ const NeedRow: React.FC<{ icon: React.ComponentType<{ className?: string; stroke
 
 const SMALL_PRIMARY =
   'px-3.5 h-8 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] cursor-pointer flex items-center gap-1.5';
-const SMALL_SECONDARY =
-  'px-3.5 h-8 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.20)] text-[12px] font-medium hover:bg-[#E4ECDB] cursor-pointer';
 
 /**
  * Cooperative leader's dashboard, answering one question: which of my members need me today?
- * "Needs you today" (join requests, members who have not acknowledged a warning, officer advice to
- * pass on) · "My groups" · one line for the last message and next meeting.
+ * "Needs you today" (join requests, members who have not acknowledged a warning) · "My groups" ·
+ * the next meeting. Broadcasts are the officer's job (sidebar Messages).
  */
 export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> = ({
-  onOpenMessageComposer,
   onSelectGroup,
   onScheduleMeeting,
   onNavigateView,
   onOpenWarning,
   groupRisk,
-  messages,
   groups,
   groupRecords,
   members,
@@ -95,8 +82,6 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
   onAcceptJoin,
   onDeclineJoin,
   onMarkToldInPerson,
-  adviceToPassOn,
-  planToPassOn,
   nextMeeting,
 }) => {
   const coop = COOPERATIVE_DATA;
@@ -122,10 +107,6 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
         .filter((x) => x.members.length > 0),
     }))
     .filter((x) => x.byWarning.length > 0);
-  const passOnCount = adviceToPassOn.length + planToPassOn.length;
-  const [showPassOn, setShowPassOn] = useState(false);
-  const lastMessage = messages[0];
-
   const [isJoinOpen, setIsJoinOpen] = useState(false);
   const [placement, setPlacement] = useState<Record<string, string>>({});
   const [toldFor, setToldFor] = useState<{
@@ -185,18 +166,11 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
             )}
           </div>
 
-          {/* 3 Action Pills */}
+          {/* 2 Action Pills */}
           <div className="flex flex-wrap items-center gap-2.5 mt-5">
             <button
-              onClick={() => onOpenMessageComposer('All groups')}
-              className="px-4 py-1.5 rounded-full bg-white text-[#17271D] text-[12px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer flex items-center gap-1.5 active:scale-98"
-            >
-              <MessageSquare className="w-3.5 h-3.5 text-[#1F4A34]" />
-              <span>Message members</span>
-            </button>
-            <button
               onClick={scrollToGroupRisk}
-              className="px-4 py-1.5 rounded-full bg-transparent text-white border border-white/40 text-[12px] font-medium hover:bg-white/10 hover:border-white transition-all cursor-pointer active:scale-98"
+              className="px-4 py-1.5 rounded-full bg-white text-[#17271D] text-[12px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
             >
               <span>Member risk</span>
             </button>
@@ -215,7 +189,7 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
       <div className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
         <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
           <h3 className="text-[16px] font-semibold text-[#17271D]">Needs you today</h3>
-          <p className="text-[12px] text-[#5B665E] mt-0.5">Members to welcome, remind, and advice to pass on.</p>
+          <p className="text-[12px] text-[#5B665E] mt-0.5">Farmers to welcome and members who have not acknowledged a warning.</p>
         </div>
         <div className="divide-y divide-[rgba(31,74,52,0.06)]">
           {pending.length > 0 && (
@@ -232,32 +206,17 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
               key={group.id}
               icon={Users}
               actions={
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenMessageComposer(
-                        group.name,
-                        `Reminder for ${group.name}: please read and acknowledge ${byWarning.map((x) => x.warning.title).join(' and ')}.`
-                      )
-                    }
-                    className={SMALL_PRIMARY}
-                  >
-                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    Remind
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setToldFor({ groupName: group.name, byWarning });
-                      setToldWarningId(byWarning[0].warning.id);
-                      setToldIds([]);
-                    }}
-                    className={SMALL_SECONDARY}
-                  >
-                    Told in person
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToldFor({ groupName: group.name, byWarning });
+                    setToldWarningId(byWarning[0].warning.id);
+                    setToldIds([]);
+                  }}
+                  className={SMALL_PRIMARY}
+                >
+                  Told in person
+                </button>
               }
             >
               <span className="font-semibold">{group.name}</span> · not acknowledged yet
@@ -277,61 +236,7 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
             </NeedRow>
           ))}
 
-          {passOnCount > 0 && (
-            <NeedRow
-              icon={Sprout}
-              actions={
-                <button type="button" onClick={() => setShowPassOn((v) => !v)} className={SMALL_SECONDARY} aria-expanded={showPassOn}>
-                  {showPassOn ? 'Hide' : 'Show'}
-                </button>
-              }
-            >
-              <span className="font-semibold">
-                {passOnCount} {passOnCount === 1 ? 'piece' : 'pieces'} of advice from your officer to pass on
-              </span>
-              <span className="block text-[12px] text-[#5B665E]">For your members' crops, this week</span>
-            </NeedRow>
-          )}
-          {showPassOn && (
-            <div className="pl-11 pb-2 divide-y divide-[rgba(31,74,52,0.06)]">
-              {adviceToPassOn.map((a) => (
-                <div key={a.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[11.5px] text-[#5B665E] block">{a.crop} · while the warning lasts</span>
-                    <span className="text-[13px] font-medium text-[#17271D]">{a.title}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenMessageComposer('All groups', `${a.crop}: ${a.title}. ${a.oneLineAdvice}`)}
-                    className={SMALL_PRIMARY}
-                  >
-                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    Send to members
-                  </button>
-                </div>
-              ))}
-              {planToPassOn.map((p) => (
-                <div key={p.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[11.5px] text-[#5B665E] block">
-                      {p.crop} · {formatPlanDue(p.due)}
-                    </span>
-                    <span className="text-[13px] font-medium text-[#17271D]">{p.title}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenMessageComposer('All groups', `${p.title} (${formatPlanDue(p.due)}). ${p.reason}`)}
-                    className={SMALL_PRIMARY}
-                  >
-                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    Send to members
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {pending.length + notAcknowledged.length + passOnCount === 0 && (
+          {pending.length + notAcknowledged.length === 0 && (
             <p className="py-6 text-center text-[13px] text-[#5B665E]">Nothing needs you right now.</p>
           )}
         </div>
@@ -463,21 +368,8 @@ export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> =
             </div>
       </div>
 
-      {/* One line: last message and next meeting */}
+      {/* One line: next meeting */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12.5px] text-[#5B665E] px-1">
-        <span className="flex items-center gap-1.5 min-w-0">
-          <MessageSquare className="w-4 h-4 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
-          {lastMessage ? (
-            <span className="truncate max-w-[420px]">
-              Last message ({lastMessage.sentAt}): <span className="text-[#17271D]">{lastMessage.messageEn}</span>
-            </span>
-          ) : (
-            <span>No messages sent yet</span>
-          )}
-          <button type="button" onClick={() => onNavigateView('messages')} className="text-[#1F4A34] font-medium hover:underline cursor-pointer flex-shrink-0">
-            See all
-          </button>
-        </span>
         <span className="flex items-center gap-1.5">
           <Calendar className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
           {nextMeeting ? (

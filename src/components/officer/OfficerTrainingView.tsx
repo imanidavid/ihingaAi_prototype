@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
-import { TrainingMaterial, TrainingShare } from '../../types';
+import { BookOpen, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { CoopAudience, CoopGroupRecord, TrainingMaterial, TrainingShare } from '../../types';
 import { TRAINING_FORMATS, formatDayShort } from '../../data/musanzeData';
 import { FORMAT_ICON, LessonModal } from '../TrainingUi';
+import { PillSelect } from '../PillSelect';
 import {
   CARD_CLASS,
   ConfirmModal,
@@ -23,23 +24,29 @@ const chip = (on: boolean) =>
     on ? 'bg-[#1F4A34] text-white border-[#1F4A34]' : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
   }`;
 
-/** Officer writes lessons; cooperative leaders share them with their groups (Training). */
+/** Officer writes the lessons farmers open from Recommendations or their bell. */
 export const OfficerTrainingView: React.FC<{
   materials: TrainingMaterial[];
   shares: TrainingShare[];
+  /** Cooperative groups, used to publish a lesson to the farmers of one sector. */
+  groupRecords: CoopGroupRecord[];
   authorName: string;
   onSave: (material: TrainingMaterial) => void;
   onRemove: (id: string) => void;
-}> = ({ materials, shares, authorName, onSave, onRemove }) => {
+  /** Publish a lesson so farmers get a bell item and a "Learn" row. */
+  onShare: (material: TrainingMaterial, audience: CoopAudience) => void;
+}> = ({ materials, shares, groupRecords, authorName, onSave, onRemove, onShare }) => {
   const [editing, setEditing] = useState<TrainingMaterial | 'new' | null>(null);
   const [reading, setReading] = useState<TrainingMaterial | null>(null);
   const [toRemove, setToRemove] = useState<TrainingMaterial | null>(null);
+  const [shareFor, setShareFor] = useState<TrainingMaterial | null>(null);
+  const [shareSector, setShareSector] = useState('All farmers');
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Training"
-        subtitle="Short lessons for farmers. Cooperative leaders share them with their groups."
+        subtitle="Short lessons for farmers, opened from Recommendations or the bell."
         actions={
           <button type="button" onClick={() => setEditing('new')} className={PRIMARY_BUTTON}>
             <Plus className="w-3.5 h-3.5" />
@@ -70,11 +77,22 @@ export const OfficerTrainingView: React.FC<{
                   <h4 className="text-[14px] font-semibold text-[#17271D] hover:text-[#1F4A34]">{m.title}</h4>
                   <p className="text-[12.5px] text-[#5B665E]">{m.summary}</p>
                   <p className="text-[11.5px] text-[#5B665E]">
-                    {timesShared === 0 ? 'Not shared by a cooperative yet' : `Shared ${timesShared} ${timesShared === 1 ? 'time' : 'times'}`}
+                    {timesShared === 0 ? 'Not shared yet' : `Shared ${timesShared} ${timesShared === 1 ? 'time' : 'times'}`}
                     {m.authorName ? ` · by ${m.authorName}` : ''}
                   </p>
                 </button>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShareFor(m);
+                      setShareSector('All farmers');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Publish
+                  </button>
                   <button
                     type="button"
                     onClick={() => setEditing(m)}
@@ -108,6 +126,51 @@ export const OfficerTrainingView: React.FC<{
         }}
       />
       <LessonModal material={reading} onClose={() => setReading(null)} />
+      <CoopModal
+        isOpen={!!shareFor}
+        onClose={() => setShareFor(null)}
+        title="Publish lesson"
+        subtitle="Farmers see it in their bell and under Recommendations → Learn."
+        icon={Send}
+        footer={
+          <>
+            <button type="button" onClick={() => setShareFor(null)} className={SECONDARY_BUTTON}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={PRIMARY_BUTTON}
+              onClick={() => {
+                if (!shareFor) return;
+                const audience: CoopAudience =
+                  shareSector === 'All farmers'
+                    ? 'all'
+                    : groupRecords.filter((g) => g.sector === shareSector).map((g) => g.id);
+                onShare(shareFor, audience);
+                setShareFor(null);
+              }}
+            >
+              <Send className="w-3.5 h-3.5" />
+              Publish
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          <span className="text-[12px] font-semibold text-[#17271D]">Who should see it?</span>
+          <PillSelect
+            value={shareSector}
+            onChange={setShareSector}
+            options={[
+              { value: 'All farmers', label: 'All farmers' },
+              ...[...new Set(groupRecords.map((g) => g.sector))].map((sector) => ({
+                value: sector,
+                label: `${sector} growers`,
+              })),
+            ]}
+          />
+        </div>
+      </CoopModal>
       <ConfirmModal
         isOpen={!!toRemove}
         title="Remove lesson?"

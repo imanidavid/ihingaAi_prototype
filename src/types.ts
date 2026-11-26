@@ -560,11 +560,18 @@ export interface EquipmentBooking {
   isDemo?: boolean;
 }
 
+/**
+ * A broadcast sent from the officer's Messages page (store field `messages`).
+ * The audience is one or more Musanze sectors, or 'All sectors'.
+ */
 export interface CoopMessage {
   id: string;
   senderName: string;
+  /** Who sent it — officers send from their Messages page; administrators can broadcast too. */
+  senderRole?: AppRole;
+  /** Display line for the sender, e.g. "Musanze District · Agricultural Officer". */
   senderCoop: string;
-  groups: string[];
+  sectors: string[];
   recipientCount: number;
   channelSplit: {
     sms: number;
@@ -576,8 +583,6 @@ export interface CoopMessage {
   sentAt: string;
   channels: ('SMS' | 'Voice' | 'In-app')[];
   deliveredCount: number;
-  /** Direct message to specific members (member ids); groups then holds their names. */
-  recipientMemberIds?: string[];
   isDemo?: boolean;
 }
 
