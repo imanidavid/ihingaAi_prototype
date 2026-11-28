@@ -715,6 +715,37 @@ export function visibleAdvisories(
   );
 }
 
+/**
+ * The farmer's advice, most urgent first: the linked warning's severity, then the advice that
+ * closes soonest. Used for the home screen's short list and the hero's one action sentence.
+ */
+export function mostUrgentAdvisories(
+  advisories: CropAdvisory[],
+  warnings: WarningItem[],
+  limit = 3
+): CropAdvisory[] {
+  const order: RiskLevel[] = ['Low', 'Watch', 'High', 'Critical'];
+  const severityOf = (a: CropAdvisory): RiskLevel =>
+    warnings.find((w) => w.id === a.linkedWarningId)?.severity ?? 'Low';
+  return [...advisories]
+    .sort((a, b) => {
+      const bySeverity = order.indexOf(severityOf(b)) - order.indexOf(severityOf(a));
+      if (bySeverity !== 0) return bySeverity;
+      return (b.progressPercent ?? 0) - (a.progressPercent ?? 0);
+    })
+    .slice(0, limit);
+}
+
+/** One plain action sentence from the top advice: "Do this and do that." */
+export function actionSentenceFrom(advisories: CropAdvisory[]): string | null {
+  if (advisories.length === 0) return null;
+  const clean = (t: string) => t.trim().replace(/[.!?]+$/, '');
+  const first = clean(advisories[0].title);
+  if (advisories.length === 1) return `${first}.`;
+  const second = clean(advisories[1].title);
+  return `${first} and ${second.charAt(0).toLowerCase()}${second.slice(1)}.`;
+}
+
 /** Photo for officer-written advice, by crop. */
 export const CROP_IMAGES: Record<string, string> = {
   'Irish Potato': potatoImg,

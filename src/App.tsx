@@ -52,7 +52,6 @@ import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { FloatingDeviceSwitcher, PreviewMode } from './components/FloatingDeviceSwitcher';
 import { HeroBanner } from './components/HeroBanner';
-import { KpiStrip } from './components/KpiStrip';
 import { WeatherForecastCard } from './components/WeatherForecastCard';
 import { RecentAlertsCard } from './components/RecentAlertsCard';
 import { CropAdvisoriesSection } from './components/CropAdvisoriesSection';
@@ -150,6 +149,8 @@ import {
   weatherSummaryFrom,
   latestReading,
   visibleAdvisories,
+  mostUrgentAdvisories,
+  actionSentenceFrom,
   INITIAL_SECURITY_SETTINGS,
   INITIAL_DATA_SOURCES,
   INITIAL_PROCESSING_RUNS,
@@ -593,7 +594,6 @@ export default function App() {
   );
 
   // Dynamic counts computed directly from shared store
-  const farmerActiveCount = farmerActiveAlerts.length;
   const reportsToReviewCount = reports.filter((r) => r.status === 'Under review').length;
 
   // Compute climate risk for the farmer's sector from active weather warnings
@@ -614,6 +614,21 @@ export default function App() {
     () => visibleAdvisories(cropAdvisories, warnings, farmerSector, userSettings.cropsGrown),
     [cropAdvisories, warnings, farmerSector, userSettings.cropsGrown]
   );
+  // Home screen: all advice sorted by urgency; the section shows the top 2–3 and the hero uses them
+  const farmerAdvisoriesByUrgency = useMemo(
+    () => mostUrgentAdvisories(farmerAdvisories, warnings, farmerAdvisories.length),
+    [farmerAdvisories, warnings]
+  );
+  const farmerTopAdvisories = useMemo(
+    () => farmerAdvisoriesByUrgency.slice(0, 3),
+    [farmerAdvisoriesByUrgency]
+  );
+  const farmerActionSentence = useMemo(() => {
+    const fromAdvice = actionSentenceFrom(farmerTopAdvisories);
+    if (fromAdvice) return fromAdvice;
+    const firstAction = farmerActiveAlerts.find((a) => a.recommendedActions.length > 0)?.recommendedActions[0];
+    return firstAction ? `${firstAction.replace(/[.!?]+$/, '')}.` : 'Nothing urgent today. Check your crops after the rain.';
+  }, [farmerTopAdvisories, farmerActiveAlerts]);
   // Crop risk matrix from the (simulated) crop risk model: the farmer's sector and crops, or the whole district
   const farmerCropRisk = useMemo(
     () =>
@@ -2083,31 +2098,25 @@ export default function App() {
                 />
               ) : (
                 <div className="space-y-6">
-                  {/* Band 1 — Hero Banner */}
+                  {/* The home screen: the hero summary first */}
                   <HeroBanner
                     riskLevel={farmerClimateRisk}
                     firstName={userSettings.fullName.split(' ')[0]}
                     sector={farmerSector}
-                    weatherSummary={farmerWeatherSummary}
-                    onViewForecast={handleViewForecast}
-                    onGetRecommendations={handleGetRecommendations}
-                    onReportObservation={handleOpenReportModal}
+                    headline={farmerWeatherSummary}
+                    actionSentence={farmerActionSentence}
+                    actionLabel={farmerTopAdvisories.length > 0 ? 'See what to do' : 'View forecast'}
+                    onAction={farmerTopAdvisories.length > 0 ? handleGetRecommendations : handleViewForecast}
                   />
 
-                  {/* Band 2 — 4 KPI Cards with dynamic active count */}
-                  <KpiStrip
-                    activeWarningsCount={farmerActiveCount}
-                    riskLevel={farmerClimateRisk}
-                    sector={farmerSector}
-                    reading={farmerReading}
-                    weatherSummary={farmerWeatherSummary}
-                    affectedSectors={affectedSectors.map((a) => a.sector)}
-                    totalSectors={allSectorNames.length}
-                    onSelectWarningKpi={() => setCurrentView('warnings')}
-                    onSelectRiskKpi={() => setCurrentView('forecast')}
+                  {/* Crop advisories: the 2–3 most urgent, right after the hero */}
+                  <CropAdvisoriesSection
+                    advisories={farmerAdvisoriesByUrgency}
+                    onSelectAdvisory={handleSelectAdvisory}
+                    onViewAll={() => setCurrentView('recommendations')}
                   />
 
-                  {/* Band 3 — 2/3 Weather forecast + 1/3 Recent Alerts List */}
+                  {/* Weather forecast + recent alerts */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                     <div className="lg:col-span-8">
                       <WeatherForecastCard
@@ -2127,14 +2136,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Band 4 — Crop Advisories (3 Photo Cards) */}
-                  <CropAdvisoriesSection
-                    advisories={farmerAdvisories}
-                    onSelectAdvisory={handleSelectAdvisory}
-                    onViewAll={() => setCurrentView('recommendations')}
-                  />
-
-                  {/* Band 5 — 2/3 Musanze sector risk map + 1/3 Seasonal Calendar Preview */}
+                  {/* Musanze sector risk map + seasonal calendar */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                     <div className="lg:col-span-8">
                       <MusanzeRiskMapCard
