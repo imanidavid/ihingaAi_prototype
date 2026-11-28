@@ -6,20 +6,54 @@ import {
   MUSANZE_SEASON_CALENDAR,
   NOW_DATE,
   formatDayMonthRange,
+  seasonOpenLine,
   seasonPhaseStatus,
   windowProgress,
 } from '../data/musanzeData';
 
 interface SeasonalCalendarCardProps {
-  onViewFullCalendar?: () => void;
   /** The farmer's crops with the crop growth model's stage (footer line). */
   cropPhases: FarmerCropPhase[];
+  /** 'compact' is the one-line home card; 'full' is the detail on the crop calendar page. */
+  variant?: 'compact' | 'full';
+  onViewFullCalendar?: () => void;
 }
 
 const WINDOW_STATUS = { Done: 'Closed', Now: 'Open', Coming: 'Coming' } as const;
 
-export const SeasonalCalendarCard: React.FC<SeasonalCalendarCardProps> = ({ onViewFullCalendar, cropPhases }) => {
+const CARD_CLASS =
+  'bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between h-full';
+
+export const SeasonalCalendarCard: React.FC<SeasonalCalendarCardProps> = ({
+  cropPhases,
+  variant = 'full',
+  onViewFullCalendar,
+}) => {
   const cal = MUSANZE_SEASON_CALENDAR;
+
+  if (variant === 'compact') {
+    return (
+      <div className={CARD_CLASS}>
+        <div>
+          <div className="flex items-center gap-2 mb-2">
+            <Calendar className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+            <h3 className="text-[16px] font-semibold text-[#17271D]">Seasonal calendar</h3>
+          </div>
+          <p className="text-[15px] font-semibold text-[#17271D] leading-snug">{seasonOpenLine()}</p>
+        </div>
+        {onViewFullCalendar && (
+          <button
+            onClick={onViewFullCalendar}
+            className="mt-3 self-start text-[12px] font-medium text-[#1F4A34] hover:underline flex items-center gap-0.5 cursor-pointer"
+          >
+            <span>See full calendar</span>
+            <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const windows = [cal.plantingWindow, cal.harvestWindow].map((w) => ({
     ...w,
     status: seasonPhaseStatus(w.start, w.end),
@@ -33,7 +67,7 @@ export const SeasonalCalendarCard: React.FC<SeasonalCalendarCardProps> = ({ onVi
   const firstCrop = cropPhases.find((c) => c.phase && c.phase.day >= 0);
 
   return (
-    <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between h-full">
+    <div className={CARD_CLASS}>
       <div>
         {/* Header */}
         <div className="flex items-center justify-between mb-3 pb-2 border-b border-[rgba(31,74,52,0.06)]">
@@ -43,13 +77,15 @@ export const SeasonalCalendarCard: React.FC<SeasonalCalendarCardProps> = ({ onVi
               {cal.seasonName}
             </span>
           </div>
-          <button
-            onClick={onViewFullCalendar}
-            className="text-[12px] font-medium text-[#1F4A34] hover:underline flex items-center gap-0.5 cursor-pointer"
-          >
-            <span>View full calendar</span>
-            <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-          </button>
+          {onViewFullCalendar && (
+            <button
+              onClick={onViewFullCalendar}
+              className="text-[12px] font-medium text-[#1F4A34] hover:underline flex items-center gap-0.5 cursor-pointer"
+            >
+              <span>View full calendar</span>
+              <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          )}
         </div>
 
         {/* This month and the two season windows */}

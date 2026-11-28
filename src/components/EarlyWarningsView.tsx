@@ -8,6 +8,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { AlertItem } from '../types';
+import { RISK_LEVEL_COLORS, farmerRiskWord } from '../data/musanzeData';
 
 interface EarlyWarningsViewProps {
   alerts?: AlertItem[];
@@ -33,7 +34,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
           </span>
         </div>
         <p className="text-[13px] text-[#5B665E] mt-1">
-          High-priority agro-climatic hazard notices and rapid mitigation instructions.
+          What may happen near you, and what to do.
         </p>
       </div>
 
@@ -46,7 +47,6 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {activeWarnings.map((warning) => {
-            const isHigh = warning.severity === 'High';
             return (
               <div
                 key={warning.id}
@@ -54,16 +54,14 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
                 className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.12)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between hover:border-[rgba(31,74,52,0.25)] transition-all cursor-pointer group"
               >
                 <div>
-                  {/* Top line: severity badge + timestamp */}
+                  {/* Top line: plain risk word + timestamp */}
                   <div className="flex items-center justify-between mb-3">
-                    <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
-                        isHigh
-                          ? 'bg-[#D9772F]/15 text-[#D9772F]'
-                          : 'bg-[#D9A032]/20 text-[#9E6905]'
-                      }`}
-                    >
-                      {warning.severity}
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F4F6EF] text-[#17271D] border border-[rgba(31,74,52,0.10)]">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: RISK_LEVEL_COLORS[warning.severity] }}
+                      />
+                      {farmerRiskWord(warning.severity)}
                     </span>
                     <span className="text-[12px] text-[#5B665E]">{warning.timestamp}</span>
                   </div>
@@ -97,7 +95,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
 
                 {/* Footer action trigger */}
                 <div className="mt-4 pt-3 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[12px]">
-                  <span className="text-[#5B665E]">Review field actions</span>
+                  <span className="text-[#5B665E]">Show me how</span>
                   <div className="w-8 h-8 rounded-full bg-[#1F4A34] text-white flex items-center justify-center group-hover:bg-[#2C6343] transition-colors shadow-xs">
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" strokeWidth={1.5} />
                   </div>

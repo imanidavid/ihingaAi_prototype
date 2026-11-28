@@ -53,9 +53,9 @@ import { Topbar } from './components/Topbar';
 import { FloatingDeviceSwitcher, PreviewMode } from './components/FloatingDeviceSwitcher';
 import { HeroBanner } from './components/HeroBanner';
 import { WeatherForecastCard } from './components/WeatherForecastCard';
-import { RecentAlertsCard } from './components/RecentAlertsCard';
 import { CropAdvisoriesSection } from './components/CropAdvisoriesSection';
-import { MusanzeRiskMapCard } from './components/MusanzeRiskMapCard';
+import { FarmerAreaLink } from './components/FarmerAreaLink';
+import { FarmerAreaView } from './components/FarmerAreaView';
 import { SeasonalCalendarCard } from './components/SeasonalCalendarCard';
 import { DetailDrawer, DrawerContent } from './components/DetailDrawer';
 import { ReportObservationModal } from './components/ReportObservationModal';
@@ -2109,54 +2109,50 @@ export default function App() {
                     onAction={farmerTopAdvisories.length > 0 ? handleGetRecommendations : handleViewForecast}
                   />
 
-                  {/* Crop advisories: the 2–3 most urgent, right after the hero */}
+                  {/* One action list: active alerts with something to do, in plain words */}
                   <CropAdvisoriesSection
                     advisories={farmerAdvisoriesByUrgency}
+                    warnings={warnings}
                     onSelectAdvisory={handleSelectAdvisory}
                     onViewAll={() => setCurrentView('recommendations')}
                   />
 
-                  {/* Weather forecast + recent alerts */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                    <div className="lg:col-span-8">
-                      <WeatherForecastCard
-                        days={farmerForecast}
-                        reading={farmerReading}
-                        sector={farmerSector}
-                        rules={thresholdRules}
-                        forecastSource={farmerForecastSource}
-                      />
-                    </div>
-                    <div className="lg:col-span-4">
-                      <RecentAlertsCard
-                        alerts={farmerActiveAlerts}
-                        onSelectAlert={handleSelectAlert}
-                        onViewAll={() => setCurrentView('warnings')}
-                      />
-                    </div>
-                  </div>
+                  {/* Weather forecast: 3 days, with 10 days behind a tap */}
+                  <WeatherForecastCard
+                    days={farmerForecast}
+                    reading={farmerReading}
+                    sector={farmerSector}
+                    rules={thresholdRules}
+                    forecastSource={farmerForecastSource}
+                  />
 
-                  {/* Musanze sector risk map + seasonal calendar */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                    <div className="lg:col-span-8">
-                      <MusanzeRiskMapCard
-                        warnings={warnings}
-                        forecastRisk={sectorForecastRisk}
-                        rainForecasts={rainForecasts}
-                        stationReadings={stationReadings}
-                        homeSector={farmerSector}
-                        onViewFullMap={() => setCurrentView('forecast')}
-                      />
-                    </div>
-                    <div className="lg:col-span-4">
-                      <SeasonalCalendarCard
-                        cropPhases={farmerCropPhases}
-                        onViewFullCalendar={() => setCurrentView('calendar')}
-                      />
-                    </div>
+                  {/* The map and the full calendar are behind these two small cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+                    <FarmerAreaLink
+                      sector={farmerSector}
+                      riskLevel={farmerClimateRisk}
+                      onOpen={() => setCurrentView('area')}
+                    />
+                    <SeasonalCalendarCard
+                      variant="compact"
+                      cropPhases={farmerCropPhases}
+                      onViewFullCalendar={() => setCurrentView('calendar')}
+                    />
                   </div>
                 </div>
               ))}
+
+            {currentView === 'area' && (
+              <FarmerAreaView
+                sector={farmerSector}
+                riskLevel={farmerClimateRisk}
+                warnings={warnings}
+                forecastRisk={sectorForecastRisk}
+                rainForecasts={rainForecasts}
+                stationReadings={stationReadings}
+                onBack={() => setCurrentView('dashboard')}
+              />
+            )}
 
             {currentView === 'forecast' && (
               <RiskForecastView

@@ -272,65 +272,26 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
                           </button>
                         </div>
 
-                        {/* Title row with circular 32px dark green arrow button */}
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <h3 className="text-[15px] font-semibold text-[#17271D] group-hover:text-[#1F4A34] transition-colors leading-snug">
-                            {advisory.title}
-                          </h3>
-                          <button
-                            type="button"
-                            aria-label="Open detail"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectAdvisory(advisory);
-                            }}
-                            className="w-8 h-8 rounded-full bg-[#1F4A34] text-white flex items-center justify-center hover:bg-[#2C6343] transition-colors flex-shrink-0 shadow-xs group-hover:scale-105 cursor-pointer"
-                          >
-                            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          </button>
-                        </div>
-
-                        {/* One line advice */}
-                        <p className="text-[12px] text-[#5B665E] leading-relaxed mb-3">
+                        {/* What may happen, then the exact action */}
+                        <h3 className="text-[15px] font-semibold text-[#17271D] group-hover:text-[#1F4A34] transition-colors leading-snug">
                           {advisory.oneLineAdvice}
+                        </h3>
+                        <p className="text-[13px] text-[#1F4A34] font-medium leading-snug mt-1">
+                          {advisory.title}
                         </p>
-
-                        {/* Two Stats */}
-                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[rgba(31,74,52,0.06)] mb-3">
-                          <div>
-                            <span className="text-[14px] font-semibold text-[#17271D] block">
-                              {advisory.stat1Value}
-                            </span>
-                            <span className="text-[11px] text-[#5B665E]">
-                              {advisory.stat1Label}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[14px] font-semibold text-[#17271D] block">
-                              {advisory.stat2Value}
-                            </span>
-                            <span className="text-[11px] text-[#5B665E]">
-                              {advisory.stat2Label}
-                            </span>
-                          </div>
-                        </div>
                       </div>
 
-                      {/* Tinted footer strip with Spray window opens Tue 14:00 and progress bar */}
-                      <div className="bg-[#E4ECDB]/60 rounded-xl p-2.5 border border-[rgba(31,74,52,0.08)]">
-                        <div className="flex items-center justify-between text-[11px] font-medium text-[#17271D] mb-1.5">
-                          <span>{advisory.windowStatusText}</span>
-                          <span className="text-[#3E8E55] font-semibold">
-                            {advisory.progressLabel || `${advisory.progressPercent}%`}
-                          </span>
-                        </div>
-                        <div className="w-full h-1.5 bg-[#FBFCF8] rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-[#3E8E55] rounded-full transition-all duration-500"
-                            style={{ width: `${advisory.progressPercent}%` }}
-                          />
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAdvisory(advisory);
+                        }}
+                        className="mt-3 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-semibold hover:bg-[#2C6343] transition-colors shadow-xs cursor-pointer"
+                      >
+                        <span>Show me how</span>
+                        <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      </button>
                     </div>
                   );
                 })}
@@ -501,9 +462,6 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-3 flex-shrink-0">
-                        <span className="text-[11px] font-medium text-[#1F4A34] bg-[#E4ECDB] px-2.5 py-1 rounded-full">
-                          {card.windowStatusText}
-                        </span>
                         <button
                           type="button"
                           onClick={(e) => handleSaveToggle(card.id, e)}

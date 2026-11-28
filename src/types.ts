@@ -9,6 +9,7 @@ export type NavView =
   | 'model_performance'
   | 'field_data'
   | 'forecast'
+  | 'area'
   | 'warnings'
   | 'recommendations'
   | 'calendar'

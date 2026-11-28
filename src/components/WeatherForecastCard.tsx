@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { Cloud, CloudDrizzle, CloudRain, CloudRainWind, CloudSun, Sun } from 'lucide-react';
-import { RiskLevel, StationReading, ThresholdRuleItem, WeatherForecastDay } from '../types';
-import { FORECAST_RISK_DAYS, RISK_LEVEL_COLORS, RainCondition, rainCondition, rainThresholds, riskForRain } from '../data/musanzeData';
+import { StationReading, ThresholdRuleItem, WeatherForecastDay } from '../types';
+import {
+  FORECAST_RISK_DAYS,
+  RainCondition,
+  forecastOutlookWord,
+  rainCondition,
+} from '../data/musanzeData';
 
 const CONDITION_ICON: Record<RainCondition, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
   Dry: Sun,
@@ -16,8 +21,8 @@ const CONDITION_WORD: Record<RainCondition, string> = {
   Dry: 'Sunny',
   'Mostly dry': 'Cloudy',
   'Light rain': 'Light rain',
-  Rain: 'Rain',
-  'Heavy rain': 'Heavy rain',
+  Rain: 'Heavy rain',
+  'Heavy rain': 'Very heavy rain',
 };
 
 interface WeatherForecastCardProps {
@@ -37,11 +42,8 @@ interface WeatherForecastCardProps {
  */
 export const WeatherForecastCard: React.FC<WeatherForecastCardProps> = ({ days, reading, sector, rules, forecastSource }) => {
   const [showAll, setShowAll] = useState(false);
-  const thresholds = rainThresholds(rules);
-  const watch = thresholds[0];
   const dayCards = days.slice(0, FORECAST_RISK_DAYS);
-  const rainTotal = dayCards.reduce((sum, d) => sum + d.rainfallMm, 0);
-  const levelFor = (mm: number): RiskLevel => riskForRain(mm, thresholds);
+  const outlook = forecastOutlookWord(dayCards, rules);
 
   if (days.length === 0) {
     return (
@@ -63,8 +65,8 @@ export const WeatherForecastCard: React.FC<WeatherForecastCardProps> = ({ days, 
             {reading ? ` · Now ${reading.tempC}°C, ${reading.humidityPct}% humidity` : ''}
           </p>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[11px] font-medium border border-[rgba(31,74,52,0.10)] tabular-nums">
-          {rainTotal} mm in {dayCards.length} days
+        <span className="px-2.5 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[11px] font-medium border border-[rgba(31,74,52,0.10)]">
+          {CONDITION_WORD[outlook]} next 3 days
         </span>
       </div>
 
@@ -100,37 +102,25 @@ export const WeatherForecastCard: React.FC<WeatherForecastCardProps> = ({ days, 
         {showAll ? 'Show 3 days' : `See ${dayCards.length} days`}
       </button>
 
-      {/* Full 10-day detail (expanded) */}
+      {/* Full 10-day detail (expanded): words, not millimetres */}
       {showAll && (
         <div className="grid grid-cols-5 md:grid-cols-10 gap-1.5">
           {dayCards.map((d, i) => {
             const condition = rainCondition(d.rainfallMm, rules);
             const Icon = CONDITION_ICON[condition];
-            const level = levelFor(d.rainfallMm);
             return (
               <div
                 key={i}
-                title={`${condition}, ${d.rainfallMm} mm${level !== 'Low' ? ` · ${level}` : ''}`}
                 className={`flex flex-col items-center gap-1 py-2.5 px-1 rounded-[12px] border ${
                   i === 0 ? 'bg-[#E4ECDB]/60 border-[rgba(31,74,52,0.12)]' : 'bg-white border-[rgba(31,74,52,0.08)]'
                 }`}
-                style={level !== 'Low' ? { borderColor: `${RISK_LEVEL_COLORS[level]}80` } : undefined}
               >
                 <span className="text-[12px] font-semibold text-[#17271D]">{i === 0 ? 'Today' : d.day}</span>
                 <span className="text-[11px] text-[#5B665E] tabular-nums">{d.fullDate.split(' ')[1]}</span>
                 <Icon className="w-5 h-5 text-[#1F4A34]" strokeWidth={1.5} />
-                <span className="text-[17px] font-semibold text-[#17271D] tabular-nums leading-none">{d.rainfallMm}</span>
-                <span className="text-[11px] text-[#5B665E] -mt-0.5">mm</span>
-                {level !== 'Low' ? (
-                  <span className="flex items-center gap-1 text-[10.5px] font-semibold text-[#17271D]">
-                    <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: RISK_LEVEL_COLORS[level] }} />
-                    {level}
-                  </span>
-                ) : (
-                  <span className="text-[10.5px] text-transparent select-none" aria-hidden="true">
-                    ·
-                  </span>
-                )}
+                <span className="text-[11px] font-medium text-[#17271D] text-center leading-tight">
+                  {CONDITION_WORD[condition]}
+                </span>
                 <span className="text-[11px] text-[#5B665E] tabular-nums">
                   {d.temp}°{d.tempMin !== undefined ? ` / ${d.tempMin}°` : ''}
                 </span>
@@ -140,7 +130,6 @@ export const WeatherForecastCard: React.FC<WeatherForecastCardProps> = ({ days, 
         </div>
       )}
 
-      {watch && <p className="text-[11px] text-[#5B665E]">Heavy rain from {watch.value} mm a day.</p>}
       <p className="text-[11px] text-[#5B665E]">Forecast: {forecastSource}</p>
     </div>
   );

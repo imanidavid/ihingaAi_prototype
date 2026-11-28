@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, Leaf } from 'lucide-react';
-import { heroImg, MUSANZE_RECORD } from '../data/musanzeData';
+import { farmerRiskWord, heroImg, MUSANZE_RECORD } from '../data/musanzeData';
 import { RiskLevel } from '../types';
 
 interface HeroBannerProps {
@@ -10,7 +10,7 @@ interface HeroBannerProps {
   sector: string;
   /** The one headline: what is happening, e.g. "Heavy rain expected Tuesday." */
   headline: string;
-  /** The one plain action, e.g. "Clear your drains and don't spray before Tuesday." */
+  /** The one plain action, e.g. "Spray today or Monday. Do not spray on Tuesday." */
   actionSentence: string;
   /** The single button's label. */
   actionLabel: string;
@@ -86,9 +86,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
           </button>
           <span className="inline-flex items-center gap-2 text-[12.5px] text-white/80">
-            <span className="text-white/70">Current risk:</span>
+            <span className="text-white/70">Your area:</span>
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${chipClass}`}>
-              {lvl}
+              {farmerRiskWord(lvl)}
             </span>
             <span className="text-white/70">{sector} sector</span>
           </span>

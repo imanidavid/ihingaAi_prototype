@@ -22,6 +22,7 @@ import {
   LineChart,
   Table2,
   CloudUpload,
+  MapPin,
 } from 'lucide-react';
 import { NavView, AppRole } from '../types';
 
@@ -56,6 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const farmerNavItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'forecast', label: 'Risk forecast', icon: CloudRain },
+    { id: 'area', label: 'My area', icon: MapPin },
     { id: 'warnings', label: 'Early warnings', icon: AlertTriangle },
     { id: 'recommendations', label: 'Recommendations', icon: Sprout },
     { id: 'calendar', label: 'Crop calendar', icon: CalendarDays },

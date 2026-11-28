@@ -616,28 +616,27 @@ export const INITIAL_CROP_ADVISORIES: CropAdvisory[] = [
     id: 'adv-potato',
     crop: 'Irish Potato',
     category: 'Disease Prevention',
-    badgeLabel: 'Irish Potato · Spray warning',
-    title: "Don't spray until Tuesday 14:00",
-    oneLineAdvice: 'Heavy rain will wash the spray off your plants.',
+    badgeLabel: 'Irish Potato · Disease risk',
+    title: 'Spray today or Monday. Do not spray on Tuesday.',
+    oneLineAdvice: 'Your potatoes may get disease.',
     image: potatoImg,
-    stat1Value: '2 days',
-    stat1Label: 'Window',
-    stat2Value: '48 mm',
-    stat2Label: 'Rain Tue',
-    windowStatusText: 'Spray window opens Tue 14:00',
-    progressLabel: 'Opens in 24h',
+    stat1Value: 'Today',
+    stat1Label: 'Spray',
+    stat2Value: 'Tuesday',
+    stat2Label: 'Do not spray',
+    windowStatusText: 'Spray today or Monday',
+    progressLabel: 'Not on Tuesday',
     progressPercent: 45,
-    whyAdvice:
-      'Rain within 2 hours of spraying washes the spray away. Humid weather after the rain is when blight spreads fastest.',
+    whyAdvice: 'Rain on Tuesday will wash the spray off. Wet leaves help disease spread.',
     location: 'Kinigi · Bisoke',
-    timing: 'Spray window opens Tue 14:00 · Opens in 24h',
-    riskSummary: 'Late blight, High',
+    timing: 'Spray today or Monday · not Tuesday',
+    riskSummary: 'Late blight · Be careful',
     linkedWarningId: 'alert-blight',
     sectors: ['Kinigi', 'Muhoza'],
     authorName: 'Claudine M.',
     mitigationSteps: [
-      'Do not spray before Tuesday 14:00.',
-      'Spray on a dry afternoon, Tue to Thu.',
+      'Spray today or Monday, before the rain.',
+      'Do not spray on Tuesday.',
       'Check leaves for dark spots on Wednesday.',
     ],
   },
@@ -645,58 +644,56 @@ export const INITIAL_CROP_ADVISORIES: CropAdvisory[] = [
     id: 'adv-beans',
     crop: 'Climbing Beans',
     category: 'Hillside Protection',
-    badgeLabel: 'Climbing Beans · Staking alert',
-    title: 'Strengthen bean stakes today',
-    oneLineAdvice: 'Wet soil and wind can knock plants over.',
+    badgeLabel: 'Climbing Beans · Wind risk',
+    title: 'Tie up your beans today.',
+    oneLineAdvice: 'Strong wind may knock over your beans.',
     image: beansImg,
-    stat1Value: '4 hours',
-    stat1Label: 'Window',
-    stat2Value: '28 km/h',
-    stat2Label: 'Wind gusts',
-    windowStatusText: 'closes Mon 18:00 · 4h',
-    progressLabel: '4h remaining',
+    stat1Value: 'Today',
+    stat1Label: 'Tie beans',
+    stat2Value: 'Strong',
+    stat2Label: 'Wind',
+    windowStatusText: 'Tie up your beans today',
+    progressLabel: 'Today',
     progressPercent: 75,
-    whyAdvice:
-      'Saturated soil softens root anchor points while wind gusts from Mount Bisoke topple unsupported wooden stakes.',
+    whyAdvice: 'Wet soil is soft. Strong wind can push over loose stakes.',
     location: 'Kinigi · Bisoke',
-    timing: 'closes Mon 18:00 · 4h remaining',
-    riskSummary: 'Terrace runoff & lodging, Watch',
+    timing: 'Today, before the wind',
+    riskSummary: 'Strong wind · Be careful',
     linkedWarningId: 'alert-rain',
     sectors: ['Kinigi', 'Busogo', 'Remera'],
     authorName: 'Claudine M.',
     mitigationSteps: [
-      'Inspect eucalyptus stake anchors along hillside rows.',
-      'Tie loose bean stems using dried banana fiber strips.',
-      'Clear ridge drainage lines before evening.',
+      'Tie loose bean stems to strong stakes.',
+      'Push each stake deeper into the soil.',
+      'Clear water lines before evening.',
     ],
   },
   {
     id: 'adv-maize',
     crop: 'Maize',
     category: 'Water Management',
-    badgeLabel: 'Maize · Furrow drainage',
-    title: 'Clear drainage channels before Tuesday',
-    oneLineAdvice: 'Standing water damages young maize roots.',
+    badgeLabel: 'Maize · Flood risk',
+    title: 'Clear your drains before Tuesday.',
+    oneLineAdvice: 'Heavy rain may flood your maize.',
     image: maizeImg,
-    stat1Value: '12 hours',
-    stat1Label: 'Window',
-    stat2Value: '48 mm',
-    stat2Label: 'Peak storm',
-    windowStatusText: 'before Tue 02:00 · 12h',
-    progressLabel: '12h remaining',
+    stat1Value: 'Before',
+    stat1Label: 'Tuesday',
+    stat2Value: 'Heavy',
+    stat2Label: 'Rain',
+    windowStatusText: 'Clear drains before Tuesday',
+    progressLabel: 'Before Tuesday',
     progressPercent: 60,
-    whyAdvice:
-      'Young maize roots suffocate if floodwater ponds in furrow trenches for longer than 6 hours after rainfall.',
+    whyAdvice: 'Water that stands in the trenches can damage young maize roots.',
     location: 'Kinigi · Bisoke',
-    timing: 'before Tue 02:00 · 12h remaining',
-    riskSummary: 'Furrow waterlogging, Watch',
+    timing: 'Before Tuesday',
+    riskSummary: 'Flooding · Be careful',
     linkedWarningId: 'alert-rain',
     sectors: ['Kinigi', 'Busogo', 'Remera'],
     authorName: 'Claudine M.',
     mitigationSteps: [
-      'Dig 15 cm drainage outlets at slope bottoms.',
-      'Clear volcanic mud blockages from trench junctions.',
-      'Check seedlings after the downpour on Tuesday afternoon.',
+      'Open the blocked water channels.',
+      'Clear grass and soil from the drains.',
+      'Check the low end of your field.',
     ],
   },
 ];
@@ -736,14 +733,11 @@ export function mostUrgentAdvisories(
     .slice(0, limit);
 }
 
-/** One plain action sentence from the top advice: "Do this and do that." */
+/** One plain action sentence from the most urgent advice: "Spray today or Monday. Do not spray on Tuesday." */
 export function actionSentenceFrom(advisories: CropAdvisory[]): string | null {
   if (advisories.length === 0) return null;
-  const clean = (t: string) => t.trim().replace(/[.!?]+$/, '');
-  const first = clean(advisories[0].title);
-  if (advisories.length === 1) return `${first}.`;
-  const second = clean(advisories[1].title);
-  return `${first} and ${second.charAt(0).toLowerCase()}${second.slice(1)}.`;
+  const action = advisories[0].title.trim();
+  return /[.!?]$/.test(action) ? action : `${action}.`;
 }
 
 /** Photo for officer-written advice, by crop. */
@@ -1030,8 +1024,8 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
 // Status and progress are computed from NOW by computeSeasonPhases / windowProgress.
 export const MUSANZE_SEASON_CALENDAR = {
   seasonName: 'Season 2026/27 A',
-  plantingWindow: { label: 'Planting window', start: '15/09/2026', end: '10/10/2026' },
-  harvestWindow: { label: 'Harvest window', start: '10/01/2027', end: '25/02/2027' },
+  plantingWindow: { label: 'Planting time', start: '15/09/2026', end: '10/10/2026' },
+  harvestWindow: { label: 'Harvest time', start: '10/01/2027', end: '25/02/2027' },
   phases: [
     { name: 'Land preparation', start: '15/08/2026', end: '14/09/2026' },
     { name: 'Planting and sowing', start: '15/09/2026', end: '10/10/2026' },
@@ -1058,6 +1052,16 @@ export function seasonPhaseStatus(start: string, end: string): SeasonPhaseStatus
   if (NOW_DATE.getTime() > parseDMY(end, '23:59').getTime()) return 'Done';
   if (NOW_DATE.getTime() >= parseDMY(start).getTime()) return 'Now';
   return 'Coming';
+}
+
+/** The home screen's one-line season summary, e.g. "Planting season is open, 52% passed". */
+export function seasonOpenLine(): string {
+  const w = MUSANZE_SEASON_CALENDAR.plantingWindow;
+  const status = seasonPhaseStatus(w.start, w.end);
+  const progress = windowProgress(w.start, w.end);
+  if (status === 'Now') return `Planting season is open, ${progress}% passed`;
+  if (status === 'Coming') return `Planting season opens ${formatDayMonthRange(w.start, w.end)}`;
+  return 'Planting season is closed';
 }
 
 // Initial user profile settings state
@@ -1695,7 +1699,7 @@ export const INITIAL_WARNINGS: WarningItem[] = [
     area: 'Kinigi, Busogo, Remera',
     sectors: ['Kinigi', 'Busogo', 'Remera'],
     crops: ['Climbing Beans', 'Irish Potato', 'Maize'],
-    timeframe: 'Tue 02:00–14:00, peak 48 mm',
+    timeframe: 'Heavy rain on Tuesday',
     sourceRule: 'Auto-generated · Rule: rain over 40 mm in 24 h',
     recommendedActions: [
       'Clear drainage channels before Tuesday.',
@@ -1706,7 +1710,7 @@ export const INITIAL_WARNINGS: WarningItem[] = [
     issuedAt: '28/09 13:40',
     timestamp: '13:35 (25 min ago)',
     status: 'Active',
-    messageEn: 'Excessive rain forecasted: 48 mm peak expected on Tuesday afternoon. Clear drainage channels and avoid spraying.',
+    messageEn: 'Heavy rain is coming on Tuesday. Clear your drains and do not spray.',
     messageRw: 'Imvura nyinshi iteganyijwe kuwa kabiri. Sukura imiyoboro y amazi kandi wirinde gutera imiti.',
   },
   {
@@ -1721,11 +1725,11 @@ export const INITIAL_WARNINGS: WarningItem[] = [
     area: 'Irish Potato plots · Muhoza & Kinigi',
     sectors: ['Kinigi', 'Muhoza'],
     crops: ['Irish Potato'],
-    timeframe: 'Next 48–72 hours',
+    timeframe: 'Spray today or Monday · not Tuesday',
     sourceRule: 'Auto-generated · Rule: humidity 85%+ for 48 h (Irish potato)',
     recommendedActions: [
-      'Do not spray before Tuesday 14:00.',
-      'Spray on a dry afternoon, Tue to Thu.',
+      'Spray today or Monday, before the rain.',
+      'Do not spray on Tuesday.',
       'Check leaves for dark spots on Wednesday.',
       'Clean your sprayer before use.',
     ],
@@ -1733,8 +1737,8 @@ export const INITIAL_WARNINGS: WarningItem[] = [
     issuedAt: '28/09 13:00',
     timestamp: '13:00 (1h ago)',
     status: 'Active',
-    messageEn: 'Late Blight threat high for Irish potato growers in Kinigi & Muhoza. Do not spray before Tuesday 14:00.',
-    messageRw: 'Icyorezo cya Kinigi mu birayi kiregereje muri Kinigi na Muhoza. Ntimugaterere imiti mbere ya saa munani z amanywa ku wa kabiri.',
+    messageEn: 'Late blight risk is high. Spray today or Monday. Do not spray on Tuesday.',
+    messageRw: 'Icyorezo cya Kinigi mu birayi kiregereje muri Kinigi na Muhoza. Tera imiti uyu munsi cyangwa kuwa mbere. Ntutere imiti kuwa kabiri.',
   },
   {
     id: 'alert-wind',
@@ -2398,6 +2402,15 @@ export function rainCondition(mm: number, rules: ThresholdRuleItem[]): RainCondi
   return RAIN_CONDITION_BANDS.find((b) => mm < b.below)?.condition ?? 'Rain';
 }
 
+/** The wettest of the next few days, as one plain word for the home screen. */
+export function forecastOutlookWord(days: WeatherForecastDay[], rules: ThresholdRuleItem[]): RainCondition {
+  const order: RainCondition[] = ['Dry', 'Mostly dry', 'Light rain', 'Rain', 'Heavy rain'];
+  return days.slice(0, 3).reduce<RainCondition>((worst, d) => {
+    const condition = rainCondition(d.rainfallMm, rules);
+    return order.indexOf(condition) > order.indexOf(worst) ? condition : worst;
+  }, 'Dry');
+}
+
 /** "Heavy rain expected Tuesday." when a day in the next 3 reaches the rain rule's Watch level. */
 export function weatherSummaryFrom(days: WeatherForecastDay[], rules: ThresholdRuleItem[]): string {
   const watch = rainThresholds(rules)[0];
@@ -2453,6 +2466,18 @@ export const RISK_LEVEL_COLORS: Record<RiskLevel, string> = {
   High: '#D9772F',
   Critical: '#C93B3B',
 };
+
+/** Plain words for farmers, with the traffic-light colour from RISK_LEVEL_COLORS. */
+export const FARMER_RISK_WORD: Record<RiskLevel, string> = {
+  Low: 'All clear',
+  Watch: 'Be careful',
+  High: 'Act today',
+  Critical: 'Act today',
+};
+
+export function farmerRiskWord(level: RiskLevel): string {
+  return FARMER_RISK_WORD[level] ?? 'Be careful';
+}
 
 const RISK_LEVEL_ORDER: RiskLevel[] = ['Low', 'Watch', 'High', 'Critical'];
 
@@ -3070,7 +3095,7 @@ export const COOP_CROP_WINDOWS: CropWindow[] = [
   },
   {
     id: 'cw-planting-closes',
-    title: 'Planting window closes',
+    title: 'Planting time closes',
     date: '10/10/2026',
     time: '',
     note: 'Planting & sowing runs 15/09 to 10/10.',

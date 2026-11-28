@@ -282,48 +282,14 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Title */}
+                {/* What may happen, then the exact action */}
                 <div>
                   <h2 className="text-[20px] font-semibold text-[#17271D] leading-snug">
-                    {advisoryData.title}
-                  </h2>
-                  <p className="text-[13px] text-[#5B665E] mt-1">
                     {advisoryData.oneLineAdvice}
+                  </h2>
+                  <p className="text-[14px] font-medium text-[#1F4A34] mt-1 leading-snug">
+                    {advisoryData.title}
                   </p>
-                </div>
-
-                {/* Stats & Progress Strip */}
-                <div className="bg-[#E4ECDB]/60 rounded-xl p-3.5 border border-[rgba(31,74,52,0.08)]">
-                  <div className="grid grid-cols-2 gap-3 mb-2.5">
-                    <div>
-                      <span className="text-[14px] font-semibold text-[#17271D] block">
-                        {advisoryData.stat1Value}
-                      </span>
-                      <span className="text-[11px] text-[#5B665E]">
-                        {advisoryData.stat1Label}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[14px] font-semibold text-[#17271D] block">
-                        {advisoryData.stat2Value}
-                      </span>
-                      <span className="text-[11px] text-[#5B665E]">
-                        {advisoryData.stat2Label}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] font-medium text-[#17271D] mb-1">
-                    <span>{advisoryData.windowStatusText}</span>
-                    <span className="text-[#3E8E55] font-semibold">
-                      {advisoryData.progressLabel || `${advisoryData.progressPercent}%`}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#FBFCF8] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#3E8E55] rounded-full"
-                      style={{ width: `${advisoryData.progressPercent}%` }}
-                    />
-                  </div>
                 </div>
 
                 {/* Why this advice */}
@@ -336,7 +302,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </p>
                 </div>
 
-                {/* Context Details */}
+                {/* Context details */}
                 <div className="bg-[#F4F6EF] rounded-xl p-3.5 space-y-2 border border-[rgba(31,74,52,0.06)] text-[12px]">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
@@ -345,20 +311,15 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-                    <span className="text-[#5B665E]">Timing:</span>
+                    <span className="text-[#5B665E]">When:</span>
                     <span className="font-medium text-[#17271D]">{advisoryData.timing}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#D9A032]" strokeWidth={1.5} />
-                    <span className="text-[#5B665E]">Risk:</span>
-                    <span className="font-medium text-[#17271D]">{advisoryData.riskSummary}</span>
                   </div>
                 </div>
 
-                {/* Risk mitigation steps */}
+                {/* What to do */}
                 <div>
                   <h4 className="text-[14px] font-semibold text-[#17271D] mb-2.5">
-                    Risk mitigation steps
+                    What to do
                   </h4>
                   <ul className="space-y-2">
                     {advisoryData.mitigationSteps.map((step, i) => (

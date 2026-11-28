@@ -44,6 +44,7 @@ import {
   nowReportStamp,
   REPORT_TYPES,
   RISK_LEVEL_COLORS,
+  farmerRiskWord,
   ALL_30_RWANDA_DISTRICTS,
   MUSANZE_SECTORS_CELLS,
 } from '../data/musanzeData';
@@ -541,7 +542,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                       <div className="flex items-center gap-1.5">
                         <h4 className="text-[13px] font-semibold text-[#17271D]">Rainfall Outlook</h4>
                         <span className="text-[10px] text-[#1F4A34] bg-[#E4ECDB] px-1.5 py-0.5 rounded-full font-medium">
-                          Peak {MUSANZE_RECORD.rainfallPeakMm} mm
+                          Heaviest rain
                         </span>
                       </div>
                       <span className="text-[10px] text-[#5B665E]">Mon 28 → Sun 04</span>
@@ -562,14 +563,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                                 strokeOpacity={val === 0 ? 0.12 : 0.08}
                                 strokeDasharray={val === 0 ? undefined : '3 3'}
                               />
-                              <text
-                                x={padL - 4}
-                                y={y + 3}
-                                textAnchor="end"
-                                className="text-[8px] fill-[#5B665E]"
-                              >
-                                {val}
-                              </text>
                             </g>
                           );
                         })}
@@ -605,7 +598,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                           <g transform={`translate(${peakChartPt.x}, ${peakChartPt.y - 12})`}>
                             <rect x="-30" y="-12" width="60" height="13" rx="6.5" fill="#1F4A34" />
                             <text x="0" y="-3" textAnchor="middle" className="text-[7.5px] font-bold fill-white">
-                              Tue 48 mm
+                              Heavy rain
                             </text>
                           </g>
                         )}
@@ -613,74 +606,11 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                     </div>
                   </div>
 
-                  {/* Recent Alerts List */}
-                  <div className="bg-[#FBFCF8] rounded-[16px] p-3.5 border border-[rgba(31,74,52,0.10)] shadow-xs">
-                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-[13px] font-semibold text-[#17271D]">Recent Alerts</h4>
-                      <button
-                        onClick={() => setActiveTab('warnings')}
-                        className="text-[11px] text-[#D9772F] font-semibold hover:underline"
-                      >
-                        {MUSANZE_RECORD.activeWarningsCount} active →
-                      </button>
-                    </div>
-                    <div className="space-y-1.5 divide-y divide-[rgba(31,74,52,0.05)]">
-                      {currentAlerts.map((alert) => {
-                        const isExpired = alert.status === 'Expired';
-                        const rColor = getRiskColor(alert.severity);
-                        return (
-                          <div
-                            key={alert.id}
-                            onClick={() => {
-                              setSelectedWarningForSheet(alert);
-                              setWarningAcknowledged(false);
-                            }}
-                            className={`flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-[#F4F6EF] cursor-pointer pt-1.5 first:pt-0 ${
-                              isExpired ? 'opacity-65' : ''
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className="w-2 h-2 rounded-full flex-shrink-0"
-                                style={{ backgroundColor: isExpired ? '#5B665E' : rColor.dot }}
-                              />
-                              <span className={`text-[12px] font-medium truncate ${isExpired ? 'text-[#5B665E]' : 'text-[#17271D]'}`}>
-                                {alert.title}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 flex-shrink-0">
-                              <span className="text-[10px] text-[#5B665E]">
-                                {alert.timestamp}
-                              </span>
-                              {isExpired ? (
-                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-medium bg-[#F4F6EF] text-[#5B665E] border border-[rgba(31,74,52,0.08)]">
-                                  Expired
-                                </span>
-                              ) : (
-                                <span
-                                  className="px-1.5 py-0.2 rounded-full text-[9px] font-semibold"
-                                  style={{ backgroundColor: rColor.bg, color: rColor.text }}
-                                >
-                                  {alert.severity}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="pt-2 border-t border-[rgba(31,74,52,0.06)] mt-2 flex items-center justify-between text-[10px] text-[#5B665E]">
-                      <span>Select an alert to see what to do</span>
-                      <span className="font-semibold text-[#D9772F]">
-                        {MUSANZE_RECORD.actionRequiredCount} require action
-                      </span>
-                    </div>
-                  </div>
-
+                  {/* One action list: the alerts with something to do are in the advice row below */}
                   {/* Crop Advisories Row */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-[13px] font-semibold text-[#17271D]">Crop Advisories</h4>
+                      <h4 className="text-[13px] font-semibold text-[#17271D]">What to do today</h4>
                       <button
                         onClick={() => setActiveTab('advice')}
                         className="text-[11px] text-[#1F4A34] font-medium hover:underline"
@@ -705,13 +635,13 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                             </span>
                           </div>
                           <h5 className="text-[12px] font-semibold text-[#17271D] leading-tight truncate">
-                            {adv.title}
-                          </h5>
-                          <p className="text-[10px] text-[#5B665E] mt-0.5 line-clamp-2">
                             {adv.oneLineAdvice}
+                          </h5>
+                          <p className="text-[10px] text-[#1F4A34] font-medium mt-0.5 line-clamp-2">
+                            {adv.title}
                           </p>
                           <div className="mt-2 flex items-center justify-between text-[9px] text-[#1F4A34] font-medium pt-1.5 border-t border-[rgba(31,74,52,0.06)]">
-                            <span>{adv.windowStatusText}</span>
+                            <span>Show me how</span>
                             <ArrowRight className="w-3 h-3 text-[#1F4A34]" />
                           </div>
                         </div>
@@ -891,14 +821,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                                 strokeOpacity={val === 0 ? 0.12 : 0.08}
                                 strokeDasharray={val === 0 ? undefined : '3 3'}
                               />
-                              <text
-                                x={padL - 4}
-                                y={y + 3}
-                                textAnchor="end"
-                                className="text-[8px] fill-[#5B665E]"
-                              >
-                                {val}
-                              </text>
                             </g>
                           );
                         })}
@@ -964,7 +886,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                           <g transform={`translate(${peakChartPt.x}, ${peakChartPt.y - 12})`}>
                             <rect x="-30" y="-12" width="60" height="13" rx="6.5" fill="#1F4A34" />
                             <text x="0" y="-3" textAnchor="middle" className="text-[7.5px] font-bold fill-white">
-                              Tue 48 mm
+                              Heavy rain
                             </text>
                           </g>
                         )}
@@ -1106,7 +1028,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                               className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold"
                               style={{ backgroundColor: rColor.bg, color: rColor.text }}
                             >
-                              {alert.severity}
+                              {farmerRiskWord(alert.severity)}
                             </span>
                             <span className="text-[10px] text-[#5B665E]">{alert.timestamp}</span>
                           </div>
@@ -1118,7 +1040,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                             <div><strong className="text-[#17271D]">Timing:</strong> {alert.timeframe}</div>
                           </div>
                           <div className="mt-2.5 pt-2 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[11px] text-[#1F4A34] font-medium">
-                            <span>Review field actions</span>
+                            <span>Show me how</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </div>
                         </div>
@@ -1216,13 +1138,13 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                             </span>
                           </div>
                           <h5 className="text-[13px] font-semibold text-[#17271D] leading-snug">
-                            {adv.title}
-                          </h5>
-                          <p className="text-[10.5px] text-[#5B665E] mt-1 line-clamp-2">
                             {adv.oneLineAdvice}
+                          </h5>
+                          <p className="text-[10.5px] text-[#1F4A34] font-medium mt-1 line-clamp-2">
+                            {adv.title}
                           </p>
                           <div className="mt-2.5 pt-2 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[10px] text-[#1F4A34] font-medium">
-                            <span>{adv.windowStatusText}</span>
+                            <span>Show me how</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </div>
                         </div>
@@ -1526,7 +1448,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                             color: getRiskColor(selectedWarningForSheet.severity).text,
                           }}
                         >
-                          {selectedWarningForSheet.severity}
+                          {farmerRiskWord(selectedWarningForSheet.severity)}
                         </span>
                       </div>
                       <span className="text-[11px] text-[#5B665E]">
@@ -1665,13 +1587,13 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
 
               {/* Overlapping Content Sheet */}
               <div className="px-5 pt-4 space-y-3.5 bg-[#FBFCF8] -mt-4 rounded-t-[20px] relative z-20">
-                {/* Title & One line under title */}
+                {/* What may happen, then the exact action */}
                 <div>
                   <h2 className="text-[19px] font-semibold text-[#17271D] leading-tight">
-                    {activeAdvisory.title}
-                  </h2>
-                  <p className="text-[12px] text-[#5B665E] mt-1 font-normal">
                     {activeAdvisory.oneLineAdvice}
+                  </h2>
+                  <p className="text-[12.5px] font-medium text-[#1F4A34] mt-1 leading-snug">
+                    {activeAdvisory.title}
                   </p>
                 </div>
 
@@ -1702,33 +1624,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                       />
                     </div>
                   )}
-                </div>
-
-                {/* Row of 3 stats: 2 days · 48 mm · 82% */}
-                <div className="grid grid-cols-3 gap-2 bg-[#F4F6EF] p-2.5 rounded-xl border border-[rgba(31,74,52,0.06)]">
-                  <div className="text-center">
-                    <div className="text-[13px] font-semibold text-[#17271D]">{activeAdvisory.stat1Value}</div>
-                    <div className="text-[10px] text-[#5B665E]">{activeAdvisory.stat1Label}</div>
-                  </div>
-                  <div className="text-center border-x border-[rgba(31,74,52,0.08)]">
-                    <div className="text-[13px] font-semibold text-[#17271D]">{activeAdvisory.stat2Value}</div>
-                    <div className="text-[10px] text-[#5B665E]">{activeAdvisory.stat2Label}</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-[13px] font-semibold text-[#17271D]">82%</div>
-                    <div className="text-[10px] text-[#5B665E]">Confidence</div>
-                  </div>
-                </div>
-
-                {/* Progress Card: "Spray window opens Tue 14:00 · Opens in 24h" */}
-                <div className="bg-[#E4ECDB]/60 rounded-xl p-3 border border-[rgba(31,74,52,0.08)]">
-                  <div className="flex items-center justify-between text-[11px] font-medium text-[#17271D] mb-1">
-                    <span>{activeAdvisory.windowStatusText}</span>
-                    <span className="text-[#3E8E55] font-semibold">{activeAdvisory.progressLabel}</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#FBFCF8] rounded-full overflow-hidden">
-                    <div className="h-full bg-[#3E8E55] rounded-full w-[65%]" />
-                  </div>
                 </div>
 
                 {/* "What to do" — 3 numbered steps, max 10 words each */}
@@ -1771,15 +1666,15 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                   )}
                 </div>
 
-                {/* Info rows: Your plot — Kinigi · Bisoke; Risk — Late blight, High */}
+                {/* Info rows: Your plot — Kinigi · Bisoke; When — today or Monday */}
                 <div className="space-y-1.5 text-[11.5px] bg-[#F4F6EF] p-2.5 rounded-xl border border-[rgba(31,74,52,0.06)]">
                   <div className="flex items-center justify-between">
                     <span className="text-[#5B665E]">Your plot:</span>
                     <span className="font-semibold text-[#17271D]">{activeAdvisory.location}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#5B665E]">Risk:</span>
-                    <span className="font-semibold text-[#D9772F]">{activeAdvisory.riskSummary}</span>
+                    <span className="text-[#5B665E]">When:</span>
+                    <span className="font-semibold text-[#17271D]">{activeAdvisory.timing}</span>
                   </div>
                 </div>
 

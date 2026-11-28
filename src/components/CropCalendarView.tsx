@@ -15,6 +15,7 @@ import {
   slotStart,
 } from '../data/musanzeData';
 import { DatePicker } from './DatePicker';
+import { SeasonalCalendarCard } from './SeasonalCalendarCard';
 import { CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
 
 interface CropCalendarViewProps {
@@ -136,6 +137,9 @@ export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
           );
         })}
       </div>
+
+      {/* Full season detail: the home screen only shows one line */}
+      <SeasonalCalendarCard cropPhases={cropPhases} />
 
       {/* Cooperative events: meetings and sprayer bookings shared by the cooperative */}
       <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
