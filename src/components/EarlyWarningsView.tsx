@@ -28,7 +28,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
       {/* Header */}
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="text-[24px] font-semibold text-[#17271D]">Early warnings</h1>
+          <h1 className="text-[24px] font-semibold text-[#17271D]">Alerts</h1>
           <span className="px-2.5 py-0.5 rounded-full bg-[#D9772F]/15 text-[#D9772F] text-[11px] font-semibold">
             {activeWarnings.length} active
           </span>

@@ -127,7 +127,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[24px] font-semibold text-[#17271D]">Recommendations</h1>
+          <h1 className="text-[24px] font-semibold text-[#17271D]">Advice</h1>
           <p className="text-[13px] text-[#5B665E] mt-0.5">
             For your farm in {settings.sector}, Musanze · from your agricultural officer
           </p>
