@@ -1461,9 +1461,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                       <h2 className="text-[17px] font-semibold text-[#17271D] leading-snug">
                         {selectedWarningForSheet.title}
                       </h2>
-                      <span className="inline-block mt-1 text-[11px] text-[#5B665E]">
-                        Category: {selectedWarningForSheet.category}
-                      </span>
                     </div>
 
                     {/* Key metadata grid */}

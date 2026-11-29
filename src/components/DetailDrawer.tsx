@@ -27,7 +27,7 @@ import {
   CoopGroup,
   CoopMessage,
 } from '../types';
-import { RISK_LEVEL_COLORS, reportTypeLabel } from '../data/musanzeData';
+import { RISK_LEVEL_COLORS, farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
 
 export type DrawerContent =
   | { type: 'alert'; data: AlertItem }
@@ -43,6 +43,8 @@ interface DetailDrawerProps {
   savedItemIds?: string[];
   onToggleSave?: (id: string) => void;
   onRetrySendObservation?: (id: string) => void;
+  /** The signed-in farmer's sector, to name only their sector. */
+  farmerSector?: string;
 }
 
 export const DetailDrawer: React.FC<DetailDrawerProps> = ({
@@ -51,6 +53,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   savedItemIds,
   onToggleSave,
   onRetrySendObservation,
+  farmerSector,
 }) => {
   const [internalSaved, setInternalSaved] = useState(false);
   const [isAcknowledged, setIsAcknowledged] = useState(false);
@@ -210,7 +213,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                         getSeverityStyle(alertData.severity).bg
                       } ${getSeverityStyle(alertData.severity).text}`}
                     >
-                      {alertData.severity}
+                      {farmerRiskWord(alertData.severity)}
                     </span>
                   </div>
                   <span className="text-[12px] text-[#5B665E]">
@@ -218,33 +221,28 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </span>
                 </div>
 
-                {/* Title */}
+                {/* Title + exact action */}
                 <div>
                   <h2 className="text-[20px] font-semibold text-[#17271D] leading-snug">
-                    {alertData.title}
+                    {alertData.farmerTitle ?? alertData.title}
                   </h2>
-                  <span className="inline-block mt-1 text-[12px] text-[#5B665E]">
-                    Category: {alertData.category}
-                  </span>
+                  {alertData.farmerAction && (
+                    <p className="text-[14px] font-medium text-[#1F4A34] mt-1.5 leading-snug">
+                      {alertData.farmerAction}
+                    </p>
+                  )}
+                  {alertData.until && (
+                    <p className="text-[12px] text-[#5B665E] mt-1.5">You have until {alertData.until}.</p>
+                  )}
                 </div>
 
-                {/* Key metadata grid */}
-                <div className="bg-[#F4F6EF] rounded-xl p-4 space-y-2.5 border border-[rgba(31,74,52,0.06)]">
-                  <div className="flex items-start gap-2.5 text-[13px]">
-                    <MapPin className="w-4 h-4 text-[#1F4A34] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-                    <div>
-                      <span className="text-[#5B665E] block text-[11px]">Affected Area</span>
-                      <span className="font-medium text-[#17271D]">{alertData.affectedArea}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-2.5 text-[13px] pt-2 border-t border-[rgba(31,74,52,0.06)]">
-                    <Clock className="w-4 h-4 text-[#1F4A34] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-                    <div>
-                      <span className="text-[#5B665E] block text-[11px]">Timeframe</span>
-                      <span className="font-medium text-[#17271D]">{alertData.timeframe}</span>
-                    </div>
-                  </div>
-                </div>
+                {/* One sentence replacing Affected area / Timeframe */}
+                <p className="text-[13px] text-[#5B665E] leading-snug">
+                  {farmerSector && alertData.sectors.includes(farmerSector)
+                    ? `Affects your sector, ${farmerSector}.`
+                    : `Affects ${alertData.sectors[0] ?? alertData.affectedArea}.`}{' '}
+                  {alertData.timeframe.replace(/^Heavy rain on /i, 'Rain on ')}
+                </p>
 
                 {/* Recommended Actions List */}
                 <div>

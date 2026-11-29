@@ -339,6 +339,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   atRiskSectors = [],
 }) => {
   const isOfficer = role === 'officer';
+  const isFarmer = role === 'farmer';
   const isCoop = role === 'cooperative';
   // Administrator and researcher profiles come from the signed-in account record
   // (and for any account that is not the role's seeded demo profile, e.g. a newly approved officer)
@@ -630,7 +631,10 @@ export const Topbar: React.FC<TopbarProps> = ({
 
   return (
     <header className="h-16 px-6 border-b border-[rgba(31,74,52,0.08)] bg-[#F4F6EF] flex items-center justify-between gap-4 sticky top-0 z-30">
-      {/* Search Bar Container */}
+      {/* Search Bar Container — hidden in the farmer view */}
+      {isFarmer ? (
+        <div className="flex-1" />
+      ) : (
       <div ref={containerRef} className="relative flex items-center gap-3 flex-1 max-w-lg">
         <div className="relative w-full">
           <Search
@@ -762,6 +766,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Right Controls */}
       <div className="flex items-center gap-3">

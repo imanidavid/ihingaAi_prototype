@@ -131,6 +131,12 @@ export interface WarningItem {
   endsAt?: string;
   sourceRule?: string;
   recommendedActions: string[];
+  /** Farmer-facing title in plain words, e.g. "Heavy rain coming Tuesday." Falls back to `title`. */
+  farmerTitle?: string;
+  /** Farmer-facing action on the card, e.g. "Clear your drains before Tuesday." Falls back to `recommendedActions[0]`. */
+  farmerAction?: string;
+  /** Reassuring deadline day, e.g. "Tuesday". Shown as "You have until Tuesday." */
+  until?: string;
   // The delivery fields below are never seeded: App computes them from `warningDeliveries`
   // (`withDeliveryTotals`) so every page reads the same records.
   channels?: ChannelDelivery[];

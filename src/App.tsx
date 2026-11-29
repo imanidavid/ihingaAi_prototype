@@ -2197,7 +2197,12 @@ export default function App() {
                   }}
                 />
               ) : (
-                <EarlyWarningsView alerts={farmerWarnings} onSelectAlert={handleSelectAlert} />
+                <EarlyWarningsView
+                  alerts={farmerWarnings}
+                  onSelectAlert={handleSelectAlert}
+                  farmerSector={farmerSector}
+                  unreadNotificationCount={unreadCount}
+                />
               ))}
 
             {currentView === 'members' && (
@@ -2371,6 +2376,7 @@ export default function App() {
         savedItemIds={savedItemIds}
         onToggleSave={handleToggleSaveItem}
         onRetrySendObservation={handleRetrySendObservation}
+        farmerSector={farmerSector}
       />
 
       {/* Message Composer Modal for Officer Sector Broadcasts */}
