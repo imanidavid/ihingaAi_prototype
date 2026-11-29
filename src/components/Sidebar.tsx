@@ -57,16 +57,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isResearcher = role === 'researcher';
   const isFarmer = !isOfficer && !isCoop && !isAdmin && !isResearcher;
 
-  // Farmer home screen: four big items, everything else under "More".
+  // Farmer home screen: Home · Alerts · Advice · Crop calendar, everything else under "More", Report at bottom.
   const farmerTopItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
     { id: 'warnings', label: 'Alerts', icon: AlertTriangle },
     { id: 'recommendations', label: 'Advice', icon: Sprout },
+    { id: 'calendar', label: 'Crop calendar', icon: CalendarDays },
   ];
 
   const farmerMoreItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'forecast', label: 'Risk forecast', icon: CloudRain },
-    { id: 'calendar', label: 'Crop calendar', icon: CalendarDays },
     { id: 'observations', label: 'Observations', icon: Eye },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -175,20 +175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {isFarmer && (
             <>
-              {/* Permanent big Report button */}
-              <button
-                onClick={onOpenReportModal}
-                title="Seen something in your field?"
-                className="w-full flex items-center gap-3 px-3 py-3 mt-1.5 rounded-[14px] bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98"
-              >
-                <Plus className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
-                <span className="flex flex-col items-start leading-tight min-w-0">
-                  <span>Report</span>
-                  <span className="text-[10px] font-normal text-white/80">Seen something in your field?</span>
-                </span>
-              </button>
-
-              {/* More: risk forecast, crop calendar, observations, settings */}
+              {/* More: risk forecast, observations, settings */}
               <button
                 onClick={() => setMoreOpen((v) => !v)}
                 className={`w-full flex items-center justify-between gap-3 px-3 py-2 mt-2 text-[13px] font-medium rounded-full transition-all duration-150 text-left ${
@@ -233,6 +220,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   })}
                 </div>
               )}
+
+              {/* Permanent big Report button, pinned to the bottom */}
+              <button
+                onClick={onOpenReportModal}
+                title="Seen something in your field?"
+                className="w-full flex items-center gap-3 px-4 py-3 mt-auto rounded-[14px] bg-[#1F4A34] text-white text-left text-[13px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98"
+              >
+                <span className="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center flex-shrink-0">
+                  <Plus className="w-4 h-4" strokeWidth={2} />
+                </span>
+                <span className="flex flex-col min-w-0 leading-tight">
+                  <span className="text-[13px] font-semibold">Report</span>
+                  <span className="text-[10px] font-normal text-white/80 leading-snug">Seen something in your field?</span>
+                </span>
+              </button>
             </>
           )}
         </nav>
