@@ -754,7 +754,7 @@ export const CROP_IMAGES: Record<string, string> = {
 export const PLAN_CATEGORIES: PlanAheadCategory[] = ['Soil', 'Input timing', 'Variety', 'Harvest', 'Risk mitigation'];
 export const PLAN_ALL_CROPS = 'All crops';
 /** Seasons an item can be planned for (Rwanda's A, B and C seasons from NOW). */
-export const PLAN_SEASON_OPTIONS = ['Season 2026/27 A', 'Before Season 2027 B', 'Season 2027 B', 'Season 2027 C'];
+export const PLAN_SEASON_OPTIONS = ['Season 2026/27 A', 'Before next season', 'Season 2027 B', 'Season 2027 C'];
 
 export const INITIAL_PLAN_AHEAD_ITEMS: PlanAheadItem[] = [
   {
@@ -778,8 +778,8 @@ export const INITIAL_PLAN_AHEAD_ITEMS: PlanAheadItem[] = [
   {
     id: 'plan-3',
     crop: 'Maize',
-    category: 'Input timing',
-    title: 'Wait to topdress urea until the storm passes',
+    category: 'Risk mitigation',
+    title: 'Wait to put fertilizer on your maize until the storm passes.',
     reason: 'Heavy rain washes the fertiliser below the roots and wastes it.',
     due: { kind: 'after', date: '01/10/2026' },
     authorName: 'Claudine M.',
@@ -787,18 +787,18 @@ export const INITIAL_PLAN_AHEAD_ITEMS: PlanAheadItem[] = [
   {
     id: 'plan-4',
     crop: 'Irish Potato',
-    category: 'Variety',
-    title: 'Order certified blight-tolerant seed for next season',
+    category: 'Risk mitigation',
+    title: 'Order blight-tolerant seed for next season.',
     reason: 'Tolerant varieties need fewer sprays and protect the harvest.',
-    due: { kind: 'season', season: 'Before Season 2027 B' },
+    due: { kind: 'season', season: 'Before next season' },
     authorName: 'Claudine M.',
   },
 ];
 
-/** "By Wed 30/09", "By Mon 28/09 18:00", "After Thu 01/10" or the season. */
+/** Plain due wording: "by ...", "after ...", or "before next season". */
 export function formatPlanDue(due: PlanAheadDue): string {
-  if (due.kind === 'season') return due.season;
-  return `${due.kind === 'by' ? 'By' : 'After'} ${formatDayShort(due.date)}${due.time ? ` ${due.time}` : ''}`;
+  if (due.kind === 'season') return due.season.toLowerCase().startsWith('before next season') ? 'before next season' : due.season;
+  return `${due.kind === 'by' ? 'by' : 'after'} ${formatDayShort(due.date)}${due.time ? ` ${due.time}` : ''}`;
 }
 
 /** Items for a farmer: "All crops" or one of their crops (no crops set = everything). Dated items first. */

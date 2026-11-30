@@ -216,7 +216,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                       {farmerRiskWord(alertData.severity)}
                     </span>
                   </div>
-                  <span className="text-[12px] text-[#5B665E]">
+                  <span className="text-[16px] text-[#5B665E]">
                     {alertData.timestamp}
                   </span>
                 </div>
@@ -232,7 +232,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                     </p>
                   )}
                   {alertData.until && (
-                    <p className="text-[12px] text-[#5B665E] mt-1.5">You have until {alertData.until}.</p>
+                    <p className="text-[16px] text-[#5B665E] mt-1.5">You have until {alertData.until}.</p>
                   )}
                 </div>
 
@@ -246,7 +246,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
                 {/* Recommended Actions List */}
                 <div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] mb-3">
+                  <h4 className="text-[16px] font-semibold text-[#17271D] mb-3">
                     Recommended actions
                   </h4>
                   <ul className="space-y-2.5">
@@ -283,19 +283,28 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 {/* What may happen, then the exact action */}
                 <div>
                   <h2 className="text-[20px] font-semibold text-[#17271D] leading-snug">
-                    {advisoryData.oneLineAdvice}
+                    {advisoryData.farmerTitle ?? advisoryData.oneLineAdvice}
                   </h2>
-                  <p className="text-[14px] font-medium text-[#1F4A34] mt-1 leading-snug">
-                    {advisoryData.title}
+                  <p className="text-[16px] font-medium text-[#1F4A34] mt-1 leading-snug">
+                    {advisoryData.farmerAction ?? advisoryData.title}
                   </p>
+                  {advisoryData.until && (
+                    <p className="text-[16px] text-[#5B665E] mt-1.5">You have until {advisoryData.until}.</p>
+                  )}
+                </div>
+
+                {/* Dropped from the simple row: category, crop, officer */}
+                <div className="text-[16px] text-[#5B665E] space-y-1">
+                  <span className="block">Category: {advisoryData.category} · {advisoryData.crop}</span>
+                  {advisoryData.authorName && <span className="block">Advice from {advisoryData.authorName}, your officer</span>}
                 </div>
 
                 {/* Why this advice */}
                 <div className="space-y-1.5">
-                  <h4 className="text-[14px] font-semibold text-[#17271D]">
+                  <h4 className="text-[16px] font-semibold text-[#17271D]">
                     Why this advice
                   </h4>
-                  <p className="text-[13px] text-[#5B665E] leading-relaxed">
+                  <p className="text-[16px] text-[#5B665E] leading-relaxed">
                     {advisoryData.whyAdvice}
                   </p>
                 </div>
@@ -316,7 +325,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
                 {/* What to do */}
                 <div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] mb-2.5">
+                  <h4 className="text-[16px] font-semibold text-[#17271D] mb-2.5">
                     What to do
                   </h4>
                   <ul className="space-y-2">
@@ -398,7 +407,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                     {observationData.title}
                   </h3>
                   {observationData.statusCaption && (
-                    <p className="text-[12px] text-[#5B665E] mt-1">
+                    <p className="text-[16px] text-[#5B665E] mt-1">
                       {observationData.statusCaption}
                     </p>
                   )}
@@ -420,17 +429,17 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
                 {/* Description */}
                 <div className="space-y-1.5">
-                  <h4 className="text-[14px] font-semibold text-[#17271D]">
+                  <h4 className="text-[16px] font-semibold text-[#17271D]">
                     Field description
                   </h4>
-                  <p className="text-[13px] text-[#5B665E] leading-relaxed bg-[#FBFCF8] p-3.5 rounded-xl border border-[rgba(31,74,52,0.08)]">
+                  <p className="text-[16px] text-[#5B665E] leading-relaxed bg-[#FBFCF8] p-3.5 rounded-xl border border-[rgba(31,74,52,0.08)]">
                     {observationData.description}
                   </p>
                 </div>
 
                 {/* Vertical status timeline: Saved on your phone -> Sent -> Received by officer -> Verified */}
                 <div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] mb-3">
+                  <h4 className="text-[16px] font-semibold text-[#17271D] mb-3">
                     Observation timeline
                   </h4>
                   <div className="space-y-4 relative pl-6 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-[rgba(31,74,52,0.15)]">
@@ -532,7 +541,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </h3>
                   <div className="space-y-2">
                     {groupData.warnings.length === 0 && (
-                      <p className="text-[12px] text-[#5B665E]">No active warnings cover this group.</p>
+                      <p className="text-[16px] text-[#5B665E]">No active warnings cover this group.</p>
                     )}
                     {groupData.warnings.map((w) => (
                       <div
@@ -624,7 +633,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                       </div>
                     ))}
                     {groupData.unacknowledgedCount > groupData.unacknowledgedMembers.length && (
-                      <div className="py-2 last:pb-0 text-[12px] text-[#5B665E]">
+                      <div className="py-2 last:pb-0 text-[16px] text-[#5B665E]">
                         +{groupData.unacknowledgedCount - groupData.unacknowledgedMembers.length} other members
                       </div>
                     )}
@@ -662,7 +671,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </span>
                 </div>
                 {groupData.memberReports.length === 0 ? (
-                  <p className="text-[12px] text-[#5B665E]">No member reports in the last 7 days.</p>
+                  <p className="text-[16px] text-[#5B665E]">No member reports in the last 7 days.</p>
                 ) : (
                   <>
                     <div className="flex flex-wrap gap-1.5">
@@ -711,7 +720,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
                     {messageData.senderCoop}
                   </h2>
-                  <p className="text-[12px] text-[#5B665E]">
+                  <p className="text-[16px] text-[#5B665E]">
                     Sent by {messageData.senderName} · {messageData.sentAt}
                   </p>
                 </div>

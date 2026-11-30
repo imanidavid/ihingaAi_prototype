@@ -268,6 +268,12 @@ export interface CropAdvisory {
   sectors: string[];
   /** Officer who wrote it. */
   authorName?: string;
+  /** Farmer-facing title in plain words. Falls back to `title`. */
+  farmerTitle?: string;
+  /** Farmer-facing exact action. */
+  farmerAction?: string;
+  /** Reassuring deadline, e.g. "Tuesday" / "before next season". */
+  until?: string;
   isDemo?: boolean;
 }
 
