@@ -62,7 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
     { id: 'warnings', label: 'Alerts', icon: AlertTriangle },
     { id: 'recommendations', label: 'Advice', icon: Sprout },
-    { id: 'calendar', label: 'Crop calendar', icon: CalendarDays },
+    { id: 'calendar', label: 'My crops progress', icon: CalendarDays },
   ];
 
   const farmerMoreItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
