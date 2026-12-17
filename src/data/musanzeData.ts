@@ -64,6 +64,10 @@ import officerHeroImg from '../assets/images/musanze_aerial_hero_1790767815128.j
 import potatoImg from '../assets/images/irish_potato_crop_1790594286456.jpg';
 import beansImg from '../assets/images/climbing_beans_crop_1790594298767.jpg';
 import maizeImg from '../assets/images/highland_maize_crop_1790594310562.jpg';
+import forecastHeroImg from '../assets/images/misty_plantation_dawn_1786792077064.jpg';
+
+/** Farmer Risk forecast hero photo. */
+export { forecastHeroImg };
 
 export { heroImg, officerHeroImg, potatoImg, beansImg, maizeImg };
 
@@ -572,6 +576,56 @@ export function computeCropRiskMatrix(
     }
     return { crop: profile.crop, cells };
   });
+}
+
+/**
+ * Growing season onset ("Season onset (simulated)"): the first forecast day that starts
+ * ONSET_RULE.windowDays with at least ONSET_RULE.minMm of rain on ONSET_RULE.minRainyDays rainy
+ * days, with no dry spell after it as long as the officer's dry-spell rule (a false start).
+ * The usual start is the season calendar's planting window start.
+ */
+export const ONSET_RULE = { windowDays: 3, minMm: 20, minRainyDays: 2 };
+
+export interface SeasonOnset {
+  /** DD/MM/YYYY of the onset day, or null when the forecast shows no steady rain yet. */
+  date: string | null;
+  /** Days from today to the onset (0 = the rains have started). */
+  inDays: number | null;
+  /** DD/MM/YYYY of the usual start (planting window start). */
+  usualDate: string;
+  /** Days later (+) or earlier (-) than usual; null when unknown (no onset, or already raining on day 1). */
+  vsUsualDays: number | null;
+  /** The end of the planting window, for "Plant by ...". */
+  plantBy: string;
+  /** A dry spell after the first rains made an earlier start a false start. */
+  hadFalseStart: boolean;
+}
+
+export function computeSeasonOnset(sector: string, rules: ThresholdRuleItem[], forecasts: SectorRainForecast[]): SeasonOnset {
+  const f = forecasts.find((x) => x.sector === sector) || forecasts[0];
+  const usualDate = MUSANZE_SEASON_CALENDAR.plantingWindow.start;
+  const plantBy = MUSANZE_SEASON_CALENDAR.plantingWindow.end;
+  const none: SeasonOnset = { date: null, inDays: null, usualDate, vsUsualDays: null, plantBy, hadFalseStart: false };
+  if (!f) return none;
+  const rain = f.dailyMm;
+  const dryLimit = ruleValue(rules, 'rule-dry')?.value ?? 7;
+  let hadFalseStart = false;
+  for (let i = 0; i + ONSET_RULE.windowDays <= rain.length; i++) {
+    const win = rain.slice(i, i + ONSET_RULE.windowDays);
+    const total = win.reduce((a, b) => a + b, 0);
+    const rainy = win.filter((mm) => mm >= DRY_DAY_MM).length;
+    if (total < ONSET_RULE.minMm || rainy < ONSET_RULE.minRainyDays) continue;
+    if (longestRun(rain.slice(i).map((mm) => mm < DRY_DAY_MM)).length >= dryLimit) {
+      hadFalseStart = true;
+      continue;
+    }
+    const start = parseDMY(f.startDate);
+    const date = formatDMY(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+    // On the forecast's first day the rains may have started earlier: the gap to usual is unknown.
+    const vsUsualDays = i === 0 ? null : Math.round((parseDMY(date).getTime() - parseDMY(usualDate).getTime()) / 86400000);
+    return { date, inDays: i, usualDate, vsUsualDays, plantBy, hadFalseStart };
+  }
+  return { ...none, hadFalseStart };
 }
 
 /** The four hazard cards on Risk forecast for one sector, computed from its forecast and the officer's rules. */

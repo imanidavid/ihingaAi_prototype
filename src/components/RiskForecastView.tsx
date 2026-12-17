@@ -12,6 +12,7 @@ import {
   X,
   AlertTriangle,
   ArrowRight,
+  Sprout,
 } from 'lucide-react';
 import { CropAdvisory, AppRole, RiskLevel, OfficerActiveWarning, SectorRainForecast, ThresholdRuleItem } from '../types';
 import { PillSelect } from './PillSelect';
@@ -19,6 +20,8 @@ import {
   FORECAST_HORIZONS,
   CROP_HAZARDS,
   computeHazardCards,
+  computeSeasonOnset,
+  formatDayShort,
   computeForecastSkill,
   FORECAST_VS_OBSERVED,
   forecastDays,
@@ -83,6 +86,7 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
     () => computeHazardCards(chartSector, thresholdRules, rainForecasts, horizon === '10d' ? 10 : 30),
     [chartSector, thresholdRules, rainForecasts, horizon]
   );
+  const onset = useMemo(() => computeSeasonOnset(chartSector, thresholdRules, rainForecasts), [chartSector, thresholdRules, rainForecasts]);
   const [isLowRiskExpanded, setIsLowRiskExpanded] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
@@ -311,7 +315,7 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
           />
         </div>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
         {hazardCards.map((card) => {
           const Icon = card.id === 'rain' ? CloudRain : card.id === 'dry' ? Sun : card.id === 'temp' ? Thermometer : Calendar;
           return (
@@ -333,6 +337,31 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
             </div>
           );
         })}
+        {/* Growing season onset: computed from the 30-day forecast (no risk colour, it is a date) */}
+        <div className="bg-[#FBFCF8] rounded-[16px] p-4 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-full bg-[#E4ECDB] flex items-center justify-center">
+                <Sprout className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
+              </div>
+              <span className="text-[13px] font-medium text-[#17271D]">Season onset</span>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E4ECDB] text-[#1F4A34] border border-[rgba(31,74,52,0.10)]">
+              {onset.date === null ? 'Not yet' : onset.inDays === 0 ? 'Started' : `In ${onset.inDays} days`}
+            </span>
+          </div>
+          <div className="text-[22px] font-semibold text-[#17271D] leading-tight mt-1 whitespace-nowrap tabular-nums">
+            {onset.date ? formatDayShort(onset.date) : 'No onset'}
+          </div>
+          <p className="text-[12px] text-[#5B665E] mt-1 leading-snug">
+            {onset.date === null
+              ? `No steady rain in the 30-day forecast · usual ${onset.usualDate.slice(0, 5)}`
+              : onset.vsUsualDays === null
+              ? `Steady rain from the first forecast day · usual ${onset.usualDate.slice(0, 5)}`
+              : `${Math.abs(onset.vsUsualDays)} days ${onset.vsUsualDays >= 0 ? 'later' : 'earlier'} than usual (${onset.usualDate.slice(0, 5)})`}
+            {onset.hadFalseStart ? ' · false start before' : ''}
+          </p>
+        </div>
       </div>
 
       {/* ========================================================================= */}

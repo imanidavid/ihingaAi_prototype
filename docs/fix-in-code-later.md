@@ -90,3 +90,5 @@ Training (13/10/2026):
 Risk forecast (17/12/2026):
 - [ ] `RiskForecastView` is no longer shown to farmers (`FarmerRiskForecastView` is); its `userSector` and farmer "why" panel branches are now unused and can be removed.
 - [ ] The mobile frame's forecast tab (`MobileFrame`) still shows the old numbers; bring it in line with `FarmerRiskForecastView`.
+- [ ] The mobile forecast tab's "Season onset" card still reads the fixed `FORECAST_HORIZONS` value (08/09, "4 days earlier than normal"), which contradicts `computeSeasonOnset`; switch it when the phone views are simplified.
+- [ ] The usual onset date is the planting window start (15/09); replace it with a station climatology date if one is added to the data.
