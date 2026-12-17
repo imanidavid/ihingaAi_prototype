@@ -279,10 +279,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             </div>
           </div>
-        ) : isOfficer ? (
+        ) : isOfficer && currentView !== 'dashboard' && currentView !== 'observations' ? (
+          /* Hidden where the reports list is already on screen (dashboard, Observations) */
           <div className="bg-[#FBFCF8] rounded-[16px] p-3 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] relative overflow-hidden">
-            <div className="w-6 h-6 rounded-full bg-[#D9A032]/20 border border-[#D9A032]/30 flex items-center justify-center mb-1.5">
-              <ClipboardList className="w-3 h-3 text-[#9E6905]" strokeWidth={1.5} />
+            <div className="w-6 h-6 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] flex items-center justify-center mb-1.5">
+              <ClipboardList className="w-3 h-3 text-[#1F4A34]" strokeWidth={1.5} />
             </div>
             <h4 className="text-[12px] font-semibold text-[#17271D] leading-tight">
               {reportsToReviewCount} {reportsToReviewCount === 1 ? 'report waiting' : 'reports waiting'}

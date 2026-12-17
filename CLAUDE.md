@@ -261,7 +261,9 @@ the card), so they show even when the tiles cannot load. `SECTOR_BASE_FORECAST_R
 Officer dashboard (09/10/2026): warning delivery is stored per warning and sector in
 `warningDeliveries` (sent and delivered by channel, acknowledged). App reads `warnings` through
 `withDeliveryTotals`, so `channels`, `sectorBreakdown`, `totalSent`, `acknowledgedPct`,
-`farmersReached` etc. are always computed — never seed them on a warning. Farmer counts come
+`farmersReached` etc. are always computed — never seed them on a warning. The dashboard (17/12/2026)
+answers "What needs me today?": hero count, "Who has seen the warnings" (per sector, Call / Remind),
+"Reports to review", and Sectors at Watch or above (all 15 on tap). Farmer counts come
 from `sectorRegister` (admin: Users & access → Sector register); a new warning's delivery
 records are built from it (`buildWarningDeliveries`). Risk types live in `riskTypes`; each
 warning carries `riskGroup` (`weather` | `pest_disease`) and only `weather` raises climate risk

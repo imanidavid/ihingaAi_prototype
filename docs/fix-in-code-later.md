@@ -99,3 +99,7 @@ Home and Alerts (17/12/2026):
 - [ ] The Heavy Rain warning lists Climbing Beans among its crops, so its Alerts photo is the bean field; give weather warnings a rain photo when one is added to the media manifest.
 - [ ] On a screen under ~1000 px tall the phone frame (844 px) runs under the floating demo bar until the page is scrolled; consider scaling the frame to the window height.
 - [ ] The phone cannot change planting days ("Add your planting day on the computer"); add the date picker sheet if the phone demo needs it.
+
+Officer dashboard (17/12/2026):
+- [ ] "Call N" and "Remind all" only show a toast; they do not record a reminder in `warningDeliveries` or the audit log yet.
+- [ ] The cooperative leader's sidebar card still links to `warnings`, a page the leader's menu no longer has.
