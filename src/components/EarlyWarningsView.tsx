@@ -9,12 +9,15 @@ import {
   Volume2,
   ArrowRight,
   History,
-  ShieldAlert,
+  Clock,
+  MapPin,
 } from 'lucide-react';
 import { AlertItem, RiskLevel } from '../types';
 import {
   RISK_LEVEL_COLORS,
   RISK_LEVEL_WEIGHT,
+  alertsHeadline,
+  alertsHeroImg,
   farmerRiskWord,
 } from '../data/musanzeData';
 
@@ -23,8 +26,6 @@ interface EarlyWarningsViewProps {
   onSelectAlert: (alert: AlertItem) => void;
   /** The signed-in farmer's sector, to show "Affects your sector, Kinigi." */
   farmerSector?: string;
-  /** Unread notifications in the bell, to explain why its badge can differ from active warnings. */
-  unreadNotificationCount?: number;
 }
 
 /** "25 min ago" or "Today", never both a clock time and a "x ago". */
@@ -36,13 +37,15 @@ function shortAgo(timestamp?: string): string {
   return cleaned || 'Today';
 }
 
-/** One sentence replacing the grey Affected area / Timeframe box. Only the farmer's sector is named. */
-function affectedSentence(w: AlertItem, sector?: string): string {
-  const named = sector && w.sectors.includes(sector)
-    ? `Affects your sector, ${sector}.`
-    : `Affects ${w.sectors[0] ?? w.affectedArea}.`;
-  const time = w.timeframe ? w.timeframe.replace(/^Heavy rain on /i, 'Rain on ') : '';
-  return `${named} ${time}`.trim();
+/** Where, in a few words. Only the farmer's sector is named. */
+function placeWords(w: AlertItem, sector?: string): string {
+  return sector && w.sectors.includes(sector) ? `Your sector, ${sector}` : w.sectors[0] ?? w.affectedArea;
+}
+
+/** When, in a few words: "Until Monday", else the warning's own timeframe. */
+function whenWords(w: AlertItem): string {
+  if (w.until) return `Until ${w.until}`;
+  return w.timeframe ? w.timeframe.replace(/^Heavy rain on /i, 'Rain on ') : '';
 }
 
 function WarningIcon({ warning, className, color }: { warning: AlertItem; className?: string; color?: string }) {
@@ -54,7 +57,6 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
   alerts,
   onSelectAlert,
   farmerSector,
-  unreadNotificationCount = 0,
 }) => {
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -67,6 +69,9 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
 
   const speak = (e: React.MouseEvent, text: string) => {
     e.stopPropagation();
+    say(text);
+  };
+  const say = (text: string) => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -77,27 +82,46 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header: one count, no duplicate */}
-      <div>
-        <h1 className="text-[24px] font-semibold text-[#17271D]">Alerts</h1>
-        <p className="text-[13px] text-[#5B665E] mt-1">
-          {activeWarnings.length} active.{' '}
-          {unreadNotificationCount > 0
-            ? `The bell shows ${unreadNotificationCount} unread notifications, not just active alerts.`
-            : 'What may happen near you, and what to do.'}
-        </p>
-      </div>
+      {/* Hero: what this page is for, answered right away */}
+      <section className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] via-[#24543B] to-[#2C6343] min-h-[200px] flex items-center">
+        <div className="absolute right-0 top-0 bottom-0 w-[45%] pointer-events-none select-none overflow-hidden">
+          <img src={alertsHeroImg} alt="Farm valley under clouds" className="w-full h-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#24543B] via-[#24543B]/70 to-transparent" />
+          <div className="absolute inset-0 bg-[#1F4A34]/30 mix-blend-multiply" />
+        </div>
+        <div className="relative z-10 p-6 md:p-8 text-white max-w-2xl">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>Alerts</span>
+          </div>
+          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight">{alertsHeadline(activeWarnings.length)}</h1>
+          <p className="mt-2 text-[16px] text-white/90 leading-snug">
+            Warnings about weather and crop disease{farmerSector ? ` in ${farmerSector}` : ''}, and what to do.
+          </p>
+          {activeWarnings.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                say(
+                  activeWarnings
+                    .map((w) => `${w.farmerTitle ?? w.title}. ${w.farmerAction ?? w.recommendedActions[0] ?? ''}`)
+                    .join(' ')
+                )
+              }
+              className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
+            >
+              <Volume2 className="w-4 h-4" strokeWidth={1.75} />
+              <span>Listen to all</span>
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* One list, sorted by urgency */}
       <div className="space-y-4">
-        <h2 className="text-[16px] font-semibold text-[#17271D] flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[#D9772F]" strokeWidth={1.5} />
-          <span>Advice</span>
-        </h2>
-
         {activeWarnings.length === 0 && (
-          <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] text-[13px] text-[#5B665E]">
-            No active alerts for you right now. We will tell you when something changes.
+          <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] text-[15px] text-[#5B665E]">
+            We will tell you when something changes.
           </div>
         )}
 
@@ -107,8 +131,8 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
             const color = RISK_LEVEL_COLORS[severity] ?? '#D9A032';
             const title = warning.farmerTitle ?? warning.title;
             const action = warning.farmerAction ?? warning.recommendedActions[0] ?? 'Check your field.';
-            const sentence = affectedSentence(warning, farmerSector);
-            const reassure = warning.until ? `You have until ${warning.until}.` : null;
+            const when = whenWords(warning);
+            const place = placeWords(warning, farmerSector);
 
             return (
               <div
@@ -123,27 +147,34 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
                 {/* Top line: large urgency pill + large icon + short time */}
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <span
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-bold border"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[13px] font-bold border"
                     style={{ backgroundColor: `${color}26`, color: '#17271D', borderColor: `${color}66` }}
                   >
                     <WarningIcon warning={warning} className="w-5 h-5" color={color} />
                     {farmerRiskWord(severity)}
                   </span>
-                  <span className="text-[12px] text-[#5B665E] whitespace-nowrap">{shortAgo(warning.timestamp)}</span>
+                  <span className="text-[13px] text-[#5B665E] whitespace-nowrap">{shortAgo(warning.timestamp)}</span>
                 </div>
 
                 {/* What's wrong, then what to do, then when */}
-                <h3 className="text-[17px] font-semibold text-[#17271D] leading-snug">
+                <h3 className="text-[19px] font-semibold text-[#17271D] leading-snug">
                   {title}
                 </h3>
-                <p className="text-[14px] font-medium text-[#1F4A34] leading-snug mt-1.5">
+                <p className="text-[16px] font-semibold text-[#1F4A34] leading-snug mt-1.5">
                   {action}
                 </p>
-                {reassure && (
-                  <p className="text-[12px] text-[#5B665E] mt-1.5">{reassure}</p>
-                )}
-                <p className="text-[12px] text-[#5B665E] leading-snug mt-2">
-                  {sentence}
+                {/* When and where, one line */}
+                <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-[#17271D]">
+                  {when && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-[#5B665E]" strokeWidth={1.75} />
+                      <span className="font-semibold">{when}</span>
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#5B665E]" strokeWidth={1.75} />
+                    {place}
+                  </span>
                 </p>
 
                 {/* Two large buttons: Listen + Show me how. Whole card is tappable too. */}
@@ -151,7 +182,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
                   <button
                     type="button"
                     onClick={(e) => speak(e, `${title}. ${action}`)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[12.5px] font-semibold hover:bg-[#d8e3ce] transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[14px] font-semibold hover:bg-[#d8e3ce] transition-colors cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" strokeWidth={1.5} />
                     <span>Listen</span>
@@ -162,7 +193,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
                       e.stopPropagation();
                       onSelectAlert(warning);
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#1F4A34] text-white text-[14px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98"
                   >
                     <span>Show me how</span>
                     <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
@@ -179,7 +210,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
         <div className="pt-2">
           <button
             onClick={() => setHistoryOpen((v) => !v)}
-            className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] text-[13px] font-medium text-[#5B665E] hover:text-[#17271D] cursor-pointer"
+            className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] text-[14px] font-medium text-[#5B665E] hover:text-[#17271D] cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <History className="w-4 h-4" strokeWidth={1.5} />

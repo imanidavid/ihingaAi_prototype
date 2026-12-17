@@ -67,9 +67,10 @@ import maizeImg from '../assets/images/highland_maize_crop_1790594310562.jpg';
 import forecastHeroImg from '../assets/images/misty_plantation_dawn_1786792077064.jpg';
 
 import rwandaHillsImg from '../assets/images/rwanda_terraced_hills_1786792050652.jpg';
+import alertsHeroImg from '../assets/images/dramatic_agro_valley_1786792091015.jpg';
 
-/** Hero photos: farmer Risk forecast and Observations. */
-export { forecastHeroImg, rwandaHillsImg };
+/** Hero photos: farmer Risk forecast, Observations and Alerts. */
+export { forecastHeroImg, rwandaHillsImg, alertsHeroImg };
 
 export { heroImg, officerHeroImg, potatoImg, beansImg, maizeImg };
 
@@ -1161,10 +1162,28 @@ export function seasonPhaseStatus(start: string, end: string): SeasonPhaseStatus
 export function seasonOpenLine(): string {
   const w = MUSANZE_SEASON_CALENDAR.plantingWindow;
   const status = seasonPhaseStatus(w.start, w.end);
-  const progress = windowProgress(w.start, w.end);
-  if (status === 'Now') return `Planting season is open, ${progress}% passed`;
-  if (status === 'Coming') return `Planting season opens ${formatDayMonthRange(w.start, w.end)}`;
-  return 'Planting season is closed';
+  if (status === 'Now') return `Planting time. Plant by ${formatDayShort(w.end)}.`;
+  if (status === 'Coming') return `Planting starts ${formatDayShort(w.start)}.`;
+  return 'Planting time is over.';
+}
+
+/** The forecast's source in a farmer's words: who made it and when, still marked simulated. */
+export function plainForecastSource(source: string): string {
+  const when = source.match(/\d{2}\/\d{2} \d{2}:\d{2}/)?.[0];
+  const who = /^Uploaded by/i.test(source) ? 'from your officer' : 'updated';
+  return when ? `Forecast ${who} ${when} (simulated)` : 'Forecast (simulated)';
+}
+
+/** The home hero's second line: how many things to do, never the first card again. */
+export function homeTodoSentence(count: number): string {
+  if (count === 0) return 'Nothing urgent today. Check your crops after rain.';
+  return count === 1 ? 'You have 1 thing to do today.' : `You have ${count} things to do today.`;
+}
+
+/** The Alerts hero headline: how many dangers, in words. */
+export function alertsHeadline(count: number): string {
+  if (count === 0) return 'No danger for your farm right now';
+  return count === 1 ? '1 danger for your farm right now' : `${count} dangers for your farm right now`;
 }
 
 // Initial user profile settings state

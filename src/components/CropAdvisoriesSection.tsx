@@ -32,8 +32,8 @@ export const CropAdvisoriesSection: React.FC<CropAdvisoriesSectionProps> = ({
       {/* Section header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-[16px] font-semibold text-[#17271D]">What to do today</h2>
-          <p className="text-[12px] text-[#5B665E]">For your crops, in plain words</p>
+          <h2 className="text-[20px] font-semibold text-[#17271D]">What to do today</h2>
+          <p className="text-[15px] text-[#5B665E]">For your crops. Most urgent first.</p>
         </div>
         {onViewAll && advisories.length > shown.length && (
           <button

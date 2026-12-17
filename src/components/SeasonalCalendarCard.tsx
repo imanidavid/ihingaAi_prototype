@@ -37,7 +37,7 @@ export const SeasonalCalendarCard: React.FC<SeasonalCalendarCardProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-2">
             <Calendar className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-            <h3 className="text-[16px] font-semibold text-[#17271D]">Seasonal calendar</h3>
+            <h3 className="text-[16px] font-semibold text-[#17271D]">My crops progress</h3>
           </div>
           <p className="text-[15px] font-semibold text-[#17271D] leading-snug">{seasonOpenLine()}</p>
         </div>
@@ -46,7 +46,7 @@ export const SeasonalCalendarCard: React.FC<SeasonalCalendarCardProps> = ({
             onClick={onViewFullCalendar}
             className="mt-3 self-start text-[12px] font-medium text-[#1F4A34] hover:underline flex items-center gap-0.5 cursor-pointer"
           >
-            <span>See full season</span>
+            <span>See my crops</span>
             <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         )}

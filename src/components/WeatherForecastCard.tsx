@@ -5,6 +5,7 @@ import {
   FORECAST_RISK_DAYS,
   RainCondition,
   forecastOutlookWord,
+  plainForecastSource,
   rainCondition,
 } from '../data/musanzeData';
 
@@ -130,7 +131,7 @@ export const WeatherForecastCard: React.FC<WeatherForecastCardProps> = ({ days, 
         </div>
       )}
 
-      <p className="text-[11px] text-[#5B665E]">Forecast: {forecastSource}</p>
+      <p className="text-[12px] text-[#5B665E]">{plainForecastSource(forecastSource)}</p>
     </div>
   );
 };

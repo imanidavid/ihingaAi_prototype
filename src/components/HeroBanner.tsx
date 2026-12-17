@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Leaf } from 'lucide-react';
+import { Home, Volume2 } from 'lucide-react';
 import { farmerRiskWord, heroImg, MUSANZE_RECORD } from '../data/musanzeData';
 import { RiskLevel } from '../types';
 
@@ -10,25 +10,23 @@ interface HeroBannerProps {
   sector: string;
   /** The one headline: what is happening, e.g. "Heavy rain expected Tuesday." */
   headline: string;
-  /** The one plain action, e.g. "Spray today or Monday. Do not spray on Tuesday." */
-  actionSentence: string;
-  /** The single button's label. */
-  actionLabel: string;
-  onAction: () => void;
+  /** The second line: how many things to do today (the cards below say what). */
+  todoSentence: string;
+  /** What the Listen button reads aloud: the headline and every card. */
+  listenText: string;
 }
 
 /**
- * The farmer home screen's single, dominant card: one headline, one plain action sentence and
- * one button. Everything else on the dashboard is secondary to this.
+ * The farmer home screen's single, dominant card: what the page is for ("Your farm today"), the
+ * answer (one headline), how many things to do, and Listen. The cards below carry each action.
  */
 export const HeroBanner: React.FC<HeroBannerProps> = ({
   riskLevel,
   firstName,
   sector,
   headline,
-  actionSentence,
-  actionLabel,
-  onAction,
+  todoSentence,
+  listenText,
 }) => {
   const lvl = riskLevel || MUSANZE_RECORD.riskLevel;
   const chipClass =
@@ -59,10 +57,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         <div>
           {/* Badge */}
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs border border-white/20 text-[12px] font-medium text-white mb-3">
-            <Leaf className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
-            <span>
-              {MUSANZE_RECORD.districtName} · {MUSANZE_RECORD.season}
-            </span>
+            <Home className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>Your farm today</span>
           </div>
 
           {/* One headline */}
@@ -70,22 +66,27 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             Good afternoon, {firstName}. {headline}
           </h1>
 
-          {/* One plain action sentence */}
-          <p className="mt-2.5 text-[15px] md:text-[17px] text-white/90 leading-snug max-w-xl">
-            {actionSentence}
+          {/* How many things to do; the cards below say what */}
+          <p className="mt-2.5 text-[16px] md:text-[17px] text-white/90 leading-snug max-w-xl">
+            {todoSentence}
           </p>
         </div>
 
-        {/* One button, plus the current risk as a status chip */}
+        {/* Listen, plus the current risk as a status chip */}
         <div className="flex flex-wrap items-center gap-3 mt-5">
           <button
-            onClick={onAction}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
+            type="button"
+            onClick={() => {
+              if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+              window.speechSynthesis.cancel();
+              window.speechSynthesis.speak(new SpeechSynthesisUtterance(listenText));
+            }}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
           >
-            <span>{actionLabel}</span>
-            <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+            <Volume2 className="w-4 h-4" strokeWidth={1.75} />
+            <span>Listen</span>
           </button>
-          <span className="inline-flex items-center gap-2 text-[12.5px] text-white/80">
+          <span className="inline-flex items-center gap-2 text-[14px] text-white/85">
             <span className="text-white/70">Your area:</span>
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${chipClass}`}>
               {farmerRiskWord(lvl)}

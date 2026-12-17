@@ -92,3 +92,6 @@ Risk forecast (17/12/2026):
 - [ ] The mobile frame's forecast tab (`MobileFrame`) still shows the old numbers; bring it in line with `FarmerRiskForecastView`.
 - [ ] The mobile forecast tab's "Season onset" card still reads the fixed `FORECAST_HORIZONS` value (08/09, "4 days earlier than normal"), which contradicts `computeSeasonOnset`; switch it when the phone views are simplified.
 - [ ] The usual onset date is the planting window start (15/09); replace it with a station climatology date if one is added to the data.
+
+Home and Alerts (17/12/2026):
+- [ ] The bell badge counts every unread notification (alerts, messages, meetings, lessons, report updates), so it can show more than the active alerts on Alerts. The explaining note on Alerts was removed; consider a bell label such as "9 new" or splitting alerts from other news.

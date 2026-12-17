@@ -152,7 +152,7 @@ import {
   latestReading,
   visibleAdvisories,
   mostUrgentAdvisories,
-  actionSentenceFrom,
+  homeTodoSentence,
   INITIAL_SECURITY_SETTINGS,
   INITIAL_DATA_SOURCES,
   INITIAL_PROCESSING_RUNS,
@@ -625,12 +625,6 @@ export default function App() {
     () => farmerAdvisoriesByUrgency.slice(0, 3),
     [farmerAdvisoriesByUrgency]
   );
-  const farmerActionSentence = useMemo(() => {
-    const fromAdvice = actionSentenceFrom(farmerTopAdvisories);
-    if (fromAdvice) return fromAdvice;
-    const firstAction = farmerActiveAlerts.find((a) => a.recommendedActions.length > 0)?.recommendedActions[0];
-    return firstAction ? `${firstAction.replace(/[.!?]+$/, '')}.` : 'Nothing urgent today. Check your crops after the rain.';
-  }, [farmerTopAdvisories, farmerActiveAlerts]);
   // Crop risk matrix from the (simulated) crop risk model: the farmer's sector and crops, or the whole district
   const farmerCropRisk = useMemo(
     () =>
@@ -925,15 +919,6 @@ export default function App() {
   // Navigation handlers
   const handleSelectView = (view: NavView) => {
     setCurrentView(view);
-  };
-
-  // Quick actions from Hero Banner
-  const handleViewForecast = () => {
-    setCurrentView('forecast');
-  };
-
-  const handleGetRecommendations = () => {
-    setCurrentView('recommendations');
   };
 
   const handleOpenReportModal = () => {
@@ -2108,9 +2093,12 @@ export default function App() {
                     firstName={userSettings.fullName.split(' ')[0]}
                     sector={farmerSector}
                     headline={farmerWeatherSummary}
-                    actionSentence={farmerActionSentence}
-                    actionLabel={farmerTopAdvisories.length > 0 ? 'See what to do' : 'View forecast'}
-                    onAction={farmerTopAdvisories.length > 0 ? handleGetRecommendations : handleViewForecast}
+                    todoSentence={homeTodoSentence(farmerTopAdvisories.length)}
+                    listenText={[
+                      `${farmerWeatherSummary}`,
+                      homeTodoSentence(farmerTopAdvisories.length),
+                      ...farmerTopAdvisories.map((a) => `${a.oneLineAdvice ?? ''} ${a.title}`.trim()),
+                    ].join(' ')}
                   />
 
                   {/* One action list: active alerts with something to do, in plain words */}
@@ -2215,7 +2203,6 @@ export default function App() {
                   alerts={farmerWarnings}
                   onSelectAlert={handleSelectAlert}
                   farmerSector={farmerSector}
-                  unreadNotificationCount={unreadCount}
                 />
               ))}
 
