@@ -371,7 +371,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ? ([
                         { key: 'notifyCropAdvisories', label: 'Crop advice' },
                         { key: 'notifyCalendarReminders', label: 'Planting and harvest reminders' },
-                        { key: 'notifyCoopMessages', label: 'Cooperative messages' },
+                        { key: 'notifyCoopMessages', label: 'Messages from your officer' },
                       ] as const)
                     : []),
                 ] as const

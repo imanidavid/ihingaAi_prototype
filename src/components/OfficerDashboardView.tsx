@@ -1,14 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Bug,
   CloudRain,
   Eye,
   ShieldCheck,
   ChevronRight,
+  ChevronDown,
   PhoneCall,
   X,
   MapPin,
-  Users,
+  Send,
   CheckCircle2,
 } from 'lucide-react';
 import { NavView, OfficerActiveWarning, ReportItem, RiskLevel, SectorRegisterEntry } from '../types';
@@ -40,9 +42,6 @@ interface OfficerDashboardViewProps {
 }
 
 const LEVELS_HIGH_FIRST: RiskLevel[] = ['Critical', 'High', 'Watch', 'Low'];
-
-const joinAnd = (items: string[]) =>
-  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} & ${items[items.length - 1]}`;
 
 export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
   activeWarnings,
@@ -120,462 +119,294 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
     }
   };
 
+  // What needs the officer: sectors where too few farmers saw a warning, and reports to review
+  const lowSectors = attention.filter((a) => a.kind === 'low_response');
+  const needCount = lowSectors.length + reportsWaitingList.length;
+  const pestFirst = [...reportsWaitingList].sort(
+    (x, y) => Number(y.type === 'Pest / disease') - Number(x.type === 'Pest / disease')
+  );
+  const [showAllSectors, setShowAllSectors] = useState(false);
+  const [showAllReports, setShowAllReports] = useState(false);
+  const watchedSectors = sectors.filter((s) => s.risk !== 'Low' || s.warnings.length > 0);
+  const shownSectors = showAllSectors ? sectors : watchedSectors;
+  const statusPills: { label: string; dot?: string }[] = [
+    { label: `District risk: ${districtRisk}`, dot: RISK_LEVEL_COLORS[districtRisk] },
+    { label: `${activeWarnings.length} active ${activeWarnings.length === 1 ? 'warning' : 'warnings'}` },
+    {
+      label: `${affectedSectors.length} of ${sectors.length} sectors at Watch or above · ${affectedFarmers.toLocaleString()} of ${totalFarmers.toLocaleString()} farmers`,
+    },
+    { label: `${reports7Days} field reports in ${FIELD_REPORT_WINDOW_DAYS} days` },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* ========================================================================= */}
-      {/* BAND 1 — HERO BANNER (SAME COMPONENT STRUCTURE AS FARMER HERO) */}
-      {/* ========================================================================= */}
-      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] via-[#24543B] to-[#2C6343] min-h-[190px] flex items-center">
-        {/* Right side photo fading into the green gradient (40% width) */}
-        <div className="absolute right-0 top-0 bottom-0 w-[40%] pointer-events-none select-none overflow-hidden">
-          <img
-            src={OFFICER_DATA.heroPhoto}
-            alt="Aerial view of terraced farmland around Musanze"
-            className="w-full h-full object-cover object-center"
-          />
-          {/* Soft gradient blend masks */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#24543B] via-[#24543B]/60 to-transparent" />
+      {/* Hero: the answer first ("N things need you today"), the district status as one row of pills */}
+      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
+          <img src={OFFICER_DATA.heroPhoto} alt="Aerial view of terraced farmland around Musanze" className="w-full h-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
           <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
         </div>
-
-        {/* Hero Content */}
-        <div className="relative z-10 p-6 md:p-8 flex flex-col justify-between h-full max-w-2xl text-white">
-          <div>
-            {/* Badge */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs border border-white/20 text-[12px] font-medium text-white mb-2.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
-              <span>{OFFICER_DATA.heroBadge}</span>
-            </div>
-
-            {/* Heading: 28px font-normal (weight 400) */}
-            <h1 className="text-[26px] md:text-[28px] font-normal text-white leading-tight tracking-tight line-clamp-2 max-w-xl">
-              {heroHeading}
-            </h1>
+        <div className="relative z-10 p-6 md:p-8 text-white">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>{OFFICER_DATA.heroBadge}</span>
           </div>
-
-          {/* Action Pills */}
-          <div className="flex flex-wrap items-center gap-2.5 mt-5">
-            <button
-              onClick={() => onNavigateView('observations')}
-              className="px-4 py-1.5 rounded-full bg-white text-[#17271D] text-[12px] font-medium hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer flex items-center gap-1.5 active:scale-98"
-            >
-              <Eye className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-              <span>Review observations ({reportsWaitingList.length})</span>
-            </button>
-
+          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-2xl">
+            {greeting}, {firstName}.{' '}
+            {needCount === 0 ? 'Nothing needs you right now.' : `${needCount} ${needCount === 1 ? 'thing needs' : 'things need'} you today.`}
+          </h1>
+          <p className="mt-2 text-[15px] text-white/90 max-w-2xl">
+            {heroHeading.replace(`${greeting}, ${firstName}. `, '')} Below: who has not seen them, the reports to check, and each sector.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {statusPills.map((p) => (
+              <span key={p.label} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[13px] text-white">
+                {p.dot && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.dot }} />}
+                {p.label}
+              </span>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2.5">
             <button
               onClick={() => onNavigateView('warnings')}
-              className="px-4 py-1.5 rounded-full bg-transparent text-white border border-white/40 text-[12px] font-medium hover:bg-white/10 hover:border-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
+              className="px-4 py-2 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={1.5} />
-              <span>Open warnings</span>
+              <AlertTriangle className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+              Warnings
             </button>
-
             <button
               onClick={() => onNavigateView('forecast')}
-              className="px-4 py-1.5 rounded-full bg-transparent text-white border border-white/40 text-[12px] font-medium hover:bg-white/10 hover:border-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
+              className="px-4 py-2 rounded-full text-white border border-white/40 text-[13px] font-semibold hover:bg-white/10 transition-all cursor-pointer flex items-center gap-1.5"
             >
-              <CloudRain className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={1.5} />
-              <span>Open risk forecast</span>
+              <CloudRain className="w-4 h-4 text-[#E4ECDB]" strokeWidth={1.5} />
+              Risk forecast
             </button>
           </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* BAND 2 — 4 KPI CARDS */}
-      {/* ========================================================================= */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-        {/* KPI 1: District risk level (Active chip removed per FIX 2, computed per FIX 1) */}
-        <div
-          onClick={() => onNavigateView('forecast')}
-          className="bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:border-[rgba(31,74,52,0.25)] transition-all cursor-pointer flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-[#5B665E] text-[12.5px] mb-2">
-            <span>District risk level</span>
-            <span
-              className={`w-2 h-2 rounded-full ${
-                districtRisk === 'Critical'
-                  ? 'bg-[#C93B3B]'
-                  : districtRisk === 'High'
-                  ? 'bg-[#D9772F]'
-                  : districtRisk === 'Watch'
-                  ? 'bg-[#D9A032]'
-                  : 'bg-[#3E8E55]'
-              }`}
-            />
-          </div>
-          <div>
-            <div className="text-[26px] font-semibold text-[#17271D]">
-              {districtRisk}
-            </div>
-            <p className="text-[11.5px] text-[#5B665E] mt-1">
-              Musanze District climate risk
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 2: Active warnings */}
-        <div
-          onClick={() => onNavigateView('warnings')}
-          className="bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:border-[rgba(31,74,52,0.25)] transition-all cursor-pointer flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-[#5B665E] text-[12.5px] mb-2">
-            <span>Active warnings</span>
-            <AlertTriangle className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-          </div>
-          <div>
-            <div className="text-[26px] font-semibold text-[#17271D]">
-              {activeWarnings.length}
-            </div>
-            <p className="text-[11.5px] text-[#5B665E] mt-1">
-              {activeWarnings.length === 0 ? 'No active warnings' : joinAnd(activeWarnings.map((w) => w.title))}
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 3: Farmers in affected sectors */}
-        <div className="bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between">
-          <div className="flex items-center justify-between text-[#5B665E] text-[12.5px] mb-2">
-            <span>Farmers in affected sectors</span>
-            <Users className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-          </div>
-          <div>
-            <div className="text-[26px] font-semibold text-[#17271D] tabular-nums">
-              {affectedFarmers.toLocaleString()} of {totalFarmers.toLocaleString()}
-            </div>
-            <p className="text-[11.5px] text-[#5B665E] mt-1">
-              {affectedSectors.length === 0
-                ? 'No sector at Watch or above'
-                : `${affectedSectors.length} ${affectedSectors.length === 1 ? 'sector' : 'sectors'} at Watch or above`}
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 4: Reports to review */}
-        <div
-          onClick={() => onNavigateView('observations')}
-          className="bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:border-[rgba(31,74,52,0.25)] transition-all cursor-pointer flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-[#5B665E] text-[12.5px] mb-2">
-            <span>Reports to review</span>
-            <span className="w-5 h-5 rounded-full bg-[#1F4A34] text-white text-[11px] font-semibold flex items-center justify-center">
-              {reportsWaitingList.length}
-            </span>
-          </div>
-          <div>
-            <div className="text-[26px] font-semibold text-[#17271D]">
-              {reportsWaitingList.length}
-            </div>
-            <p className="text-[11.5px] text-[#5B665E] mt-1">
-              {reports7Days} total in last {FIELD_REPORT_WINDOW_DAYS} days
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* BAND 3 — 2/3 SECTOR OVERVIEW + 1/3 NEEDS YOUR ATTENTION */}
-      {/* ========================================================================= */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* 2/3 Width: Sector Overview Table (15 sectors sorted by risk) */}
-        <div className="lg:col-span-8 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-[18px] font-semibold text-[#17271D]">Sector overview</h2>
-              <p className="text-[12.5px] text-[#5B665E]">
-                {sectors.length} sectors in Musanze sorted by risk status · Click a row for sector reports
-              </p>
-            </div>
-            <span className="text-[12px] font-medium text-[#1F4A34] bg-[#E4ECDB] px-3 py-1 rounded-full border border-[rgba(31,74,52,0.10)]">
-              {riskCountLine}
-            </span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[rgba(31,74,52,0.08)] text-[11.5px] font-semibold text-[#5B665E]">
-                  <th className="pb-2.5 pl-2">Sector</th>
-                  {/* FIX 1: Column header label: 'Climate risk' */}
-                  <th className="pb-2.5">Climate risk</th>
-                  <th className="pb-2.5">Active warnings</th>
-                  <th className="pb-2.5">Farmers</th>
-                  <th className="pb-2.5">Reports (7d)</th>
-                  <th className="pb-2.5 pr-2 text-right">Acknowledged %</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[rgba(31,74,52,0.06)] text-[13px]">
-                {sectors.map((sec) => (
-                  <tr
-                    key={sec.name}
-                    onClick={() => setSelectedSectorName(sec.name)}
-                    className="hover:bg-[#F4F6EF]/70 transition-colors cursor-pointer group"
-                  >
-                    <td className="py-3 pl-2 font-medium text-[#17271D] flex items-center gap-1.5">
-                      <span className="group-hover:text-[#1F4A34] transition-colors">{sec.name}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-[#5B665E]/60 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </td>
-                    <td className="py-3">{getRiskChip(sec.risk)}</td>
-                    <td className="py-3 text-[#17271D] tabular-nums">
-                      {sec.warnings.length > 0 ? (
-                        <span className="font-semibold">{sec.warnings.length} active</span>
-                      ) : (
-                        <span className="text-[#5B665E]">—</span>
-                      )}
-                    </td>
-                    <td className="py-3 text-[#17271D] tabular-nums text-[12.5px]">
-                      {sec.farmersCount.toLocaleString()}
-                    </td>
-                    <td className="py-3 text-[#17271D] tabular-nums text-[12.5px]">{sec.reports7Days}</td>
-                    <td className="py-3 pr-2 text-right font-medium">
-                      {sec.acknowledgement.length > 0 ? (
-                        <div className="flex flex-col items-end gap-1">
-                          {sec.acknowledgement.map((a) => (
-                            <span
-                              key={a.warningId}
-                              title={`${a.warningTitle}: ${a.acknowledged.toLocaleString()} of ${a.sent.toLocaleString()}`}
-                              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#17271D] tabular-nums"
-                            >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                                style={{ backgroundColor: RISK_LEVEL_COLORS[a.level] }}
-                              />
-                              <span>
-                                {a.pct}% {a.warningTitle}
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-[#5B665E]">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 1/3 Width: Needs Your Attention Card */}
-        <div className="lg:col-span-4 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
+        {/* Who has seen each warning: one card per warning, sector by sector, low sectors flagged with a call button */}
+        <div className="lg:col-span-7 space-y-4">
           <div>
-            <h2 className="text-[18px] font-semibold text-[#17271D]">Needs your attention</h2>
-            <p className="text-[12.5px] text-[#5B665E]">
-              {attention.length === 0
-                ? 'Nothing waiting in Musanze'
-                : `${attention.length} priority ${attention.length === 1 ? 'action' : 'actions'} in Musanze`}
+            <h2 className="text-[19px] font-semibold text-[#17271D]">Who has seen the warnings</h2>
+            <p className="text-[13.5px] text-[#5B665E]">
+              Farmers who confirmed each warning, by sector. Under {LOW_RESPONSE_PCT}% needs a reminder.
             </p>
           </div>
-
-          <div className="space-y-3.5">
-            {attention.length === 0 && (
-              <div className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] flex items-center gap-2.5 text-[12.5px] text-[#5B665E]">
-                <CheckCircle2 className="w-4 h-4 text-[#3E8E55] flex-shrink-0" strokeWidth={1.5} />
-                <span>Every sector is above {LOW_RESPONSE_PCT}% and no pest report is waiting.</span>
-              </div>
-            )}
-            {attention.map((item) => (
-              <div
-                key={item.id}
-                className="p-4 rounded-xl bg-[#F4F6EF]/70 border space-y-3"
-                style={{
-                  borderColor:
-                    item.level === 'Low' ? 'rgba(31,74,52,0.10)' : `${RISK_LEVEL_COLORS[item.level]}59`,
-                }}
-              >
-                <div className="flex items-start gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-[#E4ECDB] flex items-center justify-center flex-shrink-0 mt-0.5">
-                    {item.kind === 'low_response' ? (
-                      <PhoneCall className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.75} />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.75} />
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <h4 className="text-[13.5px] font-semibold text-[#17271D] leading-snug">{item.title}</h4>
-                    <p className="text-[11.5px] text-[#5B665E]">{item.caption}</p>
-                  </div>
-                </div>
-
-                <div className="pt-1">
-                  {item.kind === 'low_response' ? (
-                    <button
-                      onClick={() =>
-                        onShowToast(`Voice message queued for ${(item.unacknowledged || 0).toLocaleString()} farmers`)
-                      }
-                      className="w-full py-2 px-3 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <PhoneCall className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={1.5} />
-                      <span>Resend by voice call</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => onNavigateView('observations')}
-                      className="w-full py-2 px-3 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.20)] text-[12px] font-medium hover:bg-[#E4ECDB] transition-colors shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-                      <span>Review report</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* BAND 4 — WARNING DELIVERY CARD (FULL WIDTH) */}
-      {/* ========================================================================= */}
-      <section className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[rgba(31,74,52,0.06)]">
-          <div>
-            <h2 className="text-[18px] font-semibold text-[#17271D]">Warning delivery</h2>
-            <p className="text-[12.5px] text-[#5B665E]">
-              SMS and voice confirmation tracking across target sectors in Musanze
-            </p>
-          </div>
-          <button
-            onClick={() => onNavigateView('warnings')}
-            className="text-[12.5px] font-medium text-[#1F4A34] hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-          >
-            <span>View all warnings</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="space-y-4">
           {activeWarnings.length === 0 && (
-            <p className="text-[12.5px] text-[#5B665E]">No active warnings to track.</p>
+            <div className="p-5 rounded-[16px] bg-[#FBFCF8] border border-[rgba(31,74,52,0.10)] text-[14px] text-[#5B665E] flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-[#3E8E55]" strokeWidth={1.5} />
+              No active warnings to follow up.
+            </div>
           )}
           {activeWarnings.map((warn) => {
             const pct = warn.acknowledgedPct ?? 0;
+            const breakdown = [...(warn.sectorBreakdown || [])].sort((x, y) => x.percentage - y.percentage);
             return (
               <div
                 key={warn.id}
-                className="p-4 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.08)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4"
+                style={{ borderLeftColor: RISK_LEVEL_COLORS[warn.severity] }}
               >
-                {/* Left meta */}
-                <div className="space-y-1.5 max-w-sm">
-                  <div className="flex items-center gap-2">
-                    {getRiskChip(warn.severity)}
-                    <h3 className="text-[15px] font-semibold text-[#17271D]">{warn.title}</h3>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      {getRiskChip(warn.severity)}
+                      <h3 className="text-[16px] font-semibold text-[#17271D]">{warn.title}</h3>
+                    </div>
+                    <p className="mt-1 text-[13px] text-[#5B665E] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" />
+                      {warn.affectedArea}
+                    </p>
                   </div>
-                  <div className="text-[12px] text-[#5B665E] flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" />
-                    <span>{warn.affectedArea}</span>
+                  <div className="text-right">
+                    <span className="block text-[24px] font-semibold text-[#17271D] tabular-nums leading-none">{pct}%</span>
+                    <span className="block text-[12.5px] text-[#5B665E] tabular-nums mt-1">
+                      {(warn.totalAcknowledged ?? 0).toLocaleString()} of {(warn.totalSent ?? 0).toLocaleString()} confirmed
+                    </span>
                   </div>
                 </div>
 
-                {/* Delivery stats and progress bar (from the delivery records) */}
-                <div className="flex-1 max-w-md space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[12px]">
-                    <span className="text-[#5B665E]">
-                      Sent: <strong className="text-[#17271D] tabular-nums">{(warn.totalSent ?? 0).toLocaleString()}</strong> ·
-                      Delivered:{' '}
-                      <strong className="text-[#17271D] tabular-nums">{(warn.totalDelivered ?? 0).toLocaleString()}</strong>
-                    </span>
-                    <span className="font-semibold text-[#1F4A34] tabular-nums">
-                      {(warn.totalAcknowledged ?? 0).toLocaleString()} acknowledged ({pct}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-[rgba(31,74,52,0.12)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#3E8E55] transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  {(warn.totalAcknowledged ?? 0) > 0 && pct < LOW_RESPONSE_PCT && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border border-[rgba(31,74,52,0.25)] text-[#17271D] bg-[#FBFCF8]">
-                      <AlertTriangle className="w-3 h-3 text-[#5B665E]" strokeWidth={1.5} />
-                      <span>Low response</span>
-                    </span>
-                  )}
+                {/* Sector by sector, lowest first (greens: progress, not risk) */}
+                <div className="space-y-2.5">
+                  {breakdown.map((b) => {
+                    const low = b.totalCount > 0 && (warn.totalAcknowledged ?? 0) > 0 && b.percentage < LOW_RESPONSE_PCT;
+                    return (
+                      <div key={b.sector} className="flex items-center gap-3">
+                        <span className="w-24 text-[13.5px] font-medium text-[#17271D] flex-shrink-0">{b.sector}</span>
+                        <div className="flex-1 h-2.5 rounded-full bg-[rgba(31,74,52,0.12)] overflow-hidden">
+                          <div className="h-full rounded-full bg-[#3E8E55]" style={{ width: `${b.percentage}%` }} />
+                        </div>
+                        <span className={`w-12 text-right text-[13.5px] tabular-nums ${low ? 'font-bold text-[#17271D]' : 'text-[#5B665E]'}`}>
+                          {b.percentage}%
+                        </span>
+                        {low ? (
+                          <button
+                            onClick={() =>
+                              onShowToast(
+                                `Voice call queued for ${(b.totalCount - b.acknowledgedCount).toLocaleString()} farmers in ${b.sector}`
+                              )
+                            }
+                            className="w-28 flex-shrink-0 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-semibold hover:bg-[#2C6343] cursor-pointer"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            Call {(b.totalCount - b.acknowledgedCount).toLocaleString()}
+                          </button>
+                        ) : (
+                          <span className="w-28 flex-shrink-0" />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
-                {/* Action Button */}
-                <div className="flex-shrink-0">
+                {(warn.unacknowledgedCount ?? 0) > 0 && (
                   <button
                     onClick={() =>
-                      onShowToast(
-                        `Voice & SMS reminder queued for ${(warn.unacknowledgedCount ?? 0).toLocaleString()} unacknowledged farmers`
-                      )
+                      onShowToast(`SMS and voice reminder queued for ${(warn.unacknowledgedCount ?? 0).toLocaleString()} farmers`)
                     }
-                    className="px-3.5 py-1.5 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] text-[12px] font-medium hover:bg-[#E4ECDB] transition-all shadow-xs cursor-pointer active:scale-98"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.22)] text-[13px] font-semibold hover:bg-[#E4ECDB] cursor-pointer"
                   >
-                    Resend to farmers who haven't acknowledged
+                    <Send className="w-4 h-4" strokeWidth={1.75} />
+                    Remind all {(warn.unacknowledgedCount ?? 0).toLocaleString()} who have not confirmed
                   </button>
-                </div>
+                )}
               </div>
             );
           })}
         </div>
-      </section>
 
-      {/* ========================================================================= */}
-      {/* BAND 5 — REPORTS WAITING FOR REVIEW (FULL WIDTH) */}
-      {/* ========================================================================= */}
-      <section className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-[rgba(31,74,52,0.06)]">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-[18px] font-semibold text-[#17271D]">Reports waiting for review</h2>
-              <span className="px-2 py-0.5 rounded-full bg-[#1F4A34] text-white text-[11px] font-semibold">
-                {reportsWaitingList.length}
-              </span>
+        {/* Reports to review: pest and disease first */}
+        <div className="lg:col-span-5 bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[19px] font-semibold text-[#17271D]">Reports to review</h2>
+              <p className="text-[13.5px] text-[#5B665E]">From farmers. Pest and disease first.</p>
             </div>
-            <p className="text-[12.5px] text-[#5B665E]">
-              Fresh community observations pending verification and advisory updates
-            </p>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold">{reportsWaitingList.length}</span>
           </div>
+          {reportsWaitingList.length === 0 ? (
+            <div className="p-4 rounded-xl bg-[#F4F6EF] text-[14px] text-[#5B665E] flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-[#3E8E55]" strokeWidth={1.5} />
+              No reports are waiting.
+            </div>
+          ) : (
+            <div className="divide-y divide-[rgba(31,74,52,0.06)]">
+              {(showAllReports ? pestFirst : pestFirst.slice(0, 4)).map((rep) => {
+                const pest = rep.type === 'Pest / disease';
+                const linked = attention.find((a) => a.reportId === rep.id);
+                return (
+                  <button
+                    key={rep.id}
+                    type="button"
+                    onClick={() => onNavigateView('observations')}
+                    className="w-full py-3 flex items-start gap-3 text-left hover:bg-[#F4F6EF]/60 -mx-2 px-2 rounded-xl transition-colors cursor-pointer group"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#E4ECDB] flex items-center justify-center flex-shrink-0">
+                      {pest ? <Bug className="w-4.5 h-4.5 text-[#1F4A34]" strokeWidth={1.5} /> : getTypeIcon(rep.type)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-semibold text-[#17271D] leading-snug group-hover:text-[#1F4A34]">{rep.title}</span>
+                      <span className="block text-[12.5px] text-[#5B665E]">
+                        {rep.farmer} · {rep.sector}, {rep.cell} · {rep.date}
+                      </span>
+                      {linked && linked.level !== 'Low' && (
+                        <span className="mt-1 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#17271D]">
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[linked.level] }} />
+                          Under an active {linked.level} warning
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#5B665E] mt-2 flex-shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {reportsWaitingList.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setShowAllReports((v) => !v)}
+              className="text-[13.5px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
+            >
+              {showAllReports ? 'Show fewer' : `See all ${reportsWaitingList.length}`}
+            </button>
+          )}
           <button
             onClick={() => onNavigateView('observations')}
-            className="text-[12.5px] font-medium text-[#1F4A34] hover:underline flex items-center gap-1 cursor-pointer"
+            className="w-full py-2.5 rounded-full bg-[#1F4A34] text-white text-[13.5px] font-semibold hover:bg-[#2C6343] cursor-pointer flex items-center justify-center gap-1.5"
           >
-            <span>Observations log</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+            <Eye className="w-4 h-4" strokeWidth={1.5} />
+            Open the review page
           </button>
         </div>
+      </section>
 
-        <div className="divide-y divide-[rgba(31,74,52,0.06)] border border-[rgba(31,74,52,0.08)] rounded-xl overflow-hidden bg-white">
-          {reportsWaitingList.length === 0 && (
-            <div className="p-4 text-center text-[12.5px] text-[#5B665E]">No reports are waiting for review.</div>
-          )}
-          {reportsWaitingList.map((rep) => (
-            <div
-              key={rep.id}
-              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F4F6EF]/50 transition-colors"
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-[#F4F6EF] flex items-center justify-center flex-shrink-0 mt-0.5">
-                  {getTypeIcon(rep.type)}
-                </div>
-                <div className="space-y-0.5">
-                  <h3 className="text-[14px] font-semibold text-[#17271D]">{rep.title}</h3>
-                  <div className="text-[12px] text-[#5B665E] flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-[#17271D]">{rep.farmer}</span>
-                    <span>·</span>
-                    <span>
-                      {rep.sector} · {rep.cell}
-                    </span>
-                    <span>·</span>
-                    <span className="text-[#1F4A34] font-medium tabular-nums">{rep.date}</span>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => onNavigateView('observations')}
-                className="px-4 py-1.5 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors shadow-xs flex items-center justify-center gap-1 cursor-pointer self-start sm:self-auto active:scale-98"
-              >
-                <span>Review</span>
-                <ChevronRight className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={1.5} />
-              </button>
-            </div>
-          ))}
+      {/* Sectors: those at Watch or above, all 15 on tap */}
+      <section className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[19px] font-semibold text-[#17271D]">Sectors</h2>
+            <p className="text-[13.5px] text-[#5B665E]">
+              {showAllSectors ? `All ${sectors.length} sectors, highest risk first.` : `The ${watchedSectors.length} sectors at Watch or above, or under a warning.`} Click a sector for its reports.
+            </p>
+          </div>
+          <span className="text-[12.5px] font-medium text-[#1F4A34] bg-[#E4ECDB] px-3 py-1 rounded-full">{riskCountLine}</span>
         </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[rgba(31,74,52,0.08)] text-[12px] font-semibold text-[#5B665E]">
+                <th className="pb-2.5 pl-2">Sector</th>
+                <th className="pb-2.5">Climate risk</th>
+                <th className="pb-2.5">Active warnings</th>
+                <th className="pb-2.5 text-right">Farmers</th>
+                <th className="pb-2.5 pr-2 text-right">Reports ({FIELD_REPORT_WINDOW_DAYS} d)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[rgba(31,74,52,0.06)] text-[13.5px]">
+              {shownSectors.map((sec) => (
+                <tr key={sec.name} onClick={() => setSelectedSectorName(sec.name)} className="hover:bg-[#F4F6EF]/70 transition-colors cursor-pointer group">
+                  <td className="py-3 pl-2 font-semibold text-[#17271D]">
+                    <span className="inline-flex items-center gap-1 group-hover:text-[#1F4A34]">
+                      {sec.name}
+                      <ChevronRight className="w-3.5 h-3.5 text-[#5B665E]/60 opacity-0 group-hover:opacity-100" />
+                    </span>
+                  </td>
+                  <td className="py-3">{getRiskChip(sec.risk)}</td>
+                  <td className="py-3 text-[#17271D]">
+                    {sec.warnings.length > 0 ? (
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
+                        {sec.warnings.map((w) => (
+                          <span key={w.id} className="inline-flex items-center gap-1.5 text-[13px]">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[w.level] }} />
+                            {w.title}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="text-[#5B665E]">—</span>
+                    )}
+                  </td>
+                  <td className="py-3 text-right tabular-nums">{sec.farmersCount.toLocaleString()}</td>
+                  <td className="py-3 pr-2 text-right tabular-nums">{sec.reports7Days}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {sectors.length > watchedSectors.length && (
+          <button
+            type="button"
+            onClick={() => setShowAllSectors((v) => !v)}
+            className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
+          >
+            <ChevronDown className={`w-4 h-4 transition-transform ${showAllSectors ? 'rotate-180' : ''}`} />
+            {showAllSectors ? 'Show only sectors at risk' : `Show all ${sectors.length} sectors`}
+          </button>
+        )}
       </section>
 
       {/* ========================================================================= */}

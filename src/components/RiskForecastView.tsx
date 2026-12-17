@@ -6,19 +6,26 @@ import {
   Calendar,
   Download,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Info,
   Check,
   X,
   AlertTriangle,
   ArrowRight,
+  Sprout,
 } from 'lucide-react';
 import { CropAdvisory, AppRole, RiskLevel, OfficerActiveWarning, SectorRainForecast, ThresholdRuleItem } from '../types';
-import { PillSelect } from './PillSelect';
 import {
   FORECAST_HORIZONS,
   CROP_HAZARDS,
   computeHazardCards,
+  computeSeasonOnset,
+  computeSectorDayGrid,
+  rainThresholds,
+  FORECAST_RISK_DAYS,
+  forecastHeroImg,
+  formatDayShort,
   computeForecastSkill,
   FORECAST_VS_OBSERVED,
   forecastDays,
@@ -26,11 +33,9 @@ import {
   CropHazard,
   CropRiskMatrixRow,
   cropRiskChipText,
-  SECTOR_RISK_NOTES,
   RISK_LEVEL_COLORS,
   RISK_LEVEL_WEIGHT,
   MUSANZE_RECORD,
-  computeSectorClimateRisk,
   RAINFALL_NORMAL_MM_PER_DAY,
   RAINFALL_NORMAL_MM_PER_MONTH_SEASON_CHART,
 } from '../data/musanzeData';
@@ -83,7 +88,7 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
     () => computeHazardCards(chartSector, thresholdRules, rainForecasts, horizon === '10d' ? 10 : 30),
     [chartSector, thresholdRules, rainForecasts, horizon]
   );
-  const [isLowRiskExpanded, setIsLowRiskExpanded] = useState<boolean>(false);
+  const onset = useMemo(() => computeSeasonOnset(chartSector, thresholdRules, rainForecasts), [chartSector, thresholdRules, rainForecasts]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
   // Selected matrix cell: officers get the crop risk drawer, farmers a short "why" panel under the matrix
@@ -99,6 +104,15 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
       advisories.find((a) => a.crop === selectedCell.crop)
     : undefined;
   const isOfficer = role === 'officer';
+  // The officer's question: which sectors cross the rain rule in the next days, and when
+  const grid = useMemo(() => computeSectorDayGrid(rainForecasts, thresholdRules, activeWarnings || []), [rainForecasts, thresholdRules, activeWarnings]);
+  const alertRows = grid.filter((r) => r.peak !== 'Low');
+  const unwarnedRows = alertRows.filter((r) => !r.warned);
+  const [showLowRows, setShowLowRows] = useState(false);
+  const shownRows = showLowRows || alertRows.length === 0 ? grid : alertRows;
+  const rainRuleText = rainThresholds(thresholdRules)
+    .map((t) => `${t.value} mm ${t.level}`)
+    .join(' · ');
 
   const handleExportCsv = () => {
     setToastMessage('Forecast exported');
@@ -184,15 +198,6 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
 
   const peakPoint = chartPoints.find((p) => p.isPeak);
 
-  // Sector lists computed from the forecast risk (highest level first)
-  const watchSectors = MUSANZE_RECORD.allSectors
-    .filter((name) => (forecastRisk[name] || 'Low') !== 'Low')
-    .sort((a, b) => RISK_LEVEL_WEIGHT[forecastRisk[b]] - RISK_LEVEL_WEIGHT[forecastRisk[a]])
-    .map((name) => ({ name, level: forecastRisk[name], isUserSector: name === userSector, reason: SECTOR_RISK_NOTES[name] || '' }));
-  const lowSectors = MUSANZE_RECORD.allSectors
-    .filter((name) => (forecastRisk[name] || 'Low') === 'Low')
-    .map((name) => ({ name, reason: SECTOR_RISK_NOTES[name] || '' }));
-
   const getLevelChip = (lvl: RiskLevel) => {
     switch (lvl) {
       case 'High':
@@ -255,84 +260,223 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[24px] font-semibold text-[#17271D]">Risk forecast</h1>
-          <p className="text-[13px] text-[#5B665E] mt-0.5">
-            Musanze · Season 2026/27 A
-          </p>
+      {/* Hero: the answer first — which sectors cross the rain rule, and when */}
+      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
+          <img src={forecastHeroImg} alt="Misty farm hills" className="w-full h-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
+          <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
         </div>
-
-        {/* Right side: Horizon Segmented Control + Export CSV Pill */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex bg-[#F4F6EF] p-1 rounded-full border border-[rgba(31,74,52,0.08)]">
-            {(
-              [
-                { id: '10d', label: 'Next 10 days' },
-                { id: 'month', label: 'This month' },
-                { id: 'season', label: 'Season' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setHorizon(tab.id)}
-                className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer ${
-                  horizon === tab.id
-                    ? 'bg-[#3E8E55] text-white shadow-xs'
-                    : 'text-[#5B665E] hover:text-[#17271D]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        <div className="relative z-10 p-6 md:p-8 text-white">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
+            <CloudRain className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>Risk forecast · Musanze</span>
           </div>
-
-          <button
-            onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.18)] text-[12px] font-medium hover:bg-[#E4ECDB] transition-all shadow-xs cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-            <span>Export CSV</span>
-          </button>
+          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-3xl">
+            {alertRows.length === 0
+              ? `No sector reaches Watch in the next ${FORECAST_RISK_DAYS} days.`
+              : `${alertRows.length} of ${grid.length} sectors reach Watch or above in the next ${FORECAST_RISK_DAYS} days.`}
+            {alertRows[0]?.firstAlertDate && ` First: ${alertRows[0].sector}, ${formatDayShort(alertRows[0].firstAlertDate)}.`}
+          </h1>
+          <p className="mt-2 text-[15px] text-white/90 max-w-3xl">
+            Where and when the rain crosses your warning rule ({rainRuleText}), then each sector in detail.
+            {isOfficer && unwarnedRows.length > 0 && ` ${unwarnedRows.length} of them have no warning yet.`}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            {isOfficer && unwarnedRows.length > 0 && (
+              <button
+                onClick={() => onOpenWarning?.()}
+                className="px-4 py-2 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+              >
+                <AlertTriangle className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+                Issue a warning
+              </button>
+            )}
+            <button
+              onClick={handleExportCsv}
+              className="px-4 py-2 rounded-full text-white border border-white/40 text-[13px] font-semibold hover:bg-white/10 transition-all cursor-pointer flex items-center gap-1.5"
+            >
+              <Download className="w-4 h-4 text-[#E4ECDB]" strokeWidth={1.5} />
+              Export CSV
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* BAND 1 — RISK TYPE CARDS (4 across, equal height, values on one line, no sparklines) */}
-      {/* ========================================================================= */}
-      {!userSector && (
-        <div className="max-w-xs">
-          <PillSelect
-            label="Sector"
-            value={chartSector}
-            onChange={setChartSector}
-            options={MUSANZE_RECORD.allSectors.map((n) => ({ value: n, label: `${n} · ${forecastRisk[n] || 'Low'}` }))}
-          />
+      {/* Sector by day: one grid answers where and when; click a row for its detail below */}
+      <section className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-[18px] font-semibold text-[#17271D]">Next {FORECAST_RISK_DAYS} days, sector by sector</h2>
+            <p className="text-[13px] text-[#5B665E]">Rain per day (mm), coloured by your rule. Click a sector to see it in detail.</p>
+          </div>
+          <div className="flex items-center gap-3 text-[12px] text-[#5B665E]">
+            {(['Watch', 'High', 'Critical'] as RiskLevel[]).map((lvl) => (
+              <span key={lvl} className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-[4px]" style={{ backgroundColor: `${RISK_LEVEL_COLORS[lvl]}55` }} />
+                {lvl}
+              </span>
+            ))}
+          </div>
         </div>
-      )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-        {hazardCards.map((card) => {
-          const Icon = card.id === 'rain' ? CloudRain : card.id === 'dry' ? Sun : card.id === 'temp' ? Thermometer : Calendar;
-          return (
-            <div
-              key={card.id}
-              className="bg-[#FBFCF8] rounded-[16px] p-4 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]"
+        <div className="overflow-x-auto">
+          <table className="w-full border-separate border-spacing-y-1 text-[12.5px]">
+            <thead>
+              <tr className="text-[#5B665E]">
+                <th className="text-left font-semibold pb-1 pl-2 w-32">Sector</th>
+                {(grid[0]?.days ?? []).map((d, i) => (
+                  <th key={d.date} className={`font-medium pb-1 text-center ${i === 0 ? 'text-[#1F4A34] font-semibold' : ''}`}>
+                    <span className="block">{i === 0 ? 'Today' : formatDayShort(d.date).slice(0, 3)}</span>
+                    <span className="block text-[11px] tabular-nums">{d.date.slice(0, 5)}</span>
+                  </th>
+                ))}
+                <th className="text-right font-semibold pb-1 pr-2 w-36">{isOfficer ? 'Warning' : 'Peak'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shownRows.map((row) => {
+                const selected = row.sector === chartSector;
+                return (
+                  <tr
+                    key={row.sector}
+                    onClick={() => setChartSector(row.sector)}
+                    className={`cursor-pointer group ${selected ? '[&>td]:bg-[#E4ECDB]/70' : '[&>td]:hover:bg-[#F4F6EF]'}`}
+                  >
+                    <td className="pl-2 py-1 rounded-l-lg font-semibold text-[#17271D]">
+                      <span className="inline-flex items-center gap-1">
+                        {row.sector}
+                        {selected && <ChevronRight className="w-3.5 h-3.5 text-[#1F4A34]" />}
+                      </span>
+                    </td>
+                    {row.days.map((d) => (
+                      <td key={d.date} className="py-1 px-0.5">
+                        <span
+                          title={`${row.sector} · ${formatDayShort(d.date)}: ${d.mm} mm (${d.level})`}
+                          className={`block mx-auto w-full min-w-[34px] h-7 rounded-md text-center leading-7 tabular-nums ${
+                            d.level === 'Low' ? 'bg-[#F4F6EF] text-[#5B665E]' : 'text-[#17271D] font-semibold'
+                          }`}
+                          style={d.level === 'Low' ? undefined : { backgroundColor: `${RISK_LEVEL_COLORS[d.level]}55` }}
+                        >
+                          {d.mm}
+                        </span>
+                      </td>
+                    ))}
+                    <td className="pr-2 py-1 rounded-r-lg text-right">
+                      {row.peak === 'Low' ? (
+                        <span className="text-[#5B665E]">—</span>
+                      ) : !isOfficer ? (
+                        getLevelChip(row.peak)
+                      ) : row.warned ? (
+                        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#1F4A34]">
+                          <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                          Warned
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenWarning?.();
+                          }}
+                          className="px-3 py-1 rounded-full bg-[#1F4A34] text-white text-[12px] font-semibold hover:bg-[#2C6343] cursor-pointer"
+                        >
+                          Issue warning
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {alertRows.length > 0 && grid.length > alertRows.length && (
+          <button
+            type="button"
+            onClick={() => setShowLowRows((v) => !v)}
+            className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
+          >
+            <ChevronDown className={`w-4 h-4 transition-transform ${showLowRows ? 'rotate-180' : ''}`} />
+            {showLowRows ? 'Show only sectors at Watch or above' : `Show the ${grid.length - alertRows.length} sectors at Low`}
+          </button>
+        )}
+      </section>
+
+      {/* The selected sector in detail: horizon, dry spell, heat, season onset, then the rain chart */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div>
+          <h2 className="text-[20px] font-semibold text-[#17271D]">{chartSector} in detail</h2>
+          <p className="text-[13px] text-[#5B665E]">Dry days, heat and the start of the rains, then the rain chart with its likely range.</p>
+        </div>
+        <div className="inline-flex bg-[#F4F6EF] p-1 rounded-full border border-[rgba(31,74,52,0.08)]">
+          {(
+            [
+              { id: '10d', label: 'Next 10 days' },
+              { id: 'month', label: 'This month' },
+              { id: 'season', label: 'Season' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setHorizon(tab.id)}
+              className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer ${
+                horizon === tab.id ? 'bg-[#3E8E55] text-white shadow-xs' : 'text-[#5B665E] hover:text-[#17271D]'
+              }`}
             >
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-[#E4ECDB] flex items-center justify-center">
-                    <Icon className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+        {hazardCards
+          .filter((card) => card.id === 'dry' || card.id === 'temp')
+          .map((card) => {
+            const Icon = card.id === 'dry' ? Sun : Thermometer;
+            return (
+              <div
+                key={card.id}
+                className="bg-[#FBFCF8] rounded-[16px] p-4 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]"
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-[#E4ECDB] flex items-center justify-center">
+                      <Icon className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
+                    </div>
+                    <span className="text-[13px] font-medium text-[#17271D]">{card.label}</span>
                   </div>
-                  <span className="text-[13px] font-medium text-[#17271D]">{card.label}</span>
+                  {card.level && getLevelChip(card.level)}
                 </div>
-                {card.level && getLevelChip(card.level)}
+                <div className="text-[22px] font-semibold text-[#17271D] leading-tight mt-1 whitespace-nowrap tabular-nums">{card.value}</div>
+                <p className="text-[12px] text-[#5B665E] mt-1 leading-snug">{card.subtext}</p>
               </div>
-              <div className="text-[22px] font-semibold text-[#17271D] leading-tight mt-1 whitespace-nowrap tabular-nums">{card.value}</div>
-              <p className="text-[12px] text-[#5B665E] mt-1 leading-snug">{card.subtext}</p>
+            );
+          })}
+        {/* Growing season onset: computed from the 30-day forecast (no risk colour, it is a date) */}
+        <div className="bg-[#FBFCF8] rounded-[16px] p-4 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-full bg-[#E4ECDB] flex items-center justify-center">
+                <Sprout className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
+              </div>
+              <span className="text-[13px] font-medium text-[#17271D]">Season onset</span>
             </div>
-          );
-        })}
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E4ECDB] text-[#1F4A34] border border-[rgba(31,74,52,0.10)]">
+              {onset.date === null ? 'Not yet' : onset.inDays === 0 ? 'Started' : `In ${onset.inDays} days`}
+            </span>
+          </div>
+          <div className="text-[22px] font-semibold text-[#17271D] leading-tight mt-1 whitespace-nowrap tabular-nums">
+            {onset.date ? formatDayShort(onset.date) : 'No onset'}
+          </div>
+          <p className="text-[12px] text-[#5B665E] mt-1 leading-snug">
+            {onset.date === null
+              ? `No steady rain in the 30-day forecast · usual ${onset.usualDate.slice(0, 5)}`
+              : onset.vsUsualDays === null
+              ? `Steady rain from the first forecast day · usual ${onset.usualDate.slice(0, 5)}`
+              : `${Math.abs(onset.vsUsualDays)} days ${onset.vsUsualDays >= 0 ? 'later' : 'earlier'} than usual (${onset.usualDate.slice(0, 5)})`}
+            {onset.hadFalseStart ? ' · false start before' : ''}
+          </p>
+        </div>
       </div>
 
       {/* ========================================================================= */}
@@ -547,154 +691,6 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
           <p className="text-[12px] text-[#5B665E]">
             Over the last {skill.days} days, the forecast was close to the rain gauge on {skill.hits} of {skill.days} days (Kinigi gauge, simulated data).
           </p>
-        </div>
-      </div>
-
-      {/* ========================================================================= */}
-      {/* BAND 3 — SECTOR RISK (2x2 grid of Watch sectors + collapsed 11 Low risk sectors) */}
-      {/* ========================================================================= */}
-      <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-2 border-b border-[rgba(31,74,52,0.06)]">
-          <div>
-            <h3 className="text-[16px] font-semibold text-[#17271D]">
-              Sector risk ranking
-            </h3>
-            <p className="text-[12px] text-[#5B665E]">
-              Musanze administrative sectors sorted by current climate risk vulnerability
-            </p>
-          </div>
-          <div className="flex items-center gap-3 text-[11.5px] text-[#5B665E]">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D9A032]" />
-              <span>{watchSectors.length} at Watch or above</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#3E8E55]" />
-              <span>{lowSectors.length} at Low</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Dynamic High risk sectors if active weather warning issued */}
-        {activeWarnings && activeWarnings.length > 0 && (() => {
-          const highSectors = MUSANZE_RECORD.allSectors
-            .filter((sec) => computeSectorClimateRisk(sec, activeWarnings, forecastRisk) === 'High')
-            .map((name) => ({
-              name,
-              reason: `High risk: active weather broadcast issued for ${name} sector.`,
-            }));
-          if (highSectors.length === 0) return null;
-          return (
-            <div className="mb-3 space-y-2">
-              <span className="text-[12px] font-semibold text-[#B85718] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#D9772F]" />
-                <span>High risk ({highSectors.length})</span>
-              </span>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {highSectors.map((sec) => (
-                  <div
-                    key={sec.name}
-                    className="p-3.5 rounded-xl bg-white border border-[#D9772F]/40 shadow-xs flex flex-col justify-between"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-semibold text-[#17271D]">
-                        {sec.name} Sector
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#D9772F]/20 text-[#B85718]">
-                        High
-                      </span>
-                    </div>
-                    <p className="text-[12px] text-[#5B665E] mt-1 leading-snug">
-                      {sec.reason}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* Compact cards for the sectors whose forecast reaches Watch or above */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {watchSectors.map((sec) => (
-            <div
-              key={sec.name}
-              className="p-3.5 rounded-xl bg-white border border-[#D9A032]/35 shadow-xs flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-[14px] font-semibold text-[#17271D]">
-                    {sec.name} Sector
-                  </span>
-                  {sec.isUserSector && !hideUserSectorChip && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[10.5px] font-medium border border-[rgba(31,74,52,0.12)]">
-                      Your sector
-                    </span>
-                  )}
-                </div>
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold text-[#17271D] border"
-                  style={{ backgroundColor: `${RISK_LEVEL_COLORS[sec.level]}33`, borderColor: `${RISK_LEVEL_COLORS[sec.level]}66` }}
-                >
-                  {sec.level}
-                </span>
-              </div>
-              <p className="text-[12px] text-[#5B665E] mt-1 leading-snug">
-                {sec.reason}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* Collapsed row for the Low risk sectors */}
-        <div className="mt-4 pt-3 border-t border-[rgba(31,74,52,0.06)]">
-          <div className="flex items-center justify-between p-3 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.06)]">
-            <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#3E8E55]" />
-              <span className="text-[13px] font-medium text-[#17271D]">
-                {lowSectors.length} sectors at Low risk
-              </span>
-              <span className="hidden sm:inline text-[11.5px] text-[#5B665E]">
-                ({lowSectors.map((sec) => sec.name).join(', ')})
-              </span>
-            </div>
-
-            <button
-              onClick={() => setIsLowRiskExpanded(!isLowRiskExpanded)}
-              className="flex items-center gap-1 px-3 py-1 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.18)] text-[12px] font-medium hover:bg-[#E4ECDB] transition-all cursor-pointer"
-            >
-              <span>{isLowRiskExpanded ? 'Hide' : 'Show'}</span>
-              {isLowRiskExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-              )}
-            </button>
-          </div>
-
-          {/* Expanded 11 low risk sectors grid */}
-          {isLowRiskExpanded && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3 animate-in fade-in">
-              {lowSectors.map((sec) => (
-                <div
-                  key={sec.name}
-                  className="p-2.5 rounded-lg bg-white border border-[rgba(31,74,52,0.08)] flex items-center justify-between"
-                >
-                  <div>
-                    <span className="text-[13px] font-medium text-[#17271D] block">
-                      {sec.name} Sector
-                    </span>
-                    <span className="text-[11px] text-[#5B665E] block">
-                      {sec.reason}
-                    </span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#3E8E55]/15 text-[#3E8E55]">
-                    Low
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 

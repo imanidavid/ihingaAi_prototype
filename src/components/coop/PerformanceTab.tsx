@@ -1,15 +1,14 @@
 import React, { useMemo } from 'react';
-import { CheckCircle2, FileText, MessageSquare, Users } from 'lucide-react';
-import { CoopGroup, CoopMember, CoopMessage } from '../../types';
+import { CheckCircle2, FileText, Users } from 'lucide-react';
+import { CoopGroup, CoopMember } from '../../types';
 import { LOW_RESPONSE_PCT, NOW, computeCoopPerformance } from '../../data/musanzeData';
 import { CARD_CLASS, IconCircle, NeutralChip } from './CoopUi';
 
 export const PerformanceTab: React.FC<{
   members: CoopMember[];
   groups: CoopGroup[];
-  messages: CoopMessage[];
-}> = ({ members, groups, messages }) => {
-  const perf = useMemo(() => computeCoopPerformance(members, groups, messages), [members, groups, messages]);
+}> = ({ members, groups }) => {
+  const perf = useMemo(() => computeCoopPerformance(members, groups), [members, groups]);
   const reports7d = groups.reduce((sum, g) => sum + g.reports7Days, 0);
 
   const kpis = [
@@ -32,17 +31,11 @@ export const PerformanceTab: React.FC<{
       value: `${perf.reportsThisSeason}`,
       caption: `${reports7d} in the last 7 days · ${NOW.season}`,
     },
-    {
-      icon: MessageSquare,
-      label: 'Messages sent',
-      value: `${perf.messagesSent}`,
-      caption: 'Broadcasts and direct messages',
-    },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {kpis.map((k) => (
           <div key={k.label} className={`${CARD_CLASS} p-5 flex items-start gap-3`}>
             <IconCircle icon={k.icon} />

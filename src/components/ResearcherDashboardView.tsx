@@ -90,9 +90,9 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
   return (
     <div className="space-y-6">
       <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] to-[#2C6343] min-h-[170px] flex items-center">
-        <div className="absolute right-0 top-0 bottom-0 w-[40%] pointer-events-none select-none overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
           <img src={heroImg} alt="Terraced fields in Musanze" className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34] via-[#1F4A34]/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
         </div>
         <div className="relative z-10 p-6 md:p-8 max-w-2xl text-white">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-2.5">

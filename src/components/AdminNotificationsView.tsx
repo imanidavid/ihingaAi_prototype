@@ -56,7 +56,7 @@ interface HistoryRow {
   id: string;
   sortKey: number;
   when: string;
-  kind: 'Warning' | 'Cooperative' | 'Meeting invitation';
+  kind: 'Warning' | 'Broadcast' | 'Meeting invitation';
   title: string;
   audience: string;
   sms: number;
@@ -110,9 +110,9 @@ export const AdminNotificationsView: React.FC<AdminNotificationsViewProps> = (pr
       id: m.id,
       sortKey: dmKey(m.sentAt),
       when: m.sentAt,
-      kind: 'Cooperative' as const,
+      kind: 'Broadcast' as const,
       title: m.messageEn,
-      audience: m.groups.join(', '),
+      audience: m.sectors.join(', '),
       sms: m.channelSplit.sms,
       voice: m.channelSplit.voice,
       inApp: m.channelSplit.inApp,
@@ -239,7 +239,7 @@ const HistoryTab: React.FC<{ rows: HistoryRow[] }> = ({ rows }) => {
             options={[
               { value: 'all', label: 'All types' },
               { value: 'Warning', label: 'Warnings' },
-              { value: 'Cooperative', label: 'Cooperative messages' },
+              { value: 'Broadcast', label: 'Sector broadcasts' },
               { value: 'Meeting invitation', label: 'Meeting invitations' },
             ]}
           />

@@ -3,7 +3,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  MessageSquare,
   Plus,
   Search,
   UserCog,
@@ -15,7 +14,6 @@ import {
   CoopGroupRecord,
   CoopMember,
   CoopMemberRole,
-  CoopMessage,
   RegisteredFarmer,
   UserAccount,
 } from '../types';
@@ -50,14 +48,11 @@ interface CooperativeMembersViewProps {
   members: CoopMember[];
   groupRecords: CoopGroupRecord[];
   groups: CoopGroup[];
-  messages: CoopMessage[];
   accounts: UserAccount[];
   onAddMember: (farmer: RegisteredFarmer, groupId: string) => void;
   onChangeRole: (memberId: string, role: CoopMemberRole) => void;
   onRemoveMember: (memberId: string) => void;
   onCreateGroup: (input: { name: string; leadId: string; memberIds: string[] }) => void;
-  onMessageMember: (member: CoopMember) => void;
-  onMessageGroup: (groupName: string) => void;
   onOpenGroup: (group: CoopGroup) => void;
 }
 
@@ -65,14 +60,11 @@ export const CooperativeMembersView: React.FC<CooperativeMembersViewProps> = ({
   members,
   groupRecords,
   groups,
-  messages,
   accounts,
   onAddMember,
   onChangeRole,
   onRemoveMember,
   onCreateGroup,
-  onMessageMember,
-  onMessageGroup,
   onOpenGroup,
 }) => {
   const [tab, setTab] = useState<MembersTabId>('members');
@@ -291,7 +283,6 @@ export const CooperativeMembersView: React.FC<CooperativeMembersViewProps> = ({
                         </td>
                         <td className="py-3 pl-3">
                           <div className="flex items-center justify-end gap-1">
-                            <IconAction label={`Message ${m.fullName}`} onClick={() => onMessageMember(m)} icon={MessageSquare} />
                             <IconAction
                               label={`Change role of ${m.fullName}`}
                               onClick={() => setRoleTarget(m)}
@@ -349,10 +340,10 @@ export const CooperativeMembersView: React.FC<CooperativeMembersViewProps> = ({
       )}
 
       {tab === 'groups' && (
-        <GroupsTab groups={groups} onOpenGroup={onOpenGroup} onMessageGroup={onMessageGroup} onCreateGroup={() => setIsCreateGroupOpen(true)} />
+        <GroupsTab groups={groups} onOpenGroup={onOpenGroup} onCreateGroup={() => setIsCreateGroupOpen(true)} />
       )}
 
-      {tab === 'performance' && <PerformanceTab members={members} groups={groups} messages={messages} />}
+      {tab === 'performance' && <PerformanceTab members={members} groups={groups} />}
 
       {tab === 'directory' && <DirectoryTab ownMembersCount={members.length} />}
 

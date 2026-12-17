@@ -10,37 +10,48 @@ import {
   Users,
   Info,
 } from 'lucide-react';
-import { CoopGroup, CoopMember, CoopMessage } from '../types';
-import { computeChannelSplit } from '../data/musanzeData';
+import { AppRole, CoopMessage } from '../types';
+import { NOW, computeChannelSplit } from '../data/musanzeData';
+
+export interface BroadcastAudience {
+  /** Sector name. */
+  name: string;
+  /** Registered farmers in that sector. */
+  farmers: number;
+}
 
 interface MessageComposerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSendMessage: (message: CoopMessage) => void;
-  prefillTargetGroup?: string;
+  /** Sectors with their registered farmer counts; "All sectors" is added automatically. */
+  audiences: BroadcastAudience[];
+  prefillAudience?: string;
   prefillEn?: string;
   prefillRw?: string;
-  /** Cooperative groups computed from the store (names and member counts). */
-  groups: CoopGroup[];
-  /** Direct message to one member instead of groups. */
-  prefillMember?: CoopMember | null;
+  /** Who is sending: the signed-in officer or administrator. */
+  senderName: string;
+  senderRole: AppRole;
+  senderTitle: string;
 }
 
 export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   isOpen,
   onClose,
   onSendMessage,
-  prefillTargetGroup = 'All groups',
+  audiences,
+  prefillAudience = 'All sectors',
   prefillEn = '',
   prefillRw = '',
-  groups,
-  prefillMember = null,
+  senderName,
+  senderRole,
+  senderTitle,
 }) => {
-  const COOP_GROUPS = groups.map((g) => ({ id: g.id, name: g.name, count: g.membersCount }));
-  const TOTAL_MEMBERS = COOP_GROUPS.reduce((sum, g) => sum + g.count, 0);
-  const GROUPS_LIST = [{ id: 'all', name: 'All groups', count: TOTAL_MEMBERS }, ...COOP_GROUPS];
+  const ALL_SECTORS = 'All sectors';
+  const TOTAL_FARMERS = audiences.reduce((sum, a) => sum + a.farmers, 0);
+  const AUDIENCE_LIST = [{ name: ALL_SECTORS, farmers: TOTAL_FARMERS }, ...audiences];
 
-  const [selectedGroups, setSelectedGroups] = useState<string[]>(['All groups']);
+  const [selectedSectors, setSelectedSectors] = useState<string[]>([ALL_SECTORS]);
   const [messageEn, setMessageEn] = useState('');
   const [messageRw, setMessageRw] = useState('');
   const [selectedChannels, setSelectedChannels] = useState<('SMS' | 'Voice' | 'In-app')[]>([
@@ -53,32 +64,28 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   // Sync prefills when opening or props change
   useEffect(() => {
     if (isOpen) {
-      if (prefillTargetGroup) {
-        if (prefillTargetGroup === 'All groups' || prefillTargetGroup.toLowerCase().includes('all')) {
-          setSelectedGroups(['All groups']);
-        } else {
-          setSelectedGroups([prefillTargetGroup]);
-        }
+      if (prefillAudience) {
+        setSelectedSectors(
+          prefillAudience === ALL_SECTORS || prefillAudience.toLowerCase().includes('all')
+            ? [ALL_SECTORS]
+            : [prefillAudience]
+        );
       } else {
-        setSelectedGroups(['All groups']);
+        setSelectedSectors([ALL_SECTORS]);
       }
       setMessageEn(prefillEn || '');
       setMessageRw(prefillRw || '');
       setSelectedChannels(['SMS', 'Voice', 'In-app']);
     }
-  }, [isOpen, prefillTargetGroup, prefillEn, prefillRw]);
+  }, [isOpen, prefillAudience, prefillEn, prefillRw]);
 
-  // Compute total reached members
+  // Compute total reached farmers
   const reachedCount = useMemo(() => {
-    if (prefillMember) return 1;
-    if (selectedGroups.includes('All groups')) {
-      return TOTAL_MEMBERS;
-    }
-    return COOP_GROUPS.filter((g) => selectedGroups.includes(g.name)).reduce(
-      (sum, g) => sum + g.count,
-      0
-    );
-  }, [selectedGroups, prefillMember, TOTAL_MEMBERS, COOP_GROUPS]);
+    if (selectedSectors.includes(ALL_SECTORS)) return TOTAL_FARMERS;
+    return audiences
+      .filter((a) => selectedSectors.includes(a.name))
+      .reduce((sum, a) => sum + a.farmers, 0);
+  }, [selectedSectors, audiences, TOTAL_FARMERS]);
 
   const sharePct = (n: number) => (reachedCount > 0 ? Math.round((n / reachedCount) * 100) : 0);
 
@@ -89,26 +96,26 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleToggleGroup = (groupName: string) => {
-    if (groupName === 'All groups') {
-      setSelectedGroups(['All groups']);
+  const handleToggleSector = (sector: string) => {
+    if (sector === ALL_SECTORS) {
+      setSelectedSectors([ALL_SECTORS]);
       return;
     }
 
-    let next = selectedGroups.filter((g) => g !== 'All groups');
-    if (next.includes(groupName)) {
-      next = next.filter((g) => g !== groupName);
+    let next = selectedSectors.filter((s) => s !== ALL_SECTORS);
+    if (next.includes(sector)) {
+      next = next.filter((s) => s !== sector);
       if (next.length === 0) {
-        next = ['All groups'];
+        next = [ALL_SECTORS];
       }
     } else {
-      next.push(groupName);
-      // If every individual group is selected, collapse into All groups
-      if (next.length >= COOP_GROUPS.length) {
-        next = ['All groups'];
+      next.push(sector);
+      // If every individual sector is selected, collapse into All sectors
+      if (next.length >= audiences.length) {
+        next = [ALL_SECTORS];
       }
     }
-    setSelectedGroups(next);
+    setSelectedSectors(next);
   };
 
   const handleToggleChannel = (channel: 'SMS' | 'Voice' | 'In-app') => {
@@ -121,20 +128,20 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   };
 
   const handleSend = () => {
-    const finalEn = messageEn.trim() || 'Cooperative advisory from Musanze Potato Growers Cooperative.';
-    const finalRw = messageRw.trim() || "Ubutumwa bwa koperative y'abahinzi b'ibirayi ya Musanze.";
+    const finalEn = messageEn.trim() || 'Advisory from the Musanze agricultural officer.';
+    const finalRw = messageRw.trim() || "Ubutumwa buva ku muhinzi mukuru w'akarere ka Musanze.";
 
     const newMessage: CoopMessage = {
-      id: `msg-coop-demo-${Date.now()}`,
-      senderName: 'Aline Uwimana',
-      senderCoop: 'Musanze Potato Growers Cooperative',
-      groups: prefillMember ? [prefillMember.fullName] : selectedGroups,
-      ...(prefillMember ? { recipientMemberIds: [prefillMember.id] } : {}),
+      id: `msg-broadcast-demo-${Date.now()}`,
+      senderName,
+      senderRole,
+      senderCoop: senderTitle,
+      sectors: selectedSectors,
       recipientCount: reachedCount,
       deliveredCount: reachedCount,
       channelSplit,
       channels: selectedChannels,
-      sentAt: '28/09 14:02',
+      sentAt: `${NOW.dateFormatted.slice(0, 5)} ${NOW.timeFormatted}`,
       messageEn: finalEn,
       messageRw: finalRw,
       isDemo: true,
@@ -157,10 +164,10 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
             </div>
             <div>
               <h2 className="text-[17px] font-bold text-[#17271D] leading-tight">
-                {prefillMember ? 'Message a member' : 'Send member broadcast'}
+                Send sector broadcast
               </h2>
               <p className="text-[11.5px] text-[#5B665E]">
-                Musanze Potato Growers Cooperative · Aline Uwimana
+                {senderTitle} · {senderName}
               </p>
             </div>
           </div>
@@ -175,7 +182,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
 
         {/* Form Body */}
         <div className="p-5 md:p-6 overflow-y-auto space-y-5 flex-1 text-[12.5px]">
-          {/* 1. To: Group chips */}
+          {/* 1. To: sector chips */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="font-semibold text-[#17271D] flex items-center gap-1.5">
@@ -183,44 +190,36 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                 <span>To</span>
               </label>
               <span className="text-[11.5px] font-semibold text-[#1F4A34] bg-[#E4ECDB]/70 px-2.5 py-0.5 rounded-full">
-                Will reach {reachedCount} {reachedCount === 1 ? 'member' : 'members'}
+                Will reach {reachedCount.toLocaleString('en-US')} farmers
               </span>
             </div>
 
-            {prefillMember ? (
-              <div className="flex flex-wrap gap-2">
-                <span className="px-3 py-1.5 rounded-full text-[12px] font-medium border bg-[#1F4A34] text-white border-[#1F4A34] flex items-center gap-1.5">
-                  {prefillMember.fullName}
-                </span>
-              </div>
-            ) : (
             <div className="flex flex-wrap gap-2">
-              {GROUPS_LIST.map((g) => {
-                const isSelected = selectedGroups.includes(g.name);
+              {AUDIENCE_LIST.map((a) => {
+                const isSelected = selectedSectors.includes(a.name);
                 return (
                   <button
-                    key={g.id}
+                    key={a.name}
                     type="button"
-                    onClick={() => handleToggleGroup(g.name)}
+                    onClick={() => handleToggleSector(a.name)}
                     className={`px-3 py-1.5 rounded-full text-[12px] font-medium border transition-all cursor-pointer flex items-center gap-1.5 ${
                       isSelected
                         ? 'bg-[#1F4A34] text-white border-[#1F4A34] shadow-xs'
                         : 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.15)] hover:bg-[#F4F6EF]'
                     }`}
                   >
-                    <span>{g.name}</span>
+                    <span>{a.name}</span>
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                         isSelected ? 'bg-white/20 text-white' : 'bg-[#F4F6EF] text-[#5B665E]'
                       }`}
                     >
-                      {g.count}
+                      {a.farmers.toLocaleString('en-US')}
                     </span>
                   </button>
                 );
               })}
             </div>
-            )}
           </div>
 
           {/* 2. Message: English & Kinyarwanda fields */}
@@ -240,7 +239,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
               <textarea
                 value={messageEn}
                 onChange={(e) => setMessageEn(e.target.value)}
-                placeholder="Write the English message to cooperative members..."
+                placeholder="Write the English message to farmers..."
                 rows={3}
                 className="w-full p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] focus:border-[#1F4A34] focus:ring-1 focus:ring-[#1F4A34] text-[12.5px] text-[#17271D] placeholder:text-[#5B665E]/60 transition-colors resize-none"
               />
@@ -294,7 +293,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                   )}
                 </div>
                 <div className="text-[11px] font-medium mt-1 tabular-nums">
-                  {channelSplit.sms} members ({sharePct(channelSplit.sms)}%)
+                  {channelSplit.sms.toLocaleString('en-US')} farmers ({sharePct(channelSplit.sms)}%)
                 </div>
               </button>
 
@@ -318,7 +317,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                   )}
                 </div>
                 <div className="text-[11px] font-medium mt-1 tabular-nums">
-                  {channelSplit.voice} members ({sharePct(channelSplit.voice)}%)
+                  {channelSplit.voice.toLocaleString('en-US')} farmers ({sharePct(channelSplit.voice)}%)
                 </div>
               </button>
 
@@ -342,7 +341,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                   )}
                 </div>
                 <div className="text-[11px] font-medium mt-1 tabular-nums">
-                  {channelSplit.inApp} members ({sharePct(channelSplit.inApp)}%)
+                  {channelSplit.inApp.toLocaleString('en-US')} farmers ({sharePct(channelSplit.inApp)}%)
                 </div>
               </button>
             </div>
@@ -380,19 +379,19 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
 
             <div className="bg-[#EAEFE6] rounded-2xl p-3.5 border border-[rgba(31,74,52,0.12)] flex items-start gap-2.5">
               <div className="w-7 h-7 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0 text-[10px] font-bold">
-                MPGC
+                IA
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[11px] font-semibold text-[#1F4A34] flex items-center justify-between">
-                  <span>IHINGA AI · Musanze Potato Growers</span>
+                <div className="text-[11px] font-semibold text-[#1F4A34] flex items-center justify-between gap-2">
+                  <span>IHINGA AI · Musanze</span>
                   <span className="text-[10px] text-[#5B665E] font-normal">Now</span>
                 </div>
                 <p className="text-[12px] text-[#17271D] mt-1 leading-snug whitespace-pre-wrap">
                   {previewTab === 'rw'
                     ? messageRw.trim() ||
-                      "Ubutumwa bwa koperative y'abahinzi b'ibirayi ya Musanze: Nimugana mu biro bya koperative cyangwa mu matsinda yanyu."
+                      "Ubutumwa buva ku muhinzi mukuru w'akarere ka Musanze: Reba ubutumwa bw'ibihe ku mbonezamubano ya IHINGA AI."
                     : messageEn.trim() ||
-                      'Notice from Musanze Potato Growers Cooperative: Please check group schedules and field recommendations.'}
+                      'Notice from the Musanze agricultural officer: check your IHINGA AI alerts for this week.'}
                 </p>
               </div>
             </div>
@@ -404,7 +403,8 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
           <div className="text-[11px] text-[#5B665E] flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-[#1F4A34]" />
             <span>
-              Delivery breakdown: SMS {channelSplit.sms} · Voice {channelSplit.voice} · In-app {channelSplit.inApp}
+              Delivery breakdown: SMS {channelSplit.sms.toLocaleString('en-US')} · Voice{' '}
+              {channelSplit.voice.toLocaleString('en-US')} · In-app {channelSplit.inApp.toLocaleString('en-US')}
             </span>
           </div>
 

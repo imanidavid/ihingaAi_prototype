@@ -27,6 +27,7 @@ import {
   CoopMemberRole,
   CoopMeeting,
   CoopMessage,
+  CoopAudience,
   EquipmentBooking,
   RegisteredFarmer,
   TrainingMaterial,
@@ -51,27 +52,28 @@ import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { FloatingDeviceSwitcher, PreviewMode } from './components/FloatingDeviceSwitcher';
 import { HeroBanner } from './components/HeroBanner';
-import { KpiStrip } from './components/KpiStrip';
 import { WeatherForecastCard } from './components/WeatherForecastCard';
-import { RecentAlertsCard } from './components/RecentAlertsCard';
 import { CropAdvisoriesSection } from './components/CropAdvisoriesSection';
-import { MusanzeRiskMapCard } from './components/MusanzeRiskMapCard';
+import { FarmerAreaLink } from './components/FarmerAreaLink';
+import { FarmerAreaView } from './components/FarmerAreaView';
 import { SeasonalCalendarCard } from './components/SeasonalCalendarCard';
 import { DetailDrawer, DrawerContent } from './components/DetailDrawer';
 import { ReportObservationModal } from './components/ReportObservationModal';
 import { MobileFrame } from './components/MobileFrame';
 import { RiskForecastView } from './components/RiskForecastView';
+import { FarmerRiskForecastView } from './components/FarmerRiskForecastView';
 import { EarlyWarningsView } from './components/EarlyWarningsView';
 import { OfficerWarningsView } from './components/OfficerWarningsView';
 import { OfficerObservationsView } from './components/OfficerObservationsView';
 import { CropCalendarView } from './components/CropCalendarView';
 import { SettingsView } from './components/SettingsView';
+import { FarmerSettingsView } from './components/FarmerSettingsView';
 import { RecommendationsView } from './components/RecommendationsView';
 import { ObservationsView } from './components/ObservationsView';
 import { OfficerDashboardView } from './components/OfficerDashboardView';
 import { OfficerReportsView } from './components/OfficerReportsView';
 import { CooperativeDashboardView } from './components/CooperativeDashboardView';
-import { CooperativeMessagesView } from './components/CooperativeMessagesView';
+import { OfficerMessagesView } from './components/OfficerMessagesView';
 import { CooperativeMembersView } from './components/CooperativeMembersView';
 import { CooperativeMeetingsView } from './components/CooperativeMeetingsView';
 import { OfficerTrainingView } from './components/officer/OfficerTrainingView';
@@ -112,7 +114,7 @@ import {
   formatDayShort,
   meetingInviteeCount,
   meetingReachesGroup,
-  messageReachesMember,
+  messageReachesSector,
   parseDMY,
   reportNameOf,
   sortMeetings,
@@ -123,6 +125,8 @@ import {
   INITIAL_LOGIN_ATTEMPTS,
   INITIAL_RAIN_FORECASTS,
   MUSANZE_RECORD,
+  OFFICER_DATA,
+  registeredFarmers,
   STATION_SECTOR,
   parseRainGaugeCsv,
   SECTOR_RISK_NOTES,
@@ -133,9 +137,7 @@ import {
   INITIAL_COOP_JOIN_REQUESTS,
   INITIAL_TRAINING_MATERIALS,
   INITIAL_TRAINING_SHARES,
-  trainingShareText,
   lessonsForGroup,
-  PASS_ON_WINDOW_DAYS,
   computeCropPhase,
   computeCropRiskMatrix,
   planItemsForCrops,
@@ -149,6 +151,8 @@ import {
   weatherSummaryFrom,
   latestReading,
   visibleAdvisories,
+  mostUrgentAdvisories,
+  homeTodoSentence,
   INITIAL_SECURITY_SETTINGS,
   INITIAL_DATA_SOURCES,
   INITIAL_PROCESSING_RUNS,
@@ -185,16 +189,13 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [generatedReports, setGeneratedReports] = useState<GeneratedReport[]>(INITIAL_GENERATED_REPORTS);
 
-  // Shared cooperative broadcast messages store
+  // Officer broadcasts (sidebar Messages): one record per broadcast to one or more sectors
   const [messages, setMessages] = useState<CoopMessage[]>(INITIAL_COOP_MESSAGES);
   const [isMessageComposerOpen, setIsMessageComposerOpen] = useState(false);
   const [messageComposerPrefill, setMessageComposerPrefill] = useState<{
-    group?: string;
+    audience?: string;
     en?: string;
     rw?: string;
-    member?: CoopMember;
-    /** Set when the leader shares a lesson; sending records the share. */
-    lessonId?: string;
   }>({});
   const [isScheduleMeetingOpen, setIsScheduleMeetingOpen] = useState(false);
 
@@ -595,7 +596,6 @@ export default function App() {
   );
 
   // Dynamic counts computed directly from shared store
-  const farmerActiveCount = farmerActiveAlerts.length;
   const reportsToReviewCount = reports.filter((r) => r.status === 'Under review').length;
 
   // Compute climate risk for the farmer's sector from active weather warnings
@@ -615,6 +615,15 @@ export default function App() {
   const farmerAdvisories = useMemo(
     () => visibleAdvisories(cropAdvisories, warnings, farmerSector, userSettings.cropsGrown),
     [cropAdvisories, warnings, farmerSector, userSettings.cropsGrown]
+  );
+  // Home screen: all advice sorted by urgency; the section shows the top 2–3 and the hero uses them
+  const farmerAdvisoriesByUrgency = useMemo(
+    () => mostUrgentAdvisories(farmerAdvisories, warnings, farmerAdvisories.length),
+    [farmerAdvisories, warnings]
+  );
+  const farmerTopAdvisories = useMemo(
+    () => farmerAdvisoriesByUrgency.slice(0, 3),
+    [farmerAdvisoriesByUrgency]
   );
   // Crop risk matrix from the (simulated) crop risk model: the farmer's sector and crops, or the whole district
   const farmerCropRisk = useMemo(
@@ -637,26 +646,6 @@ export default function App() {
     () => planItemsForCrops(planAheadItems, userSettings.cropsGrown),
     [planAheadItems, userSettings.cropsGrown]
   );
-  // Cooperative leader: the officer's active advice and near plan-ahead items for the cooperative's sectors and crops
-  const coopSectors = useMemo(() => [...new Set(coopGroupRecords.map((g) => g.sector))], [coopGroupRecords]);
-  const coopCrops = useMemo(() => [...new Set(coopMembers.flatMap((m) => m.crops))], [coopMembers]);
-  const coopAdviceToPassOn = useMemo(() => {
-    const seen = new Set<string>();
-    return coopSectors
-      .flatMap((sector) => visibleAdvisories(cropAdvisories, warnings, sector, coopCrops))
-      .filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
-  }, [coopSectors, coopCrops, cropAdvisories, warnings]);
-  const coopPlanToPassOn = useMemo(
-    () =>
-      planItemsForCrops(planAheadItems, coopCrops).filter((p) => {
-        // Only dated items in the coming week; seasons and past deadlines stay on the officer's list
-        if (p.due.kind === 'season') return false;
-        const days = (parseDMY(p.due.date, p.due.time || '23:59').getTime() - NOW_DATE.getTime()) / 86400000;
-        return days >= 0 && days <= PASS_ON_WINDOW_DAYS;
-      }),
-    [planAheadItems, coopCrops]
-  );
-
   // Crop phases: each crop the farmer grows, their planting date and the crop growth model's stage
   const farmerCropPhases = useMemo(
     () =>
@@ -751,15 +740,15 @@ export default function App() {
           };
         }),
 
-      // 3. Cooperative messages that reach this farmer (all members, their group, or them directly)
+      // 3. Officer broadcasts that reach this farmer's sector
       ...messages
-        .filter((m) => !!farmerMember && messageReachesMember(m, farmerMember, coopGroupRecords))
+        .filter((m) => messageReachesSector(m, farmerSector))
         .map((m) => {
           const notifId = `coop-msg-${m.id}`;
           return {
             id: notifId,
             type: 'message' as const,
-            title: `Message from ${m.senderCoop || 'Musanze Potato Growers Cooperative'}`,
+            title: `Broadcast from your agricultural officer`,
             subtitle: m.messageEn,
             time: m.sentAt || '28/09 14:00',
             isRead: readNotificationIds.includes(notifId),
@@ -796,7 +785,7 @@ export default function App() {
         };
       }),
     ];
-  }, [farmerActiveAlerts, farmerMyReports, messages, farmerMember, farmerMeetings, farmerLessons, coopGroupRecords, readNotificationIds]);
+  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds]);
 
   // Officer notifications: reports awaiting review + active officer warnings
   const officerNotifications: NotificationItem[] = useMemo(() => {
@@ -852,22 +841,8 @@ export default function App() {
           targetData: w,
         })),
 
-      // 2. Broadcast messages sent
-      ...messages.map((m) => {
-        const notifId = `coop-sent-${m.id}`;
-        return {
-          id: notifId,
-          type: 'message' as const,
-          title: `Broadcast to ${m.groups.join(', ')}`,
-          subtitle: `Delivered to ${m.deliveredCount || m.recipientCount} members · ${m.channels.join(', ')}`,
-          time: m.sentAt,
-          isRead: readNotificationIds.includes(notifId),
-          targetId: m.id,
-          targetData: m,
-        };
-      }),
     ];
-  }, [officerActiveWarnings, messages, coopSummary.groupSectors, readNotificationIds]);
+  }, [officerActiveWarnings, coopSummary.groupSectors, readNotificationIds]);
 
   // Administrator: access requests waiting for a decision
   const adminNotifications: NotificationItem[] = useMemo(
@@ -946,15 +921,6 @@ export default function App() {
     setCurrentView(view);
   };
 
-  // Quick actions from Hero Banner
-  const handleViewForecast = () => {
-    setCurrentView('forecast');
-  };
-
-  const handleGetRecommendations = () => {
-    setCurrentView('recommendations');
-  };
-
   const handleOpenReportModal = () => {
     setIsReportModalOpen(true);
   };
@@ -994,7 +960,7 @@ export default function App() {
   // =========================================================================
   // REPORT MUTATION HANDLERS (Change the one record; both roles update)
   // =========================================================================
-  const handleSubmitObservation = (report: ReportItem) => {
+  const handleSubmitObservation = (report: ReportItem, opts?: { silent?: boolean }) => {
     // A new report carries the signed-in person's name (how "My reports" finds it)
     const author = role === 'farmer' ? userSettings.fullName : accounts.find((a) => a.id === currentAccountId)?.fullName || userSettings.fullName;
     // A sent report goes straight to the officer's "To review" queue (status Under review)
@@ -1006,6 +972,8 @@ export default function App() {
         : {}),
     };
     setReports((prev) => [stamped, ...prev]);
+    // The report form shows its own thank-you screen; say it once
+    if (opts?.silent) return;
     setToastMessage('Observation sent');
     setTimeout(() => setToastMessage(null), 3000);
   };
@@ -1483,10 +1451,34 @@ export default function App() {
     showToast(`${eq?.name} booked · ${formatDayShort(booking.date)} ${booking.slot}`);
   };
 
-  const openComposer = (prefill: { group?: string; en?: string; rw?: string; member?: CoopMember; lessonId?: string }) => {
+  const openComposer = (prefill: { audience?: string; en?: string; rw?: string }) => {
     setMessageComposerPrefill(prefill);
     setIsMessageComposerOpen(true);
   };
+
+  // Sector audiences for the broadcast composer, from the admin's sector register
+  const broadcastAudiences = useMemo(
+    () =>
+      MUSANZE_RECORD.allSectors.map((sector) => ({
+        name: sector,
+        farmers: registeredFarmers(sectorRegister, sector),
+      })),
+    [sectorRegister]
+  );
+
+  const broadcastSender = useMemo(() => {
+    const account = accounts.find((a) => a.id === currentAccountId);
+    if (role === 'admin') {
+      return {
+        name: account?.fullName || 'IHINGA AI administrator',
+        title: 'IHINGA AI · Administrator',
+      };
+    }
+    return {
+      name: account?.fullName || OFFICER_DATA.profile.fullName,
+      title: OFFICER_DATA.profile.roleTitle,
+    };
+  }, [accounts, currentAccountId, role]);
 
   // =========================================================================
   // ADMINISTRATION HANDLERS (users & access) — every change is one store update + one audit event
@@ -1649,7 +1641,7 @@ export default function App() {
     const isEdit = trainingMaterials.some((m) => m.id === lesson.id);
     setTrainingMaterials((prev) => (isEdit ? prev.map((m) => (m.id === lesson.id ? lesson : m)) : [lesson, ...prev]));
     logAudit(isEdit ? 'Edited lesson' : 'Added lesson', lesson.title);
-    showToast(isEdit ? 'Lesson saved' : 'Lesson added. Cooperative leaders can share it now');
+    showToast(isEdit ? 'Lesson saved' : 'Lesson added. Publish it to farmers when ready');
   };
 
   const handleRemoveLesson = (id: string) => {
@@ -1658,6 +1650,15 @@ export default function App() {
     setTrainingShares((prev) => prev.filter((s) => s.materialId !== id));
     logAudit('Removed lesson', lesson?.title || id);
     showToast('Lesson removed');
+  };
+
+  const handleShareLesson = (lesson: TrainingMaterial, audience: CoopAudience) => {
+    setTrainingShares((prev) => [
+      { id: `share-officer-${Date.now()}`, materialId: lesson.id, audience, sharedOn: NOW.dateFormatted },
+      ...prev,
+    ]);
+    logAudit('Published lesson', `${lesson.title} · ${audience === 'all' ? 'all farmers' : audience.length + ' groups'}`);
+    showToast(`Published "${lesson.title}" to ${audience === 'all' ? 'all farmers' : 'the selected groups'}`);
   };
 
   // Plan-ahead items (officer)
@@ -1900,27 +1901,26 @@ export default function App() {
         {previewMode === 'mobile_m1' || previewMode === 'mobile_m2' ? (
           <main className="flex-1 p-4 md:p-8 flex items-center justify-center pb-32">
             <MobileFrame
-              weatherLine={farmerReading ? `${farmerReading.tempC}°C / ${farmerReading.humidityPct}%` : '—'}
               weatherSummary={farmerWeatherSummary}
               forecastSeries={farmerForecast}
-              riskSectors={affectedSectors.map((a) => ({
-                name: a.sector,
-                level: a.risk,
-                reason: SECTOR_RISK_NOTES[a.sector] || '',
-                isUserSector: a.sector === farmerSector,
-              }))}
-              lowSectors={allSectorNames.filter((n) => !affectedSectors.some((a) => a.sector === n))}
-              advisories={farmerAdvisories}
+              forecastSource={farmerForecastSource}
+              rainForecasts={rainForecasts}
+              thresholdRules={thresholdRules}
+              advisories={farmerAdvisoriesByUrgency}
+              warnings={warnings}
               cropRisk={farmerCropRisk}
               planItems={farmerPlanItems}
+              cropPhases={farmerCropPhases}
               riskLevel={farmerClimateRisk}
               firstName={userSettings.fullName.split(' ')[0]}
+              initials={userSettings.fullName.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('')}
+              sector={farmerSector}
+              cell={userSettings.cell}
               alerts={farmerWarnings}
               initialSubView={previewMode === 'mobile_m1' ? 'm1' : 'm2'}
-              onSubmitObservation={handleSubmitObservation}
+              onSubmitObservation={(r) => handleSubmitObservation(r, { silent: true })}
               notifications={currentRoleNotifications}
               onNotificationClick={handleNotificationClick}
-              onOpenAlertDetail={handleSelectAlert}
             />
           </main>
         ) : (
@@ -2017,7 +2017,7 @@ export default function App() {
                 voiceSettings={voiceSettings}
                 onSaveTemplate={handleSaveTemplate}
                 onSaveVoiceSettings={handleSaveVoiceSettings}
-                onOpenComposer={() => openComposer({ group: 'All groups' })}
+                onOpenComposer={() => openComposer({ audience: 'All sectors' })}
               />
             )}
 
@@ -2061,9 +2061,6 @@ export default function App() {
                 <CooperativeDashboardView
                   groups={coopGroups}
                   onScheduleMeeting={() => setIsScheduleMeetingOpen(true)}
-                  onOpenMessageComposer={(prefillGroup, prefillEn, prefillRw) =>
-                    openComposer({ group: prefillGroup, en: prefillEn, rw: prefillRw })
-                  }
                   onSelectGroup={(group) => {
                     setDrawerContent({ type: 'coop_group', data: group });
                   }}
@@ -2079,105 +2076,98 @@ export default function App() {
                   groupRisk={Object.fromEntries(
                     coopGroups.map((g) => [g.id, computeSectorClimateRisk(g.sector, warnings, sectorForecastRisk)])
                   )}
-                  messages={messages}
                   groupRecords={coopGroupRecords}
                   members={coopMembers}
                   joinRequests={coopJoinRequests}
                   onAcceptJoin={handleAcceptJoinRequest}
                   onDeclineJoin={handleDeclineJoinRequest}
                   onMarkToldInPerson={handleMarkToldInPerson}
-                  adviceToPassOn={coopAdviceToPassOn}
-                  planToPassOn={coopPlanToPassOn}
                   nextMeeting={sortMeetings(meetings).find((m) => parseDMY(m.date, m.time).getTime() > NOW_DATE.getTime())}
                 />
               ) : (
                 <div className="space-y-6">
-                  {/* Band 1 — Hero Banner */}
+                  {/* The home screen: the hero summary first */}
                   <HeroBanner
                     riskLevel={farmerClimateRisk}
                     firstName={userSettings.fullName.split(' ')[0]}
                     sector={farmerSector}
-                    weatherSummary={farmerWeatherSummary}
-                    onViewForecast={handleViewForecast}
-                    onGetRecommendations={handleGetRecommendations}
-                    onReportObservation={handleOpenReportModal}
+                    headline={farmerWeatherSummary}
+                    todoSentence={homeTodoSentence(farmerTopAdvisories.length)}
+                    listenText={[
+                      `${farmerWeatherSummary}`,
+                      homeTodoSentence(farmerTopAdvisories.length),
+                      ...farmerTopAdvisories.map((a) => `${a.oneLineAdvice ?? ''} ${a.title}`.trim()),
+                    ].join(' ')}
                   />
 
-                  {/* Band 2 — 4 KPI Cards with dynamic active count */}
-                  <KpiStrip
-                    activeWarningsCount={farmerActiveCount}
-                    riskLevel={farmerClimateRisk}
-                    sector={farmerSector}
-                    reading={farmerReading}
-                    weatherSummary={farmerWeatherSummary}
-                    affectedSectors={affectedSectors.map((a) => a.sector)}
-                    totalSectors={allSectorNames.length}
-                    onSelectWarningKpi={() => setCurrentView('warnings')}
-                    onSelectRiskKpi={() => setCurrentView('forecast')}
-                  />
-
-                  {/* Band 3 — 2/3 Weather forecast + 1/3 Recent Alerts List */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                    <div className="lg:col-span-8">
-                      <WeatherForecastCard
-                        days={farmerForecast}
-                        reading={farmerReading}
-                        sector={farmerSector}
-                        rules={thresholdRules}
-                        forecastSource={farmerForecastSource}
-                      />
-                    </div>
-                    <div className="lg:col-span-4">
-                      <RecentAlertsCard
-                        alerts={farmerActiveAlerts}
-                        onSelectAlert={handleSelectAlert}
-                        onViewAll={() => setCurrentView('warnings')}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Band 4 — Crop Advisories (3 Photo Cards) */}
+                  {/* One action list: active alerts with something to do, in plain words */}
                   <CropAdvisoriesSection
-                    advisories={farmerAdvisories}
+                    advisories={farmerAdvisoriesByUrgency}
+                    warnings={warnings}
                     onSelectAdvisory={handleSelectAdvisory}
                     onViewAll={() => setCurrentView('recommendations')}
                   />
 
-                  {/* Band 5 — 2/3 Musanze sector risk map + 1/3 Seasonal Calendar Preview */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                    <div className="lg:col-span-8">
-                      <MusanzeRiskMapCard
-                        warnings={warnings}
-                        forecastRisk={sectorForecastRisk}
-                        rainForecasts={rainForecasts}
-                        stationReadings={stationReadings}
-                        homeSector={farmerSector}
-                        onViewFullMap={() => setCurrentView('forecast')}
-                      />
-                    </div>
-                    <div className="lg:col-span-4">
-                      <SeasonalCalendarCard
-                        cropPhases={farmerCropPhases}
-                        onViewFullCalendar={() => setCurrentView('calendar')}
-                      />
-                    </div>
+                  {/* Weather forecast: 3 days, with 10 days behind a tap */}
+                  <WeatherForecastCard
+                    days={farmerForecast}
+                    reading={farmerReading}
+                    sector={farmerSector}
+                    rules={thresholdRules}
+                    forecastSource={farmerForecastSource}
+                  />
+
+                  {/* The map and the full calendar are behind these two small cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+                    <FarmerAreaLink
+                      sector={farmerSector}
+                      riskLevel={farmerClimateRisk}
+                      onOpen={() => setCurrentView('area')}
+                    />
+                    <SeasonalCalendarCard
+                      variant="compact"
+                      cropPhases={farmerCropPhases}
+                      onViewFullCalendar={() => setCurrentView('calendar')}
+                    />
                   </div>
                 </div>
               ))}
 
-            {currentView === 'forecast' && (
+            {currentView === 'area' && (
+              <FarmerAreaView
+                sector={farmerSector}
+                riskLevel={farmerClimateRisk}
+                warnings={warnings}
+                forecastRisk={sectorForecastRisk}
+                rainForecasts={rainForecasts}
+                stationReadings={stationReadings}
+                onBack={() => setCurrentView('dashboard')}
+              />
+            )}
+
+            {currentView === 'forecast' && role === 'farmer' && (
+              <FarmerRiskForecastView
+                sector={farmerSector}
+                rainForecasts={rainForecasts}
+                thresholdRules={thresholdRules}
+                cropRisk={farmerCropRisk}
+                advisories={farmerAdvisories}
+                onSelectAdvisory={handleSelectAdvisory}
+              />
+            )}
+
+            {currentView === 'forecast' && role !== 'farmer' && (
               <RiskForecastView
                 role={role}
                 onSelectAdvisory={handleSelectAdvisory}
-                hideUserSectorChip={role !== 'farmer'}
+                hideUserSectorChip
                 onOpenWarning={() => setCurrentView('warnings')}
                 activeWarnings={officerActiveWarnings}
                 forecastRisk={sectorForecastRisk}
-                userSector={role === 'farmer' ? farmerSector : undefined}
                 rainForecasts={rainForecasts}
                 thresholdRules={thresholdRules}
-                cropRisk={role === 'farmer' ? farmerCropRisk : districtCropRisk}
-                advisories={role === 'farmer' ? farmerAdvisories : cropAdvisories}
+                cropRisk={districtCropRisk}
+                advisories={cropAdvisories}
               />
             )}
 
@@ -2208,7 +2198,11 @@ export default function App() {
                   }}
                 />
               ) : (
-                <EarlyWarningsView alerts={farmerWarnings} onSelectAlert={handleSelectAlert} />
+                <EarlyWarningsView
+                  alerts={farmerWarnings}
+                  onSelectAlert={handleSelectAlert}
+                  farmerSector={farmerSector}
+                />
               ))}
 
             {currentView === 'members' && (
@@ -2216,25 +2210,19 @@ export default function App() {
                 members={coopMembers}
                 groupRecords={coopGroupRecords}
                 groups={coopGroups}
-                messages={messages}
                 accounts={accounts}
                 onAddMember={handleAddCoopMember}
                 onChangeRole={handleChangeCoopRole}
                 onRemoveMember={handleRemoveCoopMember}
                 onCreateGroup={handleCreateCoopGroup}
-                onMessageMember={(member) => openComposer({ member })}
-                onMessageGroup={(groupName) => openComposer({ group: groupName })}
                 onOpenGroup={(group) => setDrawerContent({ type: 'coop_group', data: group })}
               />
             )}
 
             {currentView === 'messages' && (
-              <CooperativeMessagesView
+              <OfficerMessagesView
                 messages={messages}
-                onOpenMessageComposer={() => {
-                  setMessageComposerPrefill({ group: 'All groups' });
-                  setIsMessageComposerOpen(true);
-                }}
+                onOpenMessageComposer={() => openComposer({ audience: 'All sectors' })}
                 onSelectMessage={(msg) => {
                   setDrawerContent({ type: 'coop_message', data: msg });
                 }}
@@ -2255,9 +2243,11 @@ export default function App() {
               <OfficerTrainingView
                 materials={trainingMaterials}
                 shares={trainingShares}
+                groupRecords={coopGroupRecords}
                 authorName={reportNameOf(accounts.find((a) => a.id === currentAccountId)?.fullName || 'Claudine Mukamana')}
                 onSave={handleSaveLesson}
                 onRemove={handleRemoveLesson}
+                onShare={handleShareLesson}
               />
             )}
 
@@ -2269,10 +2259,6 @@ export default function App() {
                 onBook={handleBookEquipment}
                 materials={trainingMaterials}
                 shares={trainingShares}
-                onShareMaterial={(material: TrainingMaterial) => {
-                  const text = trainingShareText(material);
-                  openComposer({ group: 'All groups', en: text.en, rw: text.rw, lessonId: material.id });
-                }}
               />
             )}
 
@@ -2290,7 +2276,8 @@ export default function App() {
 
             {currentView === 'recommendations' && (
               <RecommendationsView
-                advisories={farmerAdvisories}
+                advisories={farmerAdvisoriesByUrgency}
+                warnings={warnings}
                 planItems={farmerPlanItems}
                 lessons={farmerLessons.map((l) => l.material)}
                 key={openLessonId}
@@ -2304,6 +2291,14 @@ export default function App() {
             )}
 
             {currentView === 'settings' && (
+              role === 'farmer' ? (
+                <FarmerSettingsView
+                  key={currentAccountId}
+                  settings={settingsForSignedIn}
+                  onSaveSettings={handleSaveSettings}
+                  onUnsavedStateChange={setHasUnsavedSettings}
+                />
+              ) : (
               <SettingsView
                 key={currentAccountId}
                 role={role}
@@ -2311,6 +2306,7 @@ export default function App() {
                 onSaveSettings={handleSaveSettings}
                 onUnsavedStateChange={setHasUnsavedSettings}
               />
+              )
             )}
 
             {currentView === 'observations' &&
@@ -2390,47 +2386,29 @@ export default function App() {
         savedItemIds={savedItemIds}
         onToggleSave={handleToggleSaveItem}
         onRetrySendObservation={handleRetrySendObservation}
-        onRemindGroup={(group) =>
-          openComposer({
-            group: group.name,
-            en: `Advisory reminder for ${group.name}: Please acknowledge active hazard warnings and follow blight prevention steps.`,
-            rw: `Kwibutsa abahinzi bo muri ${group.name}: Mukore kwemeza imburagihe z'akaga kandi mukurikize amabwiriza yo kwirinda imvura n'imvura y'umurengera.`,
-          })
-        }
-        onMessageGroup={(group) => openComposer({ group: group.name })}
+        farmerSector={farmerSector}
       />
 
-      {/* Message Composer Modal for Cooperative Member Broadcasts */}
+      {/* Message Composer Modal for Officer Sector Broadcasts */}
       <MessageComposerModal
         isOpen={isMessageComposerOpen}
         onClose={() => setIsMessageComposerOpen(false)}
         onSendMessage={(newMsg) => {
           setMessages((prev) => [newMsg, ...prev]);
-          // Sharing a lesson: the groups that got the message can open it in Recommendations
-          const lessonId = messageComposerPrefill.lessonId;
-          if (lessonId && !messageComposerPrefill.member) {
-            const audience = newMsg.groups.includes('All groups')
-              ? ('all' as const)
-              : coopGroupRecords.filter((g) => newMsg.groups.includes(g.name)).map((g) => g.id);
-            setTrainingShares((prev) => [
-              { id: `share-demo-${Date.now()}`, materialId: lessonId, audience, sharedOn: NOW.dateFormatted },
-              ...prev,
-            ]);
-            const title = trainingMaterials.find((m) => m.id === lessonId)?.title || lessonId;
-            logAudit('Shared lesson', `${title} · ${newMsg.groups.join(', ')}`);
-          }
-          logAudit('Sent message', `${newMsg.groups.join(', ')} · ${newMsg.recipientCount}`);
-          const split = newMsg.channelSplit || { sms: 67, voice: 6, inApp: 9 };
+          logAudit('Sent message', `${newMsg.sectors.join(', ')} · ${newMsg.recipientCount}`);
+          const split = newMsg.channelSplit;
           setToastMessage(
-            `Sent to ${newMsg.recipientCount} ${newMsg.recipientCount === 1 ? 'member' : 'members'} (SMS ${split.sms} · Voice ${split.voice} · In-app ${split.inApp})`
+            `Sent to ${newMsg.recipientCount.toLocaleString('en-US')} farmers (SMS ${split.sms.toLocaleString('en-US')} · Voice ${split.voice.toLocaleString('en-US')} · In-app ${split.inApp.toLocaleString('en-US')})`
           );
           setTimeout(() => setToastMessage(null), 4000);
         }}
-        prefillTargetGroup={messageComposerPrefill.group}
+        audiences={broadcastAudiences}
+        prefillAudience={messageComposerPrefill.audience}
         prefillEn={messageComposerPrefill.en}
         prefillRw={messageComposerPrefill.rw}
-        prefillMember={messageComposerPrefill.member}
-        groups={coopGroups}
+        senderName={broadcastSender.name}
+        senderRole={role}
+        senderTitle={broadcastSender.title}
       />
 
       {/* Schedule meeting (cooperative leader) — shared to members' crop calendars and bells */}
@@ -2448,7 +2426,7 @@ export default function App() {
         defaultCell={userSettings.cell}
         isOpen={isReportModalOpen}
         onClose={() => setIsReportModalOpen(false)}
-        onSubmitSuccess={handleSubmitObservation}
+        onSubmitSuccess={(r) => handleSubmitObservation(r, { silent: true })}
       />
 
       {/* Inactivity Timeout Modal (Officer 15 min, Farmer 60 min, or Simulated) */}

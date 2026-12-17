@@ -15,7 +15,6 @@ import {
   AlertCircle,
   Users,
   MessageSquare,
-  Send,
   Smartphone,
   PhoneCall,
   Bell,
@@ -28,7 +27,7 @@ import {
   CoopGroup,
   CoopMessage,
 } from '../types';
-import { RISK_LEVEL_COLORS, reportTypeLabel } from '../data/musanzeData';
+import { RISK_LEVEL_COLORS, farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
 
 export type DrawerContent =
   | { type: 'alert'; data: AlertItem }
@@ -44,8 +43,8 @@ interface DetailDrawerProps {
   savedItemIds?: string[];
   onToggleSave?: (id: string) => void;
   onRetrySendObservation?: (id: string) => void;
-  onRemindGroup?: (group: CoopGroup) => void;
-  onMessageGroup?: (group: CoopGroup) => void;
+  /** The signed-in farmer's sector, to name only their sector. */
+  farmerSector?: string;
 }
 
 export const DetailDrawer: React.FC<DetailDrawerProps> = ({
@@ -54,8 +53,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   savedItemIds,
   onToggleSave,
   onRetrySendObservation,
-  onRemindGroup,
-  onMessageGroup,
+  farmerSector,
 }) => {
   const [internalSaved, setInternalSaved] = useState(false);
   const [isAcknowledged, setIsAcknowledged] = useState(false);
@@ -177,7 +175,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   : isCoopGroup
                   ? 'Group risk & members'
                   : isCoopMessage
-                  ? 'Cooperative message'
+                  ? 'Sector broadcast'
                   : 'Agronomic advisory'}
               </span>
             </div>
@@ -215,45 +213,40 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                         getSeverityStyle(alertData.severity).bg
                       } ${getSeverityStyle(alertData.severity).text}`}
                     >
-                      {alertData.severity}
+                      {farmerRiskWord(alertData.severity)}
                     </span>
                   </div>
-                  <span className="text-[12px] text-[#5B665E]">
+                  <span className="text-[16px] text-[#5B665E]">
                     {alertData.timestamp}
                   </span>
                 </div>
 
-                {/* Title */}
+                {/* Title + exact action */}
                 <div>
                   <h2 className="text-[20px] font-semibold text-[#17271D] leading-snug">
-                    {alertData.title}
+                    {alertData.farmerTitle ?? alertData.title}
                   </h2>
-                  <span className="inline-block mt-1 text-[12px] text-[#5B665E]">
-                    Category: {alertData.category}
-                  </span>
+                  {alertData.farmerAction && (
+                    <p className="text-[14px] font-medium text-[#1F4A34] mt-1.5 leading-snug">
+                      {alertData.farmerAction}
+                    </p>
+                  )}
+                  {alertData.until && (
+                    <p className="text-[16px] text-[#5B665E] mt-1.5">You have until {alertData.until}.</p>
+                  )}
                 </div>
 
-                {/* Key metadata grid */}
-                <div className="bg-[#F4F6EF] rounded-xl p-4 space-y-2.5 border border-[rgba(31,74,52,0.06)]">
-                  <div className="flex items-start gap-2.5 text-[13px]">
-                    <MapPin className="w-4 h-4 text-[#1F4A34] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-                    <div>
-                      <span className="text-[#5B665E] block text-[11px]">Affected Area</span>
-                      <span className="font-medium text-[#17271D]">{alertData.affectedArea}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-2.5 text-[13px] pt-2 border-t border-[rgba(31,74,52,0.06)]">
-                    <Clock className="w-4 h-4 text-[#1F4A34] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-                    <div>
-                      <span className="text-[#5B665E] block text-[11px]">Timeframe</span>
-                      <span className="font-medium text-[#17271D]">{alertData.timeframe}</span>
-                    </div>
-                  </div>
-                </div>
+                {/* One sentence replacing Affected area / Timeframe */}
+                <p className="text-[13px] text-[#5B665E] leading-snug">
+                  {farmerSector && alertData.sectors.includes(farmerSector)
+                    ? `Affects your sector, ${farmerSector}.`
+                    : `Affects ${alertData.sectors[0] ?? alertData.affectedArea}.`}{' '}
+                  {alertData.timeframe.replace(/^Heavy rain on /i, 'Rain on ')}
+                </p>
 
                 {/* Recommended Actions List */}
                 <div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] mb-3">
+                  <h4 className="text-[16px] font-semibold text-[#17271D] mb-3">
                     Recommended actions
                   </h4>
                   <ul className="space-y-2.5">
@@ -287,61 +280,36 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Title */}
+                {/* What may happen, then the exact action */}
                 <div>
                   <h2 className="text-[20px] font-semibold text-[#17271D] leading-snug">
-                    {advisoryData.title}
+                    {advisoryData.farmerTitle ?? advisoryData.oneLineAdvice}
                   </h2>
-                  <p className="text-[13px] text-[#5B665E] mt-1">
-                    {advisoryData.oneLineAdvice}
+                  <p className="text-[16px] font-medium text-[#1F4A34] mt-1 leading-snug">
+                    {advisoryData.farmerAction ?? advisoryData.title}
                   </p>
+                  {advisoryData.until && (
+                    <p className="text-[16px] text-[#5B665E] mt-1.5">You have until {advisoryData.until}.</p>
+                  )}
                 </div>
 
-                {/* Stats & Progress Strip */}
-                <div className="bg-[#E4ECDB]/60 rounded-xl p-3.5 border border-[rgba(31,74,52,0.08)]">
-                  <div className="grid grid-cols-2 gap-3 mb-2.5">
-                    <div>
-                      <span className="text-[14px] font-semibold text-[#17271D] block">
-                        {advisoryData.stat1Value}
-                      </span>
-                      <span className="text-[11px] text-[#5B665E]">
-                        {advisoryData.stat1Label}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[14px] font-semibold text-[#17271D] block">
-                        {advisoryData.stat2Value}
-                      </span>
-                      <span className="text-[11px] text-[#5B665E]">
-                        {advisoryData.stat2Label}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] font-medium text-[#17271D] mb-1">
-                    <span>{advisoryData.windowStatusText}</span>
-                    <span className="text-[#3E8E55] font-semibold">
-                      {advisoryData.progressLabel || `${advisoryData.progressPercent}%`}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#FBFCF8] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#3E8E55] rounded-full"
-                      style={{ width: `${advisoryData.progressPercent}%` }}
-                    />
-                  </div>
+                {/* Dropped from the simple row: category, crop, officer */}
+                <div className="text-[16px] text-[#5B665E] space-y-1">
+                  <span className="block">Category: {advisoryData.category} · {advisoryData.crop}</span>
+                  {advisoryData.authorName && <span className="block">Advice from {advisoryData.authorName}, your officer</span>}
                 </div>
 
                 {/* Why this advice */}
                 <div className="space-y-1.5">
-                  <h4 className="text-[14px] font-semibold text-[#17271D]">
+                  <h4 className="text-[16px] font-semibold text-[#17271D]">
                     Why this advice
                   </h4>
-                  <p className="text-[13px] text-[#5B665E] leading-relaxed">
+                  <p className="text-[16px] text-[#5B665E] leading-relaxed">
                     {advisoryData.whyAdvice}
                   </p>
                 </div>
 
-                {/* Context Details */}
+                {/* Context details */}
                 <div className="bg-[#F4F6EF] rounded-xl p-3.5 space-y-2 border border-[rgba(31,74,52,0.06)] text-[12px]">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
@@ -350,20 +318,15 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-                    <span className="text-[#5B665E]">Timing:</span>
+                    <span className="text-[#5B665E]">When:</span>
                     <span className="font-medium text-[#17271D]">{advisoryData.timing}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#D9A032]" strokeWidth={1.5} />
-                    <span className="text-[#5B665E]">Risk:</span>
-                    <span className="font-medium text-[#17271D]">{advisoryData.riskSummary}</span>
                   </div>
                 </div>
 
-                {/* Risk mitigation steps */}
+                {/* What to do */}
                 <div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] mb-2.5">
-                    Risk mitigation steps
+                  <h4 className="text-[16px] font-semibold text-[#17271D] mb-2.5">
+                    What to do
                   </h4>
                   <ul className="space-y-2">
                     {advisoryData.mitigationSteps.map((step, i) => (
@@ -444,7 +407,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                     {observationData.title}
                   </h3>
                   {observationData.statusCaption && (
-                    <p className="text-[12px] text-[#5B665E] mt-1">
+                    <p className="text-[16px] text-[#5B665E] mt-1">
                       {observationData.statusCaption}
                     </p>
                   )}
@@ -466,17 +429,17 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
                 {/* Description */}
                 <div className="space-y-1.5">
-                  <h4 className="text-[14px] font-semibold text-[#17271D]">
+                  <h4 className="text-[16px] font-semibold text-[#17271D]">
                     Field description
                   </h4>
-                  <p className="text-[13px] text-[#5B665E] leading-relaxed bg-[#FBFCF8] p-3.5 rounded-xl border border-[rgba(31,74,52,0.08)]">
+                  <p className="text-[16px] text-[#5B665E] leading-relaxed bg-[#FBFCF8] p-3.5 rounded-xl border border-[rgba(31,74,52,0.08)]">
                     {observationData.description}
                   </p>
                 </div>
 
                 {/* Vertical status timeline: Saved on your phone -> Sent -> Received by officer -> Verified */}
                 <div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] mb-3">
+                  <h4 className="text-[16px] font-semibold text-[#17271D] mb-3">
                     Observation timeline
                   </h4>
                   <div className="space-y-4 relative pl-6 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-[rgba(31,74,52,0.15)]">
@@ -578,7 +541,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </h3>
                   <div className="space-y-2">
                     {groupData.warnings.length === 0 && (
-                      <p className="text-[12px] text-[#5B665E]">No active warnings cover this group.</p>
+                      <p className="text-[16px] text-[#5B665E]">No active warnings cover this group.</p>
                     )}
                     {groupData.warnings.map((w) => (
                       <div
@@ -670,7 +633,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                       </div>
                     ))}
                     {groupData.unacknowledgedCount > groupData.unacknowledgedMembers.length && (
-                      <div className="py-2 last:pb-0 text-[12px] text-[#5B665E]">
+                      <div className="py-2 last:pb-0 text-[16px] text-[#5B665E]">
                         +{groupData.unacknowledgedCount - groupData.unacknowledgedMembers.length} other members
                       </div>
                     )}
@@ -708,7 +671,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </span>
                 </div>
                 {groupData.memberReports.length === 0 ? (
-                  <p className="text-[12px] text-[#5B665E]">No member reports in the last 7 days.</p>
+                  <p className="text-[16px] text-[#5B665E]">No member reports in the last 7 days.</p>
                 ) : (
                   <>
                     <div className="flex flex-wrap gap-1.5">
@@ -757,7 +720,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
                     {messageData.senderCoop}
                   </h2>
-                  <p className="text-[12px] text-[#5B665E]">
+                  <p className="text-[16px] text-[#5B665E]">
                     Sent by {messageData.senderName} · {messageData.sentAt}
                   </p>
                 </div>
@@ -765,13 +728,13 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 {/* Delivery stats card */}
                 <div className="p-4 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] space-y-2 text-[12px]">
                   <div className="flex justify-between">
-                    <span className="text-[#5B665E]">Target groups:</span>
-                    <span className="font-semibold text-[#17271D]">{messageData.groups.join(', ')}</span>
+                    <span className="text-[#5B665E]">Target sectors:</span>
+                    <span className="font-semibold text-[#17271D]">{messageData.sectors.join(', ')}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#5B665E]">Delivered count:</span>
                     <span className="font-semibold text-[#1F4A34]">
-                      {messageData.deliveredCount || messageData.recipientCount} members
+                      {messageData.deliveredCount || messageData.recipientCount} farmers
                     </span>
                   </div>
                   <div className="pt-2 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[11px]">
@@ -815,36 +778,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
           {/* Drawer Sticky Footer Action Buttons */}
           <div className="p-4 border-t border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/70 flex items-center gap-2.5">
-            {isCoopGroup ? (
-              <div className="flex items-center gap-2.5 w-full">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (groupData && onRemindGroup) {
-                      onRemindGroup(groupData);
-                      onClose();
-                    }
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Remind them</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (groupData && onMessageGroup) {
-                      onMessageGroup(groupData);
-                      onClose();
-                    }
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-full bg-white border border-[#1F4A34]/40 text-[#1F4A34] hover:bg-[#E4ECDB] text-[13px] font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Message group</span>
-                </button>
-              </div>
-            ) : isCoopMessage ? (
+            {isCoopMessage ? (
               <button
                 type="button"
                 onClick={onClose}

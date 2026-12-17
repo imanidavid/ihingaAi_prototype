@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, Eye, Plus, Send, SprayCan } from 'lucide-react';
+import { CalendarDays, Eye, Plus, SprayCan } from 'lucide-react';
 import { CoopGroupRecord, CoopMember, EquipmentBooking, TrainingMaterial, TrainingShare } from '../types';
 import {
   COOP_EQUIPMENT,
@@ -30,7 +30,6 @@ interface CooperativeTrainingViewProps {
   members: CoopMember[];
   groupRecords: CoopGroupRecord[];
   onBook: (booking: EquipmentBooking) => void;
-  onShareMaterial: (material: TrainingMaterial) => void;
   /** Lessons written by the agricultural officer, and the ones already shared. */
   materials: TrainingMaterial[];
   shares: TrainingShare[];
@@ -41,7 +40,6 @@ export const CooperativeTrainingView: React.FC<CooperativeTrainingViewProps> = (
   members,
   groupRecords,
   onBook,
-  onShareMaterial,
   materials,
   shares,
 }) => {
@@ -74,7 +72,7 @@ export const CooperativeTrainingView: React.FC<CooperativeTrainingViewProps> = (
     <div className="space-y-6">
       <PageHeader
         title="Training"
-        subtitle="Lessons from your agricultural officer to share with members, and the cooperative's shared sprayers"
+        subtitle="Lessons from your agricultural officer, and the cooperative's shared sprayers"
         actions={
           tab === 'equipment' ? (
             <button type="button" onClick={() => setBookFor('')} className={PRIMARY_BUTTON}>
@@ -127,10 +125,6 @@ export const CooperativeTrainingView: React.FC<CooperativeTrainingViewProps> = (
                     <button type="button" onClick={() => setPreview(m)} className={`${SECONDARY_BUTTON} flex-1`}>
                       <Eye className="w-3.5 h-3.5" />
                       <span>Preview</span>
-                    </button>
-                    <button type="button" onClick={() => onShareMaterial(m)} className={`${PRIMARY_BUTTON} flex-1`}>
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Share</span>
                     </button>
                   </div>
                 </div>
@@ -197,22 +191,9 @@ export const CooperativeTrainingView: React.FC<CooperativeTrainingViewProps> = (
         subtitle={preview ? `${preview.format} · ${preview.language} · ${preview.length}` : ''}
         icon={preview ? FORMAT_ICON[preview.format] : Eye}
         footer={
-          <>
-            <button type="button" onClick={() => setPreview(null)} className={SECONDARY_BUTTON}>
-              Close
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (preview) onShareMaterial(preview);
-                setPreview(null);
-              }}
-              className={PRIMARY_BUTTON}
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Share with members</span>
-            </button>
-          </>
+          <button type="button" onClick={() => setPreview(null)} className={SECONDARY_BUTTON}>
+            Close
+          </button>
         }
       >
         {preview && <LessonBody material={preview} />}

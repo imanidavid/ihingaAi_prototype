@@ -18,6 +18,7 @@ import {
   LogOut,
   User,
   CalendarDays,
+  MessageSquare,
 } from 'lucide-react';
 import {
   MUSANZE_RECORD,
@@ -101,8 +102,8 @@ const FARMER_APP_VIEWS: {
   },
   {
     id: 'calendar',
-    title: 'Crop calendar',
-    subtitle: 'Planting and harvest windows, monthly soil moisture breakdown',
+    title: 'My season plan',
+    subtitle: 'What to do each month',
     keywords: ['calendar', 'planting', 'harvest', 'soil', 'moisture', 'season', 'months', 'september', 'october'],
     icon: <Calendar className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
@@ -149,6 +150,13 @@ const OFFICER_APP_VIEWS: {
     subtitle: 'District alert broadcasts and delivery acknowledgements',
     keywords: ['warnings', 'alerts', 'delivery', 'hazards', 'blight', 'rain'],
     icon: <AlertTriangle className="w-3.5 h-3.5 text-[#D9772F]" />,
+  },
+  {
+    id: 'messages',
+    title: 'Messages',
+    subtitle: 'Sector broadcasts and delivery receipts',
+    keywords: ['messages', 'sms', 'broadcast', 'voice', 'sectors', 'farmers'],
+    icon: <MessageSquare className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
   {
     id: 'observations',
@@ -276,13 +284,6 @@ const COOP_APP_VIEWS: {
     icon: <User className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
   {
-    id: 'messages',
-    title: 'Messages',
-    subtitle: 'Broadcast alerts and SMS updates to member groups',
-    keywords: ['messages', 'sms', 'broadcast', 'voice', 'members'],
-    icon: <FileText className="w-3.5 h-3.5 text-[#1F4A34]" />,
-  },
-  {
     id: 'meetings',
     title: 'Meetings',
     subtitle: 'Cooperative meetings and member schedules',
@@ -338,6 +339,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   atRiskSectors = [],
 }) => {
   const isOfficer = role === 'officer';
+  const isFarmer = role === 'farmer';
   const isCoop = role === 'cooperative';
   // Administrator and researcher profiles come from the signed-in account record
   // (and for any account that is not the role's seeded demo profile, e.g. a newly approved officer)
@@ -629,7 +631,10 @@ export const Topbar: React.FC<TopbarProps> = ({
 
   return (
     <header className="h-16 px-6 border-b border-[rgba(31,74,52,0.08)] bg-[#F4F6EF] flex items-center justify-between gap-4 sticky top-0 z-30">
-      {/* Search Bar Container */}
+      {/* Search Bar Container — hidden in the farmer view */}
+      {isFarmer ? (
+        <div className="flex-1" />
+      ) : (
       <div ref={containerRef} className="relative flex items-center gap-3 flex-1 max-w-lg">
         <div className="relative w-full">
           <Search
@@ -761,6 +766,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Right Controls */}
       <div className="flex items-center gap-3">

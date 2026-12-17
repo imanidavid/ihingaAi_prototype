@@ -120,7 +120,7 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
     (`src/components/PillSelect.tsx`) for every new form. Date/time ranges use
     `DateTimeRangePicker` (Starts/Ends = date + half-hour pill, optional "Next 24/48/72 h" chips
     from NOW); store the two values (`startsAt`/`endsAt`, 'DD/MM/YYYY HH:MM') and build the text
-    with `formatTimeframe()` — never a typed range. 13 older native `<select>` elements
+    with `formatTimeframe()` — never a typed range. 7 older native `<select>` elements
     remain; replace them in the consistency pass (Task 9).
 13. **The floating demo control never covers content.** `<main>` carries `pb-32` (128px) —
     keep it at ≥ 96px.
@@ -211,8 +211,8 @@ Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
 
 ## Known code drift (fix deliberately, in its own task — don't "tidy" it mid-task)
 
-- **13 native `<select>`** elements: `SignUpWizard` 6,
-  `ReportObservationModal` 3, `MobileFrame` 3, `OfficerReportsView` 1 (breaks rule 12). Settings uses `PillSelect` now.
+- **7 native `<select>`** elements: `SignUpWizard` 6, `OfficerReportsView` 1 (breaks rule 12).
+  Settings, the report form and the phone frame use `PillSelect` / the shared `ReportFlow` now.
 - **Rainfall normal contradicts the month total.** 13 mm/day × 30 = 390 mm, but the month
   card says 300 mm is "above normal", and the season chart's normal is 65 mm/month. The values
   now live in one place (`musanzeData.ts`), but the numbers themselves need a decision.
@@ -261,7 +261,9 @@ the card), so they show even when the tiles cannot load. `SECTOR_BASE_FORECAST_R
 Officer dashboard (09/10/2026): warning delivery is stored per warning and sector in
 `warningDeliveries` (sent and delivered by channel, acknowledged). App reads `warnings` through
 `withDeliveryTotals`, so `channels`, `sectorBreakdown`, `totalSent`, `acknowledgedPct`,
-`farmersReached` etc. are always computed — never seed them on a warning. Farmer counts come
+`farmersReached` etc. are always computed — never seed them on a warning. The dashboard (17/12/2026)
+answers "What needs me today?": hero count, "Who has seen the warnings" (per sector, Call / Remind),
+"Reports to review", and Sectors at Watch or above (all 15 on tap). Farmer counts come
 from `sectorRegister` (admin: Users & access → Sector register); a new warning's delivery
 records are built from it (`buildWarningDeliveries`). Risk types live in `riskTypes`; each
 warning carries `riskGroup` (`weather` | `pest_disease`) and only `weather` raises climate risk
@@ -284,8 +286,7 @@ reason, due by / not before a date, or a season from `PLAN_SEASON_OPTIONS`). A f
 for "All crops" or a crop they grow (`planItemsForCrops`); bookmarks stay in `savedItemIds`.
 `CROP_RISK_MATRIX`, `PLAN_AHEAD_DATA` and `OFFICER_CROP_RISK_MAP` are gone.
 
-Crop phases (12/10/2026): the farmer enters each crop's planting date (Crop calendar → Crop
-phases → "Change date"; store field `cropPlantings`, one row per account and crop). The crop
+Crop phases (12/10/2026): the farmer enters each crop's planting date (My season plan → My crops → planting day button — the page was "Crop calendar", then "My crops progress"; store field `cropPlantings`, one row per account and crop). The crop
 growth model (`CROP_GROWTH_MODEL`, `computeCropPhase`, "Crop growth model (simulated)") turns days
 since planting at NOW into the stage, the stage dates, % to harvest and the harvest window;
 "From your officer" is the farmer's active advice or next plan-ahead item for that crop. The
@@ -309,7 +310,7 @@ Report types (13/10/2026): Rainfall · Flood / damage · Crop condition · Pest 
 with `reportTypeLabel()`. Officers verify reports on Observations → To review; opening a report
 under review from the bell goes there (`reviewReportId`), not to the read-only drawer.
 
-Settings (13/10/2026, kept short on purpose): Profile (name, phone, email, one language for the
+Settings (13/10/2026, kept short on purpose; farmers get `FarmerSettingsView` since 17/12/2026, one page with Language and Warnings first): Profile (name, phone, email, one language for the
 app and messages) · Farm (farmers only: sector, cell, farm size, cooperative, crops — any crop
 can be added beside `CROP_OPTIONS`) · Messages (channel, four plain on/off switches, stop SMS) ·
 Password (change, two-step note for officers and administrators, sign out other devices).
@@ -336,10 +337,12 @@ item ("New lesson") and a "Learn" row in Recommendations (`lessonsForGroup`); `L
 shows the steps. Audio and video files are planned media; until then the steps are their script.
 `TRAINING_MATERIALS` is gone.
 
-Risk forecast (13/10/2026): the four cards (excess rain, dry spell, temperature, rain total) are
-`computeHazardCards` for one sector over the 10- or 30-day window, using the officer's rules.
-Farmers see their sector; officers and researchers pick a sector (highest risk first). The chart
-caption is the computed forecast skill (`computeForecastSkill`, simulated gauge data).
+Risk forecast (13/10/2026, reworked 17/12/2026): farmers get `FarmerRiskForecastView` (weather in plain
+words + their crops). Officers and researchers get `RiskForecastView`: a hero answering "which sectors
+reach Watch, and when", the sector-by-day grid (`computeSectorDayGrid`, Warned / Issue warning per
+row), then the selected sector in detail (dry spell, temperature, season onset from
+`computeHazardCards` / `computeSeasonOnset`, the rain chart whose caption is the computed forecast
+skill, `computeForecastSkill`, simulated gauge data) and the district crop risk table.
 
 Admin data (13/10/2026): Data sources shows the forecast model first (`FORECAST_MODEL`: learned
 from Meteo Rwanda station rain and temperature, MINAGRI crop data, satellite rain and crop

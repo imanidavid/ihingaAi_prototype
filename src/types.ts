@@ -9,6 +9,7 @@ export type NavView =
   | 'model_performance'
   | 'field_data'
   | 'forecast'
+  | 'area'
   | 'warnings'
   | 'recommendations'
   | 'calendar'
@@ -130,6 +131,12 @@ export interface WarningItem {
   endsAt?: string;
   sourceRule?: string;
   recommendedActions: string[];
+  /** Farmer-facing title in plain words, e.g. "Heavy rain coming Tuesday." Falls back to `title`. */
+  farmerTitle?: string;
+  /** Farmer-facing action on the card, e.g. "Clear your drains before Tuesday." Falls back to `recommendedActions[0]`. */
+  farmerAction?: string;
+  /** Reassuring deadline day, e.g. "Tuesday". Shown as "You have until Tuesday." */
+  until?: string;
   // The delivery fields below are never seeded: App computes them from `warningDeliveries`
   // (`withDeliveryTotals`) so every page reads the same records.
   channels?: ChannelDelivery[];
@@ -261,6 +268,12 @@ export interface CropAdvisory {
   sectors: string[];
   /** Officer who wrote it. */
   authorName?: string;
+  /** Farmer-facing title in plain words. Falls back to `title`. */
+  farmerTitle?: string;
+  /** Farmer-facing exact action. */
+  farmerAction?: string;
+  /** Reassuring deadline, e.g. "Tuesday" / "before next season". */
+  until?: string;
   isDemo?: boolean;
 }
 
@@ -560,11 +573,18 @@ export interface EquipmentBooking {
   isDemo?: boolean;
 }
 
+/**
+ * A broadcast sent from the officer's Messages page (store field `messages`).
+ * The audience is one or more Musanze sectors, or 'All sectors'.
+ */
 export interface CoopMessage {
   id: string;
   senderName: string;
+  /** Who sent it — officers send from their Messages page; administrators can broadcast too. */
+  senderRole?: AppRole;
+  /** Display line for the sender, e.g. "Musanze District · Agricultural Officer". */
   senderCoop: string;
-  groups: string[];
+  sectors: string[];
   recipientCount: number;
   channelSplit: {
     sms: number;
@@ -576,8 +596,6 @@ export interface CoopMessage {
   sentAt: string;
   channels: ('SMS' | 'Voice' | 'In-app')[];
   deliveredCount: number;
-  /** Direct message to specific members (member ids); groups then holds their names. */
-  recipientMemberIds?: string[];
   isDemo?: boolean;
 }
 

@@ -23,6 +23,7 @@ export const FloatingDeviceSwitcher: React.FC<FloatingDeviceSwitcherProps> = ({
   onResetDemo,
   onSimulateTimeout,
 }) => {
+  // The demo bar shows for every role (the farmer view needs it for Desktop / M1 / M2).
   return (
     <aside
       aria-label="Role and Viewport Switcher"
@@ -36,7 +37,7 @@ export const FloatingDeviceSwitcher: React.FC<FloatingDeviceSwitcherProps> = ({
           <button
             onClick={() => onRoleChange('farmer')}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-full transition-all cursor-pointer ${
-              role === 'farmer'
+              (role as AppRole) === 'farmer'
                 ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
                 : 'text-[#5B665E] hover:text-[#17271D]'
             }`}
@@ -113,7 +114,7 @@ export const FloatingDeviceSwitcher: React.FC<FloatingDeviceSwitcherProps> = ({
             <span>Desktop</span>
           </button>
 
-          {role === 'farmer' && (
+          {(role as AppRole) === 'farmer' && (
             <>
               <button
                 onClick={() => onPreviewModeChange('mobile_m1')}
