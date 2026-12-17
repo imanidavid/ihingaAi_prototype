@@ -23,9 +23,8 @@ export const FloatingDeviceSwitcher: React.FC<FloatingDeviceSwitcherProps> = ({
   onResetDemo,
   onSimulateTimeout,
 }) => {
-  // Hide the demo bar in the farmer view.
-  const hidden = role === 'farmer';
-  return hidden ? null : (
+  // The demo bar shows for every role (the farmer view needs it for Desktop / M1 / M2).
+  return (
     <aside
       aria-label="Role and Viewport Switcher"
       className={`fixed left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-2rem)] overflow-x-auto z-40 transition-all duration-300 ${

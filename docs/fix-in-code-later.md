@@ -89,11 +89,13 @@ Training (13/10/2026):
 
 Risk forecast (17/12/2026):
 - [ ] `RiskForecastView` is no longer shown to farmers (`FarmerRiskForecastView` is); its `userSector` and farmer "why" panel branches are now unused and can be removed.
-- [ ] The mobile frame's forecast tab (`MobileFrame`) still shows the old numbers; bring it in line with `FarmerRiskForecastView`.
-- [ ] The mobile forecast tab's "Season onset" card still reads the fixed `FORECAST_HORIZONS` value (08/09, "4 days earlier than normal"), which contradicts `computeSeasonOnset`; switch it when the phone views are simplified.
+- [x] The phone's forecast matches `FarmerRiskForecastView` (17/12/2026).
+- [x] The phone forecast uses `computeSeasonOnset` now (17/12/2026); `FORECAST_HORIZONS.*.cards.seasonOnset` is no longer shown anywhere and can be deleted.
 - [ ] The usual onset date is the planting window start (15/09); replace it with a station climatology date if one is added to the data.
 
 Home and Alerts (17/12/2026):
 - [ ] The bell badge counts every unread notification (alerts, messages, meetings, lessons, report updates), so it can show more than the active alerts on Alerts. The explaining note on Alerts was removed; consider a bell label such as "9 new" or splitting alerts from other news.
 - [ ] `PageHero` is used by Advice and My season plan; Risk forecast, Observations and Alerts still carry their own copy of the same hero markup. Switch them to `PageHero` in the consistency pass.
 - [ ] The Heavy Rain warning lists Climbing Beans among its crops, so its Alerts photo is the bean field; give weather warnings a rain photo when one is added to the media manifest.
+- [ ] On a screen under ~1000 px tall the phone frame (844 px) runs under the floating demo bar until the page is scrolled; consider scaling the frame to the window height.
+- [ ] The phone cannot change planting days ("Add your planting day on the computer"); add the date picker sheet if the phone demo needs it.

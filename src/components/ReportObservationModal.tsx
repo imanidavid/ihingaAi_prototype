@@ -61,13 +61,35 @@ const DAY_CHIPS = Array.from({ length: 7 }, (_, i) => {
  * 1. What did you see? (one tap moves on) 2. Photo + one-tap phrase or own words
  * 3. When (day chips, today by default) and where (my farm by default). Then a thank-you screen.
  */
-export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
-  isOpen,
+export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({ isOpen, onClose, ...rest }) => {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
+      <div onClick={onClose} className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-title"
+        className="relative bg-[#FBFCF8] rounded-[20px] max-w-xl w-full shadow-2xl border border-[rgba(31,74,52,0.12)] z-10 max-h-[92vh] overflow-y-auto"
+      >
+        <ReportFlow onClose={onClose} {...rest} />
+      </div>
+    </div>
+  );
+};
+
+/**
+ * The report flow itself, used in the desktop modal and in the phone's bottom sheet (`narrow`:
+ * one column, no breakpoints, since the phone frame is drawn on a desktop screen).
+ */
+export const ReportFlow: React.FC<Omit<ReportObservationModalProps, 'isOpen'> & { narrow?: boolean }> = ({
   onClose,
   onSubmitSuccess,
   defaultSector,
   defaultCell,
+  narrow = false,
 }) => {
+  const cols2 = narrow ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2';
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
   const [reportType, setReportType] = useState<ReportType | null>(null);
@@ -80,8 +102,6 @@ export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
   const [sector, setSector] = useState(defaultSector);
   const [cell, setCell] = useState(defaultCell);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   const reset = () => {
     setStep(0);
@@ -171,15 +191,7 @@ export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
   const big = 'text-[16px] font-semibold text-[#17271D]';
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-      <div onClick={close} className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity" />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="report-title"
-        className="relative bg-[#FBFCF8] rounded-[20px] max-w-xl w-full shadow-2xl border border-[rgba(31,74,52,0.12)] z-10 max-h-[92vh] overflow-y-auto"
-      >
+    <div className={narrow ? 'h-full overflow-y-auto bg-[#FBFCF8]' : ''}>
         {/* Header: the form's job + where you are in it */}
         <div className="px-6 pt-5 pb-4 border-b border-[rgba(31,74,52,0.08)]">
           <div className="flex items-start justify-between gap-3">
@@ -245,7 +257,7 @@ export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
           {!sent && step === 0 && (
             <>
               <p className={big}>{STEPS[0]}</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={`grid ${cols2} gap-3`}>
                 {TYPE_TILES.map((t) => {
                   const TIcon = t.icon;
                   return (
@@ -379,7 +391,7 @@ export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
 
               <div>
                 <p className={`${big} mb-2`}>Where?</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid ${cols2} gap-3`}>
                   {[
                     { mine: true, word: 'On my farm', hint: `${defaultSector} · ${defaultCell}` },
                     { mine: false, word: 'Somewhere else', hint: 'Choose the place' },
@@ -402,7 +414,7 @@ export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
                   ))}
                 </div>
                 {!atMyFarm && (
-                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className={`mt-3 grid ${cols2} gap-3`}>
                     <PillSelect
                       label="Sector"
                       value={sector}
@@ -461,7 +473,6 @@ export const ReportObservationModal: React.FC<ReportObservationModalProps> = ({
             </button>
           </div>
         )}
-      </div>
     </div>
   );
 };

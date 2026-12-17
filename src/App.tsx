@@ -1901,27 +1901,26 @@ export default function App() {
         {previewMode === 'mobile_m1' || previewMode === 'mobile_m2' ? (
           <main className="flex-1 p-4 md:p-8 flex items-center justify-center pb-32">
             <MobileFrame
-              weatherLine={farmerReading ? `${farmerReading.tempC}°C / ${farmerReading.humidityPct}%` : '—'}
               weatherSummary={farmerWeatherSummary}
               forecastSeries={farmerForecast}
-              riskSectors={affectedSectors.map((a) => ({
-                name: a.sector,
-                level: a.risk,
-                reason: SECTOR_RISK_NOTES[a.sector] || '',
-                isUserSector: a.sector === farmerSector,
-              }))}
-              lowSectors={allSectorNames.filter((n) => !affectedSectors.some((a) => a.sector === n))}
-              advisories={farmerAdvisories}
+              forecastSource={farmerForecastSource}
+              rainForecasts={rainForecasts}
+              thresholdRules={thresholdRules}
+              advisories={farmerAdvisoriesByUrgency}
+              warnings={warnings}
               cropRisk={farmerCropRisk}
               planItems={farmerPlanItems}
+              cropPhases={farmerCropPhases}
               riskLevel={farmerClimateRisk}
               firstName={userSettings.fullName.split(' ')[0]}
+              initials={userSettings.fullName.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('')}
+              sector={farmerSector}
+              cell={userSettings.cell}
               alerts={farmerWarnings}
               initialSubView={previewMode === 'mobile_m1' ? 'm1' : 'm2'}
-              onSubmitObservation={handleSubmitObservation}
+              onSubmitObservation={(r) => handleSubmitObservation(r, { silent: true })}
               notifications={currentRoleNotifications}
               onNotificationClick={handleNotificationClick}
-              onOpenAlertDetail={handleSelectAlert}
             />
           </main>
         ) : (

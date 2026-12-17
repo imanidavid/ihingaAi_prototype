@@ -22,9 +22,9 @@ interface PageHeroProps {
  */
 export const PageHero: React.FC<PageHeroProps> = ({ badge, badgeIcon: BadgeIcon, title, subtitle, image, imageAlt, children }) => (
   <section className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] via-[#24543B] to-[#2C6343]">
-    <div className="absolute right-0 top-0 bottom-0 w-[45%] pointer-events-none select-none overflow-hidden">
+    <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
       <img src={image} alt={imageAlt} className="w-full h-full object-cover object-center" />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#24543B] via-[#24543B]/70 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
       <div className="absolute inset-0 bg-[#1F4A34]/30 mix-blend-multiply" />
     </div>
     <div className="relative z-10 p-6 md:p-8 text-white">
