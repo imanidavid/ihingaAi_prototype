@@ -18,6 +18,7 @@ import {
   RISK_LEVEL_WEIGHT,
   alertsHeadline,
   alertsHeroImg,
+  alertImage,
   farmerRiskWord,
 } from '../data/musanzeData';
 
@@ -134,70 +135,87 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
             const when = whenWords(warning);
             const place = placeWords(warning, farmerSector);
 
+            const steps = warning.recommendedActions.slice(0, 3);
+            const cropName = warning.crops?.[0];
             return (
               <div
                 key={warning.id}
                 onClick={() => onSelectAlert(warning)}
-                className="relative bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.12)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between hover:border-[rgba(31,74,52,0.25)] transition-all cursor-pointer group"
-                style={{
-                  borderLeftColor: color,
-                  backgroundColor: `${color}14`,
-                }}
+                className="relative bg-[#FBFCF8] rounded-[16px] overflow-hidden border border-[rgba(31,74,52,0.12)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] transition-all cursor-pointer group flex flex-col md:flex-row"
+                style={{ borderLeftColor: color }}
               >
-                {/* Top line: large urgency pill + large icon + short time */}
-                <div className="flex items-start justify-between gap-3 mb-3">
+                {/* Photo: what it is about, with the urgency on it */}
+                <div className="relative md:w-[34%] h-44 md:h-auto flex-shrink-0 bg-[#E4ECDB]">
+                  <img src={alertImage(warning)} alt={cropName ?? 'Farmland'} className="absolute inset-0 w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                   <span
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[13px] font-bold border"
-                    style={{ backgroundColor: `${color}26`, color: '#17271D', borderColor: `${color}66` }}
+                    className="absolute top-3 left-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[13px] font-bold shadow-sm"
+                    style={{ backgroundColor: color, color: severity === 'Watch' ? '#17271D' : '#FFFFFF' }}
                   >
-                    <WarningIcon warning={warning} className="w-5 h-5" color={color} />
+                    <WarningIcon warning={warning} className="w-5 h-5" />
                     {farmerRiskWord(severity)}
                   </span>
-                  <span className="text-[13px] text-[#5B665E] whitespace-nowrap">{shortAgo(warning.timestamp)}</span>
+                  <span className="absolute bottom-3 left-3 text-[13px] font-medium text-white">
+                    {cropName ? `${cropName} · ` : ''}
+                    {shortAgo(warning.timestamp)}
+                  </span>
                 </div>
 
-                {/* What's wrong, then what to do, then when */}
-                <h3 className="text-[19px] font-semibold text-[#17271D] leading-snug">
-                  {title}
-                </h3>
-                <p className="text-[16px] font-semibold text-[#1F4A34] leading-snug mt-1.5">
-                  {action}
-                </p>
-                {/* When and where, one line */}
-                <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-[#17271D]">
-                  {when && (
+                {/* What's wrong, what to do, when and where, the steps */}
+                <div className="flex-1 p-5 md:p-6 flex flex-col" style={{ backgroundColor: `${color}0F` }}>
+                  <h3 className="text-[20px] font-semibold text-[#17271D] leading-snug">{title}</h3>
+                  {/* The steps carry the action; without steps, the one action line */}
+                  {steps.length === 0 && <p className="text-[16px] font-semibold text-[#1F4A34] leading-snug mt-1">{action}</p>}
+                  <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-[#17271D]">
+                    {when && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-[#5B665E]" strokeWidth={1.75} />
+                        <span className="font-semibold">{when}</span>
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-[#5B665E]" strokeWidth={1.75} />
-                      <span className="font-semibold">{when}</span>
+                      <MapPin className="w-4 h-4 text-[#5B665E]" strokeWidth={1.75} />
+                      {place}
                     </span>
-                  )}
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#5B665E]" strokeWidth={1.75} />
-                    {place}
-                  </span>
-                </p>
+                  </p>
 
-                {/* Two large buttons: Listen + Show me how. Whole card is tappable too. */}
-                <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
-                  <button
-                    type="button"
-                    onClick={(e) => speak(e, `${title}. ${action}`)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[14px] font-semibold hover:bg-[#d8e3ce] transition-colors cursor-pointer"
-                  >
-                    <Volume2 className="w-4 h-4" strokeWidth={1.5} />
-                    <span>Listen</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectAlert(warning);
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#1F4A34] text-white text-[14px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98"
-                  >
-                    <span>Show me how</span>
-                    <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-                  </button>
+                  {steps.length > 0 && (
+                    <div className="mt-4 rounded-[12px] bg-white/80 border border-[rgba(31,74,52,0.08)] p-3.5">
+                      <p className="text-[14px] font-semibold text-[#17271D] mb-2">What to do</p>
+                      <ol className="space-y-2">
+                        {steps.map((step, i) => (
+                          <li key={step} className="flex items-start gap-2.5 text-[15px] text-[#17271D] leading-snug">
+                            <span className="w-6 h-6 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold flex items-center justify-center flex-shrink-0">
+                              {i + 1}
+                            </span>
+                            <span className="pt-0.5">{step.replace(/\.?$/, '.')}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
+                    <button
+                      type="button"
+                      onClick={(e) => speak(e, `${title}. ${steps.length ? steps.join('. ') : action}`)}
+                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[14px] font-semibold hover:bg-[#d8e3ce] transition-colors cursor-pointer"
+                    >
+                      <Volume2 className="w-4 h-4" strokeWidth={1.5} />
+                      <span>Listen</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectAlert(warning);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1F4A34] text-white text-[14px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98"
+                    >
+                      <span>Show me how</span>
+                      <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
               </div>
             );

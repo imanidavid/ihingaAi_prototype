@@ -2277,7 +2277,8 @@ export default function App() {
 
             {currentView === 'recommendations' && (
               <RecommendationsView
-                advisories={farmerAdvisories}
+                advisories={farmerAdvisoriesByUrgency}
+                warnings={warnings}
                 planItems={farmerPlanItems}
                 lessons={farmerLessons.map((l) => l.material)}
                 key={openLessonId}

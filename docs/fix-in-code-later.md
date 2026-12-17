@@ -95,3 +95,5 @@ Risk forecast (17/12/2026):
 
 Home and Alerts (17/12/2026):
 - [ ] The bell badge counts every unread notification (alerts, messages, meetings, lessons, report updates), so it can show more than the active alerts on Alerts. The explaining note on Alerts was removed; consider a bell label such as "9 new" or splitting alerts from other news.
+- [ ] `PageHero` is used by Advice and My season plan; Risk forecast, Observations and Alerts still carry their own copy of the same hero markup. Switch them to `PageHero` in the consistency pass.
+- [ ] The Heavy Rain warning lists Climbing Beans among its crops, so its Alerts photo is the bean field; give weather warnings a rain photo when one is added to the media manifest.

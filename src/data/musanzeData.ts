@@ -68,9 +68,10 @@ import forecastHeroImg from '../assets/images/misty_plantation_dawn_178679207706
 
 import rwandaHillsImg from '../assets/images/rwanda_terraced_hills_1786792050652.jpg';
 import alertsHeroImg from '../assets/images/dramatic_agro_valley_1786792091015.jpg';
+import farmlandImg from '../assets/images/aerial_farmland_dusk_1786792063738.jpg';
 
 /** Hero photos: farmer Risk forecast, Observations and Alerts. */
-export { forecastHeroImg, rwandaHillsImg, alertsHeroImg };
+export { forecastHeroImg, rwandaHillsImg, alertsHeroImg, farmlandImg };
 
 export { heroImg, officerHeroImg, potatoImg, beansImg, maizeImg };
 
@@ -851,6 +852,12 @@ export const CROP_IMAGES: Record<string, string> = {
   Maize: maizeImg,
 };
 
+/** A warning's photo: the crop it is about, else farmland (weather). */
+export function alertImage(w: Pick<WarningItem, 'crops'>): string {
+  const crop = w.crops?.find((c) => CROP_IMAGES[c]);
+  return crop ? CROP_IMAGES[crop] : farmlandImg;
+}
+
 // =========================================================================
 // PLAN AHEAD (store field `planAheadItems`) — written by the agricultural officer
 // (Warnings → Plan ahead). A farmer sees an item when it is for "All crops" or a crop they grow.
@@ -1065,7 +1072,7 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
     activityTitle: 'Planting & emergence',
     crops: 'Irish Potato (05/09) · Beans (12/09) · Maize (20/09)',
     moistureStatus: 'Wet',
-    actionAdvice: 'Hold fungicide spray until Tuesday rain clears',
+    actionAdvice: 'Spray potatoes today or Monday, not on Tuesday',
   },
   {
     id: 'oct',
@@ -1076,7 +1083,7 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
     activityTitle: 'Vegetative growth & staking',
     crops: 'Tuber initiation mid-Oct · Staking beans · Maize top-dress',
     moistureStatus: 'Very wet',
-    actionAdvice: 'Stake climbing beans and top-dress maize with urea',
+    actionAdvice: 'Stake your beans. Put fertilizer on your maize',
   },
   {
     id: 'nov',
@@ -1087,7 +1094,7 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
     activityTitle: 'Bulking & podding',
     crops: 'Potato tuber bulking · Bean flowering & podding',
     moistureStatus: 'Very wet',
-    actionAdvice: 'Inspect foliage for late blight sporulation',
+    actionAdvice: 'Check potato leaves for dark spots',
   },
   {
     id: 'dec',
@@ -1098,7 +1105,7 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
     activityTitle: 'Maturation & early harvest',
     crops: 'Bean harvest (mid-Dec) · Potato pre-harvest inspection',
     moistureStatus: 'Adequate',
-    actionAdvice: 'Prepare drying tarps and clean post-harvest storage',
+    actionAdvice: 'Get drying sheets ready. Clean your store',
   },
   {
     id: 'jan',
@@ -1109,7 +1116,7 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
     activityTitle: 'Main potato & bean harvest',
     crops: 'Potato harvest early Jan · Late bean clearing',
     moistureStatus: 'Dry',
-    actionAdvice: 'Harvest tubers during dry sunny morning hours',
+    actionAdvice: 'Dig potatoes on dry, sunny mornings',
   },
   {
     id: 'feb',
@@ -1120,7 +1127,7 @@ export const MUSANZE_SEASON_CALENDAR_MONTHS = [
     activityTitle: 'Maize harvest & Season B prep',
     crops: 'Maize harvest · Season B terraced land tilling',
     moistureStatus: 'Adequate',
-    actionAdvice: 'Post-harvest grading and Season B land tilling',
+    actionAdvice: 'Sort your harvest. Dig the field for next season',
   },
 ];
 

@@ -102,7 +102,7 @@ const FARMER_APP_VIEWS: {
   },
   {
     id: 'calendar',
-    title: 'My crops progress',
+    title: 'My season plan',
     subtitle: 'What to do each month',
     keywords: ['calendar', 'planting', 'harvest', 'soil', 'moisture', 'season', 'months', 'september', 'october'],
     icon: <Calendar className="w-3.5 h-3.5 text-[#1F4A34]" />,
