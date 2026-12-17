@@ -2143,6 +2143,15 @@ export const FIELD_REPORT_WINDOW_DAYS = 7;
 /** The four report types farmers choose from, in display order. */
 export const REPORT_TYPES: ReportItem['type'][] = ['Rainfall', 'Flood / damage', 'Crop condition', 'Pest / disease', 'Other'];
 
+/** Things farmers often report, one tap each in the report form (they can also type their own words). */
+export const REPORT_QUICK_PHRASES: Record<ReportItem['type'], string[]> = {
+  Rainfall: ['Light rain', 'Heavy rain', 'Rain all night', 'Hail', 'No rain for days'],
+  'Flood / damage': ['Water standing in my field', 'Soil washed away', 'Plants knocked over', 'Landslide near my field'],
+  'Crop condition': ['Leaves turning yellow', 'Plants are wilting', 'Seeds did not come up', 'Plants growing well'],
+  'Pest / disease': ['Dark spots on potato leaves', 'Insects on the leaves', 'Leaves eaten by worms', 'Rotting stems'],
+  Other: [],
+};
+
 /** A report's type as people read it: the farmer's own words for 'Other' reports. */
 export function reportTypeLabel(r: Pick<ReportItem, 'type' | 'otherType'>): string {
   return r.type === 'Other' && r.otherType ? r.otherType : r.type;

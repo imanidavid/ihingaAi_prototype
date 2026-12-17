@@ -120,7 +120,7 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
     (`src/components/PillSelect.tsx`) for every new form. Date/time ranges use
     `DateTimeRangePicker` (Starts/Ends = date + half-hour pill, optional "Next 24/48/72 h" chips
     from NOW); store the two values (`startsAt`/`endsAt`, 'DD/MM/YYYY HH:MM') and build the text
-    with `formatTimeframe()` — never a typed range. 13 older native `<select>` elements
+    with `formatTimeframe()` — never a typed range. 10 older native `<select>` elements
     remain; replace them in the consistency pass (Task 9).
 13. **The floating demo control never covers content.** `<main>` carries `pb-32` (128px) —
     keep it at ≥ 96px.
@@ -211,8 +211,8 @@ Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
 
 ## Known code drift (fix deliberately, in its own task — don't "tidy" it mid-task)
 
-- **13 native `<select>`** elements: `SignUpWizard` 6,
-  `ReportObservationModal` 3, `MobileFrame` 3, `OfficerReportsView` 1 (breaks rule 12). Settings uses `PillSelect` now.
+- **10 native `<select>`** elements: `SignUpWizard` 6,
+  `MobileFrame` 3, `OfficerReportsView` 1 (breaks rule 12). Settings and the report form use `PillSelect` now.
 - **Rainfall normal contradicts the month total.** 13 mm/day × 30 = 390 mm, but the month
   card says 300 mm is "above normal", and the season chart's normal is 65 mm/month. The values
   now live in one place (`musanzeData.ts`), but the numbers themselves need a decision.

@@ -974,7 +974,7 @@ export default function App() {
   // =========================================================================
   // REPORT MUTATION HANDLERS (Change the one record; both roles update)
   // =========================================================================
-  const handleSubmitObservation = (report: ReportItem) => {
+  const handleSubmitObservation = (report: ReportItem, opts?: { silent?: boolean }) => {
     // A new report carries the signed-in person's name (how "My reports" finds it)
     const author = role === 'farmer' ? userSettings.fullName : accounts.find((a) => a.id === currentAccountId)?.fullName || userSettings.fullName;
     // A sent report goes straight to the officer's "To review" queue (status Under review)
@@ -986,6 +986,8 @@ export default function App() {
         : {}),
     };
     setReports((prev) => [stamped, ...prev]);
+    // The report form shows its own thank-you screen; say it once
+    if (opts?.silent) return;
     setToastMessage('Observation sent');
     setTimeout(() => setToastMessage(null), 3000);
   };
@@ -2427,7 +2429,7 @@ export default function App() {
         defaultCell={userSettings.cell}
         isOpen={isReportModalOpen}
         onClose={() => setIsReportModalOpen(false)}
-        onSubmitSuccess={handleSubmitObservation}
+        onSubmitSuccess={(r) => handleSubmitObservation(r, { silent: true })}
       />
 
       {/* Inactivity Timeout Modal (Officer 15 min, Farmer 60 min, or Simulated) */}
