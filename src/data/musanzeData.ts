@@ -2392,6 +2392,48 @@ export function riskForRain(mm: number, thresholds: { level: RiskLevel; value: n
 }
 
 /** Each sector's forecast risk = the highest level its forecast reaches in the next FORECAST_RISK_DAYS days. */
+/** One sector's next days under the officer's rain rule: each day's rain and level, for the officer's forecast grid. */
+export interface SectorDayRow {
+  sector: string;
+  days: { mm: number; level: RiskLevel; date: string }[];
+  /** Highest level in the window. */
+  peak: RiskLevel;
+  /** First day (DD/MM/YYYY) the rain reaches Watch or above, if any. */
+  firstAlertDate?: string;
+  /** An active weather warning already covers this sector. */
+  warned: boolean;
+}
+
+/** Every sector's next `days` days, highest risk first, then earliest alert day, then name. */
+export function computeSectorDayGrid(
+  forecasts: SectorRainForecast[],
+  rules: ThresholdRuleItem[],
+  warnings: WarningItem[],
+  days: number = FORECAST_RISK_DAYS
+): SectorDayRow[] {
+  const thresholds = rainThresholds(rules);
+  return MUSANZE_RECORD.allSectors
+    .map((sector) => {
+      const f = forecasts.find((x) => x.sector === sector);
+      const start = f ? parseDMY(f.startDate) : NOW_DATE;
+      const row = (f?.dailyMm ?? []).slice(0, days).map((mm, i) => ({
+        mm,
+        level: riskForRain(mm, thresholds),
+        date: formatDMY(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)),
+      }));
+      const peak = row.reduce<RiskLevel>((m, d) => (RISK_LEVEL_WEIGHT[d.level] > RISK_LEVEL_WEIGHT[m] ? d.level : m), 'Low');
+      const firstAlert = row.find((d) => d.level !== 'Low');
+      const warned = warnings.some((w) => w.status === 'Active' && isWeatherWarning(w) && warningCoversSector(w, sector));
+      return { sector, days: row, peak, firstAlertDate: firstAlert?.date, warned };
+    })
+    .sort(
+      (a, b) =>
+        RISK_LEVEL_WEIGHT[b.peak] - RISK_LEVEL_WEIGHT[a.peak] ||
+        (a.firstAlertDate && b.firstAlertDate ? parseDMY(a.firstAlertDate).getTime() - parseDMY(b.firstAlertDate).getTime() : 0) ||
+        a.sector.localeCompare(b.sector)
+    );
+}
+
 export function computeSectorForecastRisk(
   rules: ThresholdRuleItem[],
   forecasts: SectorRainForecast[]

@@ -337,10 +337,12 @@ item ("New lesson") and a "Learn" row in Recommendations (`lessonsForGroup`); `L
 shows the steps. Audio and video files are planned media; until then the steps are their script.
 `TRAINING_MATERIALS` is gone.
 
-Risk forecast (13/10/2026): the four cards (excess rain, dry spell, temperature, rain total) are
-`computeHazardCards` for one sector over the 10- or 30-day window, using the officer's rules.
-Farmers see their sector; officers and researchers pick a sector (highest risk first). The chart
-caption is the computed forecast skill (`computeForecastSkill`, simulated gauge data).
+Risk forecast (13/10/2026, reworked 17/12/2026): farmers get `FarmerRiskForecastView` (weather in plain
+words + their crops). Officers and researchers get `RiskForecastView`: a hero answering "which sectors
+reach Watch, and when", the sector-by-day grid (`computeSectorDayGrid`, Warned / Issue warning per
+row), then the selected sector in detail (dry spell, temperature, season onset from
+`computeHazardCards` / `computeSeasonOnset`, the rain chart whose caption is the computed forecast
+skill, `computeForecastSkill`, simulated gauge data) and the district crop risk table.
 
 Admin data (13/10/2026): Data sources shows the forecast model first (`FORECAST_MODEL`: learned
 from Meteo Rwanda station rain and temperature, MINAGRI crop data, satellite rain and crop
