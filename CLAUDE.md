@@ -309,7 +309,7 @@ Report types (13/10/2026): Rainfall · Flood / damage · Crop condition · Pest 
 with `reportTypeLabel()`. Officers verify reports on Observations → To review; opening a report
 under review from the bell goes there (`reviewReportId`), not to the read-only drawer.
 
-Settings (13/10/2026, kept short on purpose): Profile (name, phone, email, one language for the
+Settings (13/10/2026, kept short on purpose; farmers get `FarmerSettingsView` since 17/12/2026, one page with Language and Warnings first): Profile (name, phone, email, one language for the
 app and messages) · Farm (farmers only: sector, cell, farm size, cooperative, crops — any crop
 can be added beside `CROP_OPTIONS`) · Messages (channel, four plain on/off switches, stop SMS) ·
 Password (change, two-step note for officers and administrators, sign out other devices).

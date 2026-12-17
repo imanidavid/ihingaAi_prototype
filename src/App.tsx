@@ -67,6 +67,7 @@ import { OfficerWarningsView } from './components/OfficerWarningsView';
 import { OfficerObservationsView } from './components/OfficerObservationsView';
 import { CropCalendarView } from './components/CropCalendarView';
 import { SettingsView } from './components/SettingsView';
+import { FarmerSettingsView } from './components/FarmerSettingsView';
 import { RecommendationsView } from './components/RecommendationsView';
 import { ObservationsView } from './components/ObservationsView';
 import { OfficerDashboardView } from './components/OfficerDashboardView';
@@ -2303,6 +2304,14 @@ export default function App() {
             )}
 
             {currentView === 'settings' && (
+              role === 'farmer' ? (
+                <FarmerSettingsView
+                  key={currentAccountId}
+                  settings={settingsForSignedIn}
+                  onSaveSettings={handleSaveSettings}
+                  onUnsavedStateChange={setHasUnsavedSettings}
+                />
+              ) : (
               <SettingsView
                 key={currentAccountId}
                 role={role}
@@ -2310,6 +2319,7 @@ export default function App() {
                 onSaveSettings={handleSaveSettings}
                 onUnsavedStateChange={setHasUnsavedSettings}
               />
+              )
             )}
 
             {currentView === 'observations' &&

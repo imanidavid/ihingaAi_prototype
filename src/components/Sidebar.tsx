@@ -227,7 +227,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               )}
 
-              {/* Permanent big Report button, pinned to the bottom */}
+              {/* Big Report button; hidden on Observations, whose own hero button is the same action */}
+              {currentView !== 'observations' && (
               <button
                 onClick={onOpenReportModal}
                 title="Seen something in your field?"
@@ -241,6 +242,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-[10px] font-normal text-white/80 leading-snug">Seen something in your field?</span>
                 </span>
               </button>
+              )}
             </>
           )}
         </nav>

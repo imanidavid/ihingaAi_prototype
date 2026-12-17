@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
   Bug,
   Check,
   ChevronDown,
@@ -322,16 +321,6 @@ export const ObservationsView: React.FC<ObservationsViewProps> = ({
             <div className="mt-3">
               <CommunityObservationMap reports={reports} homeSector={sector} />
             </div>
-          )}
-          {!showMap && nearYou.length > 0 && (
-            <button
-              type="button"
-              onClick={onOpenReportModal}
-              className="mt-4 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[14px] font-semibold hover:bg-[#d8e3ce] transition-colors cursor-pointer"
-            >
-              <span>Seen the same? Report it</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-            </button>
           )}
         </section>
       </div>
