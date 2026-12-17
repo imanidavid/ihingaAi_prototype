@@ -86,3 +86,7 @@ Cooperative (13/10/2026):
 Training (13/10/2026):
 - [ ] Lessons are not shown in the mobile frames (M1/M2) yet; the desktop farmer sees them in Recommendations and the bell.
 - [ ] Audio and video lessons have no recording; the steps are shown as the script (planned media in the manifest for the four seeded lessons only).
+
+Risk forecast (17/12/2026):
+- [ ] `RiskForecastView` is no longer shown to farmers (`FarmerRiskForecastView` is); its `userSector` and farmer "why" panel branches are now unused and can be removed.
+- [ ] The mobile frame's forecast tab (`MobileFrame`) still shows the old numbers; bring it in line with `FarmerRiskForecastView`.

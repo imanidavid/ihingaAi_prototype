@@ -61,6 +61,7 @@ import { DetailDrawer, DrawerContent } from './components/DetailDrawer';
 import { ReportObservationModal } from './components/ReportObservationModal';
 import { MobileFrame } from './components/MobileFrame';
 import { RiskForecastView } from './components/RiskForecastView';
+import { FarmerRiskForecastView } from './components/FarmerRiskForecastView';
 import { EarlyWarningsView } from './components/EarlyWarningsView';
 import { OfficerWarningsView } from './components/OfficerWarningsView';
 import { OfficerObservationsView } from './components/OfficerObservationsView';
@@ -2154,19 +2155,29 @@ export default function App() {
               />
             )}
 
-            {currentView === 'forecast' && (
+            {currentView === 'forecast' && role === 'farmer' && (
+              <FarmerRiskForecastView
+                sector={farmerSector}
+                rainForecasts={rainForecasts}
+                thresholdRules={thresholdRules}
+                cropRisk={farmerCropRisk}
+                advisories={farmerAdvisories}
+                onSelectAdvisory={handleSelectAdvisory}
+              />
+            )}
+
+            {currentView === 'forecast' && role !== 'farmer' && (
               <RiskForecastView
                 role={role}
                 onSelectAdvisory={handleSelectAdvisory}
-                hideUserSectorChip={role !== 'farmer'}
+                hideUserSectorChip
                 onOpenWarning={() => setCurrentView('warnings')}
                 activeWarnings={officerActiveWarnings}
                 forecastRisk={sectorForecastRisk}
-                userSector={role === 'farmer' ? farmerSector : undefined}
                 rainForecasts={rainForecasts}
                 thresholdRules={thresholdRules}
-                cropRisk={role === 'farmer' ? farmerCropRisk : districtCropRisk}
-                advisories={role === 'farmer' ? farmerAdvisories : cropAdvisories}
+                cropRisk={districtCropRisk}
+                advisories={cropAdvisories}
               />
             )}
 

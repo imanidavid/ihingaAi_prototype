@@ -360,11 +360,41 @@ export const CROP_HAZARDS: { id: CropHazard; label: string; short: string }[] = 
 ];
 
 /** What each crop suffers from, in the model's words. */
-const CROP_RISK_PROFILES: { crop: string; rainCause: string; dryCause: string; blight?: boolean }[] = [
-  { crop: 'Irish Potato', rainCause: 'waterlogging', dryCause: 'small tubers', blight: true },
-  { crop: 'Climbing Beans', rainCause: 'lodging', dryCause: 'flower drop' },
-  { crop: 'Maize', rainCause: 'runoff', dryCause: 'poor emergence' },
+const CROP_RISK_PROFILES: {
+  crop: string;
+  rainCause: string;
+  dryCause: string;
+  blight?: boolean;
+  /** The same risks in plain words for farmers. */
+  farmerRain: string;
+  farmerDry: string;
+}[] = [
+  { crop: 'Irish Potato', rainCause: 'waterlogging', dryCause: 'small tubers', blight: true, farmerRain: 'Water may stand in your field.', farmerDry: 'Dry days may keep potatoes small.' },
+  { crop: 'Climbing Beans', rainCause: 'lodging', dryCause: 'flower drop', farmerRain: 'Rain and wind may knock plants over.', farmerDry: 'Dry days may make flowers fall.' },
+  { crop: 'Maize', rainCause: 'runoff', dryCause: 'poor emergence', farmerRain: 'Heavy rain may wash your soil away.', farmerDry: 'Dry days may stop seeds coming up.' },
 ];
+
+/** One plain sentence per risk above Low for a farmer's crop, worst first. */
+export function farmerCropRiskLines(row: CropRiskMatrixRow): { hazard: CropHazard; level: RiskLevel; text: string }[] {
+  const profile = CROP_RISK_PROFILES.find((p) => p.crop === row.crop);
+  const text: Record<CropHazard, string> = {
+    excessRain: profile?.farmerRain ?? 'Heavy rain may harm your plants.',
+    drySpell: profile?.farmerDry ?? 'Dry days may harm your plants.',
+    temperature: 'Hot days may stress your plants.',
+    diseasePest: 'Your plants may get disease.',
+  };
+  return CROP_HAZARDS.filter((h) => row.cells[h.id].level !== 'Low')
+    .map((h) => ({ hazard: h.id, level: row.cells[h.id].level, text: text[h.id] }))
+    .sort((a, b) => RISK_LEVEL_WEIGHT[b.level] - RISK_LEVEL_WEIGHT[a.level]);
+}
+
+/** The highest level in a crop's row. */
+export function cropRowLevel(row: CropRiskMatrixRow): RiskLevel {
+  return CROP_HAZARDS.reduce<RiskLevel>(
+    (worst, h) => (RISK_LEVEL_WEIGHT[row.cells[h.id].level] > RISK_LEVEL_WEIGHT[worst] ? row.cells[h.id].level : worst),
+    'Low'
+  );
+}
 export const CROP_RISK_CROPS = CROP_RISK_PROFILES.map((p) => p.crop);
 
 /** The blight rule's 48 h of high humidity, in forecast days. */
@@ -548,6 +578,8 @@ export function computeCropRiskMatrix(
 export interface HazardCard {
   id: 'rain' | 'dry' | 'temp' | 'total';
   label: string;
+  /** The same card as one plain sentence for farmers. */
+  farmerText: string;
   value: string;
   subtext: string;
   level?: RiskLevel;
@@ -579,13 +611,21 @@ export function computeHazardCards(
   const above = Math.round((hottest - normal) * 10) / 10;
   const total = rain.reduce((x, y) => x + y, 0);
   return [
-    { id: 'rain', label: 'Excess rain', value: `${peak} mm`, subtext: `Wettest day ${label(peakIdx)}`, level: riskForRain(peak, thresholds) },
+    {
+      id: 'rain',
+      label: 'Excess rain',
+      value: `${peak} mm`,
+      subtext: `Wettest day ${label(peakIdx)}`,
+      level: riskForRain(peak, thresholds),
+      farmerText: riskForRain(peak, thresholds) !== 'Low' ? `Heavy rain on ${label(peakIdx)}` : 'No heavy rain',
+    },
     {
       id: 'dry',
       label: 'Dry spell',
       value: `${dryRun.length} ${dryRun.length === 1 ? 'day' : 'days'}`,
       subtext: `Longest run under ${DRY_DAY_MM} mm`,
       level: dryRule && dryRun.length >= dryRule.value ? dryRule.level : 'Low',
+      farmerText: dryRule && dryRun.length >= dryRule.value ? `${dryRun.length} dry days in a row` : 'No long dry spell',
     },
     {
       id: 'temp',
@@ -593,8 +633,15 @@ export function computeHazardCards(
       value: `${hottest}°C`,
       subtext: `Hottest day ${label(hottestIdx)} · ${above > 0 ? `+${above}` : above}°C vs average`,
       level: tempRule && above >= tempRule.value ? tempRule.level : 'Low',
+      farmerText: tempRule && above >= tempRule.value ? `Hotter than usual on ${label(hottestIdx)}` : 'Normal warmth',
     },
-    { id: 'total', label: 'Rain total', value: `${total} mm`, subtext: `${rain.filter((mm) => mm >= DRY_DAY_MM).length} rainy days of ${days.length}` },
+    {
+      id: 'total',
+      label: 'Rain total',
+      value: `${total} mm`,
+      subtext: `${rain.filter((mm) => mm >= DRY_DAY_MM).length} rainy days of ${days.length}`,
+      farmerText: `${rain.filter((mm) => mm >= DRY_DAY_MM).length} rainy days`,
+    },
   ];
 }
 
