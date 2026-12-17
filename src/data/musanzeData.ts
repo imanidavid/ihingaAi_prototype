@@ -66,8 +66,10 @@ import beansImg from '../assets/images/climbing_beans_crop_1790594298767.jpg';
 import maizeImg from '../assets/images/highland_maize_crop_1790594310562.jpg';
 import forecastHeroImg from '../assets/images/misty_plantation_dawn_1786792077064.jpg';
 
-/** Farmer Risk forecast hero photo. */
-export { forecastHeroImg };
+import rwandaHillsImg from '../assets/images/rwanda_terraced_hills_1786792050652.jpg';
+
+/** Hero photos: farmer Risk forecast and Observations. */
+export { forecastHeroImg, rwandaHillsImg };
 
 export { heroImg, officerHeroImg, potatoImg, beansImg, maizeImg };
 
