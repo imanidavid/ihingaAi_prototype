@@ -24,7 +24,7 @@ import {
   CloudUpload,
   Plus,
   ChevronDown,
-  ChevronRight,
+  MoreHorizontal,
 } from 'lucide-react';
 import { NavView, AppRole } from '../types';
 
@@ -71,7 +71,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
-  const [moreOpen, setMoreOpen] = useState(false);
+  // Open "More" whenever the current page is one of its items (e.g. opened from a link elsewhere).
+  const moreActive = farmerMoreItems.some((m) => m.id === currentView);
+  const [moreOpen, setMoreOpen] = useState(moreActive);
+  const [prevView, setPrevView] = useState(currentView);
+  if (prevView !== currentView) {
+    setPrevView(currentView);
+    if (moreActive) setMoreOpen(true);
+  }
 
   const officerNavItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -178,25 +185,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* More: risk forecast, observations, settings */}
               <button
                 onClick={() => setMoreOpen((v) => !v)}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-2 mt-2 text-[13px] font-medium rounded-full transition-all duration-150 text-left ${
-                  farmerMoreItems.some((m) => m.id === currentView)
-                    ? 'bg-[#E4ECDB] text-[#17271D] shadow-xs font-semibold'
-                    : 'text-[#5B665E] hover:text-[#17271D] hover:bg-[rgba(31,74,52,0.04)]'
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2 mt-2 text-[13px] rounded-full transition-all duration-150 text-left hover:bg-[rgba(31,74,52,0.04)] ${
+                  moreActive ? 'text-[#17271D] font-semibold' : 'text-[#5B665E] font-medium hover:text-[#17271D]'
                 }`}
                 aria-expanded={moreOpen}
+                aria-controls="farmer-more-items"
               >
                 <span className="flex items-center gap-3">
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+                  <MoreHorizontal className="w-4 h-4" strokeWidth={1.5} />
                   <span>More</span>
                 </span>
                 <ChevronDown
-                  className={`w-4 h-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`}
+                  className={`w-4 h-4 transition-transform duration-150 ${moreOpen ? 'rotate-180' : ''}`}
                   strokeWidth={1.5}
                 />
               </button>
 
               {moreOpen && (
-                <div className="space-y-1 mt-1">
+                <div id="farmer-more-items" className="ml-[19px] pl-2 border-l border-[rgba(31,74,52,0.12)] space-y-1 mt-1">
                   {farmerMoreItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = currentView === item.id;
