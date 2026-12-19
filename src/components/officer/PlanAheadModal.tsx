@@ -13,6 +13,7 @@ import { CROP_OPTIONS } from '../../data/rwandaAdminData';
 import { DatePicker } from '../DatePicker';
 import { PillSelect } from '../PillSelect';
 import { CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from '../coop/CoopUi';
+import { PlanDueBlock } from '../PlanDueBlock';
 
 const MAX_TITLE_WORDS = 10;
 const ANY_TIME = '';
@@ -89,8 +90,8 @@ export const PlanAheadModal: React.FC<{
     <CoopModal
       isOpen
       onClose={onClose}
-      title={isEdit ? 'Edit plan-ahead item' : 'Add plan-ahead item'}
-      subtitle="Farmers who grow this crop see it under Plan ahead"
+      title={isEdit ? 'Edit this job' : 'Add a job for farmers'}
+      subtitle="Farmers who grow this crop see it under Advice → Coming up"
       icon={CalendarClock}
       footer={
         <>
@@ -158,7 +159,23 @@ export const PlanAheadModal: React.FC<{
             />
           </div>
         )}
-        {due && <p className="text-[12px] text-[#5B665E]">Farmers see: {formatPlanDue(due)}</p>}
+      </div>
+
+      {/* How it looks to farmers */}
+      <div className="space-y-1.5">
+        <span className="block text-[12px] font-semibold text-[#17271D]">What farmers will see</span>
+        <div className="p-3 rounded-[14px] bg-[#F4F6EF] border border-[rgba(31,74,52,0.10)] flex items-center gap-3">
+          {due ? (
+            <PlanDueBlock due={due} />
+          ) : (
+            <div className="w-16 h-[58px] rounded-[12px] border border-dashed border-[rgba(31,74,52,0.25)] flex-shrink-0" />
+          )}
+          <div className="min-w-0">
+            <span className="block text-[12px] text-[#5B665E]">{crop === PLAN_ALL_CROPS ? 'All crops' : crop}</span>
+            <span className="block text-[15px] font-semibold text-[#17271D] leading-snug">{title.trim() || 'What to do'}</span>
+            <span className="block text-[13px] font-bold text-[#1F4A34]">{due ? formatPlanDue(due) : 'Pick when'}</span>
+          </div>
+        </div>
       </div>
     </CoopModal>
   );

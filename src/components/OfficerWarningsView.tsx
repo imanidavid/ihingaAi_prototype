@@ -52,6 +52,7 @@ import {
   formatTimeframe,
   isRangeValid,
   computeSectorDayGrid,
+  ruleImpact,
   formatDayShort,
   alertsHeroImg,
 } from '../data/musanzeData';
@@ -97,6 +98,17 @@ const PREFILL_MESSAGES: Record<string, string> = {
   'Pest / disease':
     'Late blight threat elevated due to prolonged humidity. Inspect lower leaves for water-soaked dark spots and prepare fungicide.',
 };
+
+/** A numbered step header inside the issue form. */
+const FormStep: React.FC<{ n: number; title: string; hint: string }> = ({ n, title, hint }) => (
+  <div className="flex items-start gap-3 pt-2">
+    <span className="w-7 h-7 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold flex items-center justify-center flex-shrink-0">{n}</span>
+    <div>
+      <h3 className="text-[15px] font-semibold text-[#17271D] leading-tight">{title}</h3>
+      <p className="text-[12.5px] text-[#5B665E]">{hint}</p>
+    </div>
+  </div>
+);
 
 export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
   activeWarnings,
@@ -389,7 +401,9 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
   const totalSent = activeWarnings.reduce((n, w) => n + (w.totalSent ?? 0), 0);
   const totalConfirmed = activeWarnings.reduce((n, w) => n + (w.totalAcknowledged ?? 0), 0);
   const totalPct = totalSent > 0 ? Math.round((totalConfirmed / totalSent) * 100) : 0;
-  const unwarned = computeSectorDayGrid(rainForecasts, thresholdRules, activeWarnings).filter((r) => r.peak !== 'Low' && !r.warned);
+  const dayGrid = computeSectorDayGrid(rainForecasts, thresholdRules, activeWarnings);
+  const unwarned = dayGrid.filter((r) => r.peak !== 'Low' && !r.warned);
+  const forecastLevelBySector: Record<string, RiskLevel> = Object.fromEntries(dayGrid.map((r) => [r.sector, r.peak]));
 
   return (
     <div className="space-y-6 pb-16">
@@ -715,83 +729,93 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* ========================================================================= */}
       {/* TAB: HISTORY */}
       {/* ========================================================================= */}
-      {activeTab === 'history' && (
-        <div className="space-y-4">
-          {/* Summary Row */}
-          <div className="p-4 rounded-xl bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] flex items-center gap-2.5 text-[13px] text-[#1F4A34] font-medium shadow-xs">
-            <CheckCircle2 className="w-4 h-4 text-[#1F4A34] flex-shrink-0" />
-            <span>
-              {(() => {
-                const all = [...activeWarnings, ...warningHistory];
-                // Warnings issued in this demo have no replies yet, so they don't count towards the average
-                const measured = all.filter((w) => (w.totalAcknowledged ?? 0) > 0);
-                const avg = measured.length
-                  ? Math.round(measured.reduce((sum, w) => sum + (w.acknowledgedPct ?? 0), 0) / measured.length)
-                  : 0;
-                const confirmed = all.filter((w) => w.confirmedByReports).length;
-                return `This season: ${all.length} warnings · average acknowledged ${avg}% · ${confirmed} of ${all.length} confirmed by field reports`;
-              })()}
-            </span>
-          </div>
+      {activeTab === 'history' && (() => {
+        const all = [...activeWarnings, ...warningHistory];
+        // Warnings issued in this demo have no replies yet, so they don't count towards the average
+        const measured = all.filter((w) => (w.totalAcknowledged ?? 0) > 0);
+        const avg = measured.length ? Math.round(measured.reduce((sum, w) => sum + (w.acknowledgedPct ?? 0), 0) / measured.length) : 0;
+        const confirmed = all.filter((w) => w.confirmedByReports).length;
+        const tiles = [
+          { big: `${all.length}`, label: 'warnings this season', sub: `${activeWarnings.length} still active, ${warningHistory.length} ended` },
+          { big: `${avg}%`, label: 'of farmers confirmed', sub: 'average across warnings with replies' },
+          { big: `${confirmed} of ${all.length}`, label: 'came true', sub: 'confirmed by farmers\u2019 field reports' },
+        ];
+        return (
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-[19px] font-semibold text-[#17271D]">Did our warnings work?</h2>
+              <p className="text-[13.5px] text-[#5B665E]">Past warnings this season: who saw them, and whether the weather really came. Click one for the full record.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {tiles.map((t) => (
+                <div key={t.label} className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+                  <span className="block text-[28px] font-semibold text-[#17271D] leading-none tabular-nums">{t.big}</span>
+                  <span className="block text-[14px] font-semibold text-[#17271D] mt-1.5">{t.label}</span>
+                  <span className="block text-[12.5px] text-[#5B665E]">{t.sub}</span>
+                </div>
+              ))}
+            </div>
 
-          {/* History Table */}
-          <div className="bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13px]">
-                <thead>
-                  <tr className="bg-[#F4F6EF]/80 border-b border-[rgba(31,74,52,0.08)] text-[11.5px] font-semibold text-[#5B665E]">
-                    <th className="py-3 px-4">Warning</th>
-                    <th className="py-3 px-3">Level</th>
-                    <th className="py-3 px-3">Area</th>
-                    <th className="py-3 px-3">Issued</th>
-                    <th className="py-3 px-3">Ended</th>
-                    <th className="py-3 px-3 text-right">Farmers reached</th>
-                    <th className="py-3 px-3 text-right">Acknowledged</th>
-                    <th className="py-3 px-4 text-center">Confirmed by reports</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-                  {warningHistory.map((item) => (
-                    <tr
-                      key={item.id}
-                      onClick={() => setSelectedHistoryItem(item)}
-                      className="hover:bg-[#F4F6EF]/70 transition-colors cursor-pointer group"
-                    >
-                      <td className="py-3 px-4 font-semibold text-[#17271D] group-hover:text-[#1F4A34] transition-colors flex items-center justify-between">
-                        <span>{item.title}</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-[#5B665E]/50 group-hover:translate-x-0.5 transition-transform" />
-                      </td>
-                      <td className="py-3 px-3">{getLevelChip(item.level || item.severity)}</td>
-                      <td className="py-3 px-3 text-[#17271D]">{item.area}</td>
-                      <td className="py-3 px-3 text-[#5B665E] tabular-nums text-[12px]">{item.issuedDate}</td>
-                      <td className="py-3 px-3 text-[#5B665E] tabular-nums text-[12px]">{item.endedDate}</td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[12.5px] text-[#17271D]">
-                        {(item.farmersReached || 0).toLocaleString()}
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[12.5px] font-semibold text-[#1F4A34]">
-                        {item.acknowledgedPct}%
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        {item.confirmedByReports ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#3E8E55]/15 text-[#2E6B40]">
-                            <Check className="w-3 h-3 text-[#2E6B40]" />
-                            <span>Yes</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#5B665E]/15 text-[#5B665E]">
-                            <X className="w-3 h-3 text-[#5B665E]" />
-                            <span>No</span>
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-3">
+              {warningHistory.length === 0 && (
+                <div className="p-5 rounded-[16px] bg-[#FBFCF8] border border-[rgba(31,74,52,0.10)] text-[14px] text-[#5B665E]">No warning has ended yet this season.</div>
+              )}
+              {warningHistory.map((item) => {
+                const lvl = (item.level || item.severity) as RiskLevel;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedHistoryItem(item)}
+                    className="w-full text-left bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] transition-all cursor-pointer group grid grid-cols-1 md:grid-cols-12 gap-3 md:items-center"
+                    style={{ borderLeftColor: RISK_LEVEL_COLORS[lvl] }}
+                  >
+                    <span className="md:col-span-5 min-w-0">
+                      <span className="flex items-center gap-2">
+                        {getLevelChip(lvl)}
+                        <span className="text-[15.5px] font-semibold text-[#17271D] group-hover:text-[#1F4A34] truncate">{item.title}</span>
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px] text-[#5B665E]">
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" />
+                          {item.area}
+                        </span>
+                        <span className="inline-flex items-center gap-1 tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-[#1F4A34]" />
+                          {item.issuedDate} → {item.endedDate}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="md:col-span-4">
+                      <span className="flex items-center justify-between text-[12.5px] tabular-nums">
+                        <span className="text-[#5B665E]">{(item.farmersReached || 0).toLocaleString()} farmers reached</span>
+                        <span className="font-semibold text-[#17271D]">{item.acknowledgedPct}% confirmed</span>
+                      </span>
+                      <span className="mt-1.5 block h-2 rounded-full bg-[rgba(31,74,52,0.12)] overflow-hidden">
+                        <span className="block h-full rounded-full bg-[#3E8E55]" style={{ width: `${item.acknowledgedPct ?? 0}%` }} />
+                      </span>
+                    </span>
+                    <span className="md:col-span-3 flex items-center md:justify-end gap-2">
+                      {item.confirmedByReports ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold bg-[#E4ECDB] text-[#1F4A34]">
+                          <Check className="w-4 h-4" strokeWidth={2} />
+                          Came true
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold bg-[#F4F6EF] text-[#5B665E] border border-[rgba(31,74,52,0.12)]">
+                          <X className="w-4 h-4" />
+                          Not confirmed
+                        </span>
+                      )}
+                      <ChevronRight className="w-4 h-4 text-[#5B665E] group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* TAB: THRESHOLDS & RULES */}
@@ -802,6 +826,28 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
 
       {activeTab === 'thresholds' && (
         <div className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-[19px] font-semibold text-[#17271D]">When should IHINGA AI suggest a warning?</h2>
+              <p className="text-[13.5px] text-[#5B665E] max-w-3xl">
+                Each rule turns the forecast into a level. Change a number and the “Right now” line shows which sectors it would flag. Nothing is sent to farmers until you issue a warning.
+              </p>
+            </div>
+          <div className="flex items-center gap-3 flex-shrink-0">
+            {JSON.stringify(rulesState) !== JSON.stringify(thresholdRules) && (
+              <span className="px-3 py-1.5 rounded-full bg-[#FBFCF8] border border-[rgba(31,74,52,0.15)] text-[13px] font-medium text-[#17271D] shadow-xs">
+                You have changes that are not saved
+              </span>
+            )}
+            <button
+              onClick={handleSaveThresholdRules}
+              disabled={rulesInvalid}
+              className="px-6 py-2.5 rounded-full bg-[#1F4A34] text-white text-[13px] font-medium hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Save rules
+            </button>
+          </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {rulesState.map((rule, idx) => (
               <div
@@ -827,14 +873,14 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     </label>
                   </div>
 
-                  <p className="text-[12px] text-[#5B665E] mt-2 leading-relaxed">
+                  <p className="text-[13.5px] text-[#17271D] mt-2 leading-relaxed">
                     {rule.description}
                   </p>
 
                   {/* Threshold trigger chips & editable inputs */}
                   <div className="mt-3.5 space-y-2">
-                    <span className="text-[11.5px] font-semibold text-[#5B665E] block">
-                      Trigger thresholds
+                    <span className="text-[12px] font-semibold text-[#5B665E] block">
+                      Levels
                     </span>
                     <div className="space-y-2">
                       {rule.thresholdsList.map((th, thIdx) => (
@@ -872,40 +918,41 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       ))}
                     </div>
                     {ruleError(rule) && <p className="text-[12px] text-[#17271D] font-medium">{ruleError(rule)}</p>}
-                    {rule.id === 'rule-rain' && (
-                      <p className="text-[12px] text-[#5B665E]">
-                        {(() => {
-                          const preview = computeSectorForecastRisk(rulesState, rainForecasts);
-                          const atRisk = Object.entries(preview)
-                            .filter(([, lvl]) => lvl !== 'Low')
-                            .sort((a, b) => RISK_LEVEL_WEIGHT[b[1]] - RISK_LEVEL_WEIGHT[a[1]]);
-                          return atRisk.length === 0
-                            ? `With these numbers no sector's ${FORECAST_RISK_DAYS}-day forecast reaches Watch.`
-                            : `With these numbers the ${FORECAST_RISK_DAYS}-day forecast puts ${atRisk.map(([sec, lvl]) => `${sec} (${lvl})`).join(', ')} at risk.`;
-                        })()}
-                      </p>
-                    )}
+                    {/* Right now: which sectors this rule flags with the numbers on screen */}
+                    {(() => {
+                      const hits = rule.isEnabled ? ruleImpact(rule.id, rulesState, rainForecasts) : [];
+                      return (
+                        <div className="mt-1 p-3 rounded-xl bg-[#E4ECDB]/50 border border-[rgba(31,74,52,0.10)]">
+                          <span className="block text-[12px] font-semibold text-[#1F4A34]">Right now, next {FORECAST_RISK_DAYS} days</span>
+                          {!rule.isEnabled ? (
+                            <span className="block text-[13px] text-[#5B665E]">This rule is off. It flags nothing.</span>
+                          ) : hits.length === 0 ? (
+                            <span className="block text-[13px] text-[#17271D]">No sector is flagged with these numbers.</span>
+                          ) : (
+                            <span className="mt-1 flex flex-wrap gap-1.5">
+                              {hits.map((h) => (
+                                <span key={h.sector} className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-[rgba(31,74,52,0.12)] text-[12.5px] font-medium text-[#17271D]">
+                                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[h.level] }} />
+                                  {h.sector} · {h.level}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
                 {/* Footer: Last triggered */}
                 <div className="pt-3 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[12px]">
-                  <span className="text-[#5B665E]">Last triggered:</span>
+                  <span className="text-[#5B665E]">Last raised a warning:</span>
                   <span className="font-medium text-[#17271D]">{rule.lastTriggered}</span>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="pt-2 flex justify-end">
-            <button
-              onClick={handleSaveThresholdRules}
-              disabled={rulesInvalid}
-              className="px-6 py-2.5 rounded-full bg-[#1F4A34] text-white text-[13px] font-medium hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Save rules
-            </button>
-          </div>
         </div>
       )}
 
@@ -918,13 +965,13 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in"
         >
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-2xl w-full p-6 md:p-8 shadow-2xl border border-[rgba(31,74,52,0.15)] max-h-[90vh] overflow-y-auto space-y-5">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
+          <div className="bg-[#FBFCF8] rounded-[20px] max-w-2xl w-full shadow-2xl border border-[rgba(31,74,52,0.15)] max-h-[90vh] overflow-y-auto">
+            {/* Header: what this form does */}
+            <div className="sticky top-0 z-10 bg-[#FBFCF8] px-6 md:px-8 pt-6 pb-3 flex items-center justify-between border-b border-[rgba(31,74,52,0.08)]">
               <div>
                 <h2 className="text-[20px] font-semibold text-[#17271D]">Issue early warning</h2>
-                <p className="text-[12.5px] text-[#5B665E]">
-                  Musanze District dispatch to verified registered farmers
+                <p className="text-[13px] text-[#5B665E]">
+                  Tell farmers in the chosen sectors what is coming and what to do. Four short steps.
                 </p>
               </div>
               <button
@@ -935,7 +982,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSendWarning} className="space-y-4">
+            <form onSubmit={handleSendWarning} className="space-y-4 px-6 md:px-8 pt-4">
               {/* Duplicate check inline notice */}
               {duplicateWarning && duplicateSector && (
                 <div className="p-3.5 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.20)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12.5px] animate-in fade-in">
@@ -958,10 +1005,12 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                 </div>
               )}
 
+              <FormStep n={1} title="What is coming" hint="Name it, pick the kind of risk and how serious it is." />
+
               {/* Title field (Required, prefilled from risk type + first sector) */}
               <div>
                 <label className="block text-[12px] font-semibold text-[#5B665E] mb-1.5">
-                  Title <span className="text-[#C93B3B]">*</span>
+                  Title <span className="text-[#17271D]">*</span>
                 </label>
                 <input
                   type="text"
@@ -1111,6 +1160,8 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                 </div>
               </div>
 
+              <FormStep n={2} title="Where and when" hint="Sectors with a dot reach Watch or above in the 10-day forecast." />
+
               {/* Sectors Multi-Select */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -1142,7 +1193,16 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                             : 'bg-white text-[#17271D] border border-[rgba(31,74,52,0.10)] hover:bg-[#E4ECDB]'
                         }`}
                       >
-                        {sec.sector} ({sec.farmers})
+                        <span className="inline-flex items-center gap-1">
+                          {(forecastLevelBySector[sec.sector] ?? 'Low') !== 'Low' && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                              title={`Forecast: ${forecastLevelBySector[sec.sector]}`}
+                              style={{ backgroundColor: RISK_LEVEL_COLORS[forecastLevelBySector[sec.sector]] }}
+                            />
+                          )}
+                          {sec.sector} ({sec.farmers})
+                        </span>
                       </button>
                     );
                   })}
@@ -1172,6 +1232,8 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                 />
               </div>
 
+              <FormStep n={3} title="What farmers read" hint="One short message in each language (160 characters) and up to 3 steps." />
+
               {/* Messages: English & Kinyarwanda */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -1181,7 +1243,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     </label>
                     <span
                       className={`text-[11px] ${
-                        messageEn.length > 160 ? 'text-[#C93B3B] font-bold' : 'text-[#5B665E]'
+                        messageEn.length > 160 ? 'text-[#17271D] font-bold underline' : 'text-[#5B665E]'
                       }`}
                     >
                       {messageEn.length}/160
@@ -1203,7 +1265,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     </label>
                     <span
                       className={`text-[11px] ${
-                        messageRw.length > 160 ? 'text-[#C93B3B] font-bold' : 'text-[#5B665E]'
+                        messageRw.length > 160 ? 'text-[#17271D] font-bold underline' : 'text-[#5B665E]'
                       }`}
                     >
                       {messageRw.length}/160
@@ -1249,13 +1311,12 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                 </div>
               </div>
 
+              <FormStep n={4} title="How to send" hint="Voice reaches farmers who cannot read; the app reaches smartphones." />
+
               {/* Channels checkboxes */}
               <div>
-                <label className="block text-[12px] font-semibold text-[#5B665E] mb-1.5">
-                  Channels
-                </label>
-                <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-2 text-[12.5px] font-medium text-[#17271D] cursor-pointer">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.15)] text-[13px] font-medium text-[#17271D] cursor-pointer hover:bg-[#E4ECDB]">
                     <input
                       type="checkbox"
                       checked={channels.sms}
@@ -1264,7 +1325,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     />
                     <span>SMS</span>
                   </label>
-                  <label className="flex items-center gap-2 text-[12.5px] font-medium text-[#17271D] cursor-pointer">
+                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.15)] text-[13px] font-medium text-[#17271D] cursor-pointer hover:bg-[#E4ECDB]">
                     <input
                       type="checkbox"
                       checked={channels.voice}
@@ -1273,7 +1334,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     />
                     <span>Voice</span>
                   </label>
-                  <label className="flex items-center gap-2 text-[12.5px] font-medium text-[#17271D] cursor-pointer">
+                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.15)] text-[13px] font-medium text-[#17271D] cursor-pointer hover:bg-[#E4ECDB]">
                     <input
                       type="checkbox"
                       checked={channels.inApp}
@@ -1288,23 +1349,32 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               {/* SMS Preview Bubble */}
               <div>
                 <label className="block text-[12px] font-semibold text-[#5B665E] mb-1">
-                  SMS preview bubble
+                  What farmers will get
                 </label>
-                <div className="p-3 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.10)] flex items-start gap-2.5">
+                <div className="p-3.5 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.10)] flex items-start gap-2.5">
                   <MessageSquare className="w-4 h-4 text-[#1F4A34] mt-0.5 flex-shrink-0" />
-                  <div className="space-y-1 text-[12px]">
-                    <span className="font-semibold text-[#1F4A34] block">
-                      IHINGA AI · Musanze District notice:
+                  <div className="flex-1 bg-white p-3 rounded-xl border border-[rgba(31,74,52,0.08)] shadow-2xs space-y-1.5 text-[12.5px]">
+                    <span className="flex items-center gap-1.5 font-semibold text-[#17271D]">
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[level] }} />
+                      IHINGA AI · {warningTitle || 'Warning'}
                     </span>
-                    <p className="text-[#17271D] bg-white p-2.5 rounded-lg border border-[rgba(31,74,52,0.08)] shadow-2xs">
-                      {messageEn || 'No message entered yet.'}
-                    </p>
+                    <p className="text-[#17271D]">{messageEn || 'No message entered yet.'}</p>
+                    {[action1, action2, action3].filter((a) => a.trim()).length > 0 && (
+                      <ol className="list-decimal pl-4 text-[#17271D] space-y-0.5">
+                        {[action1, action2, action3]
+                          .filter((a) => a.trim())
+                          .map((a) => (
+                            <li key={a}>{a}</li>
+                          ))}
+                      </ol>
+                    )}
+                    <span className="block text-[11.5px] text-[#5B665E]">{formatTimeframe(startsAt, endsAt)}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Modal Buttons */}
-              <div className="pt-3 border-t border-[rgba(31,74,52,0.08)] flex flex-col sm:flex-row sm:items-center justify-end gap-2.5">
+              {/* Modal buttons stay in view */}
+              <div className="sticky bottom-0 -mx-6 md:-mx-8 px-6 md:px-8 py-4 bg-[#FBFCF8] border-t border-[rgba(31,74,52,0.08)] flex flex-col sm:flex-row sm:items-center justify-end gap-2.5">
                 {/* Why Send is off, right next to it */}
                 {duplicateWarning && duplicateSector && (
                   <div className="sm:mr-auto flex flex-wrap items-center gap-2 text-[12px] text-[#17271D]" role="status">
