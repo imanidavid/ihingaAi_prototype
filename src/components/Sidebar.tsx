@@ -135,7 +135,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     : [];
 
   return (
-    <aside className="w-[220px] flex-shrink-0 h-screen sticky top-0 bg-[#F4F6EF] border-r border-[rgba(31,74,52,0.08)] flex flex-col justify-between p-3.5 select-none overflow-hidden">
+    <aside aria-label="Menu" className="w-[220px] flex-shrink-0 h-screen sticky top-0 bg-[#F4F6EF] border-r border-[rgba(31,74,52,0.08)] flex flex-col justify-between p-3.5 select-none overflow-hidden">
       {/* Top Section */}
       <div className="flex flex-col min-h-0 flex-1">
         {/* Brand Header */}
@@ -147,20 +147,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="text-[14px] font-semibold text-[#17271D]">IHINGA AI</span>
             <span className="text-[10px] text-[#5B665E] font-medium tracking-normal -mt-0.5">
               {isOfficer
-                ? 'Musanze Officer Desk'
+                ? 'Musanze officer desk'
                 : isCoop
-                ? 'Cooperative Desk'
+                ? 'Cooperative desk'
                 : isAdmin
                 ? 'Admin console'
                 : isResearcher
                 ? 'Research desk'
-                : 'Rwanda Farmer Desk'}
+                : 'Rwanda farmer desk'}
             </span>
           </div>
         </div>
 
         {/* Navigation Items (Scrolls if needed so bottom card is always completely visible at 768px height) */}
-        <nav className="space-y-1 overflow-y-auto flex-1 pr-1">
+        <nav aria-label="Main menu" className="space-y-1 overflow-y-auto flex-1 pr-1">
           {(isFarmer ? farmerTopItems : navItems.filter((i) => i.id !== 'settings')).map((item) => {
             const Icon = item.icon;
             // ONLY the current page's item shows the active pill. Never two.
@@ -170,6 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={item.id}
                 onClick={() => onSelectView(item.id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium rounded-full transition-all duration-150 text-left ${
                   isActive
                     ? 'bg-[#E4ECDB] text-[#17271D] shadow-xs font-semibold'
@@ -183,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="flex-1">{item.label}</span>
                 {badge > 0 && (
                   <span
-                    aria-label={`${badge} waiting`}
+                    aria-label={`, ${badge} waiting`}
                     className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#1F4A34] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums"
                   >
                     {badge}
@@ -223,6 +224,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <button
                         key={item.id}
                         onClick={() => onSelectView(item.id)}
+                        aria-current={isActive ? 'page' : undefined}
                         className={`w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium rounded-full transition-all duration-150 text-left ${
                           isActive
                             ? 'bg-[#E4ECDB] text-[#17271D] shadow-xs font-semibold'
@@ -270,6 +272,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 onClick={() => onSelectView('settings')}
+                aria-current={isActive ? 'page' : undefined}
                 className={`w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium rounded-full transition-all duration-150 text-left ${
                   isActive ? 'bg-[#E4ECDB] text-[#17271D] shadow-xs font-semibold' : 'text-[#5B665E] hover:text-[#17271D] hover:bg-[rgba(31,74,52,0.04)]'
                 }`}

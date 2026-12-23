@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { PageHelp, PageHelpContent, useDialog } from '../a11y';
 
 /** Shared building blocks for the cooperative pages (Design System v3 tokens only). */
 
@@ -17,15 +18,20 @@ export const TEXT_INPUT =
 
 export const PageHeader: React.FC<{
   title: string;
-  subtitle: string;
+  subtitle: React.ReactNode;
   actions?: React.ReactNode;
-}> = ({ title, subtitle, actions }) => (
-  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-    <div>
-      <h1 className="text-[24px] font-semibold text-[#17271D] leading-tight">{title}</h1>
-      <p className="text-[13px] text-[#5B665E] mt-1">{subtitle}</p>
+  /** "How this page works": purpose, steps and words used (W3C COGA, provide help). */
+  help?: PageHelpContent;
+}> = ({ title, subtitle, actions, help }) => (
+  <div className="space-y-3">
+    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div>
+        <h1 className="text-[24px] font-semibold text-[#17271D] leading-tight">{title}</h1>
+        <p className="text-[14px] text-[#5B665E] mt-1 max-w-3xl leading-snug">{subtitle}</p>
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
-    {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    {help && <PageHelp help={help} />}
   </div>
 );
 
@@ -126,15 +132,15 @@ export const CoopModal: React.FC<{
   footer: React.ReactNode;
   maxWidth?: string;
 }> = ({ isOpen, onClose, title, subtitle, icon: Icon, children, footer, maxWidth = 'max-w-[560px]' }) => {
+  // Focus moves in, Tab stays inside, Escape closes, focus returns to the opener (W3C COGA)
+  const panelRef = useDialog<HTMLDivElement>(isOpen, onClose);
   if (!isOpen) return null;
   return (
     // The backdrop scrolls (not the dialog body) so dropdowns and the date picker are never clipped
-    <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs animate-in fade-in"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs animate-in fade-in">
       <div className="min-h-full flex items-center justify-center p-4">
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}

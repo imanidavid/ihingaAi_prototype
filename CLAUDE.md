@@ -19,6 +19,7 @@ Stack: React 19 + TypeScript + Vite 8 + Tailwind v4 (`@tailwindcss/vite`), `luci
 | Images | Existing five: `src/assets/images/` (imported directly). New media: `public/media/` (served at `/media/…`) |
 | Docs | `docs/` — `requirements.md`, `remaining-work.md`, `demo-script.md`, `media-manifest.md`, `fix-in-code-later.md` |
 | Skills | `.claude/skills/<name>/SKILL.md` |
+| Cognitive accessibility helpers (W3C COGA): `useDialog`, `PageHelp`, `Toast` (with Undo), `SkipLink`, display settings | `src/components/a11y.tsx`; officer page help texts in `src/components/officer/officerHelp.ts` |
 
 The three skills (`ihinga-design-system`, `ihinga-new-page`, `ihinga-media-prompts`) are
 installed at the repo root in `.claude/skills/`.

@@ -1,17 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  X,
-  Send,
-  MessageSquare,
-  Smartphone,
-  PhoneCall,
-  Bell,
-  Check,
-  Users,
-  Info,
-} from 'lucide-react';
+import { X, Send, MessageSquare, Smartphone, PhoneCall, Bell, Check, Info } from 'lucide-react';
 import { AppRole, CoopMessage } from '../types';
 import { NOW, computeChannelSplit } from '../data/musanzeData';
+import { useDialog } from './a11y';
 
 export interface BroadcastAudience {
   /** Sector name. */
@@ -35,6 +26,46 @@ interface MessageComposerModalProps {
   senderTitle: string;
 }
 
+/** One SMS holds 160 characters; longer text goes as more than one SMS. */
+const SMS_LENGTH = 160;
+type Channel = 'SMS' | 'Voice' | 'In-app';
+const CHANNELS: { id: Channel; label: string; hint: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'SMS', label: 'SMS', hint: 'Text message', icon: Smartphone },
+  { id: 'Voice', label: 'Voice call', hint: 'Read out by phone', icon: PhoneCall },
+  { id: 'In-app', label: 'In the app', hint: 'Bell in IHINGA AI', icon: Bell },
+];
+
+/** Step title used in the composer: a number circle and a short question (W3C COGA: show the steps). */
+const Step: React.FC<{ n: number; title: string; aside?: React.ReactNode; children: React.ReactNode; id?: string }> = ({
+  n,
+  title,
+  aside,
+  children,
+  id,
+}) => (
+  <fieldset className="space-y-2.5 min-w-0">
+    <legend className="w-full flex items-center justify-between gap-2 mb-2.5">
+      <span id={id} className="flex items-center gap-2 text-[14px] font-semibold text-[#17271D]">
+        <span className="w-6 h-6 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] text-[#1F4A34] text-[12px] flex items-center justify-center tabular-nums">
+          {n}
+        </span>
+        {title}
+      </span>
+      {aside}
+    </legend>
+    {children}
+  </fieldset>
+);
+
+const LengthNote: React.FC<{ text: string; id: string }> = ({ text, id }) => {
+  const parts = Math.max(1, Math.ceil(text.length / SMS_LENGTH));
+  return (
+    <span id={id} className={`text-[12.5px] tabular-nums ${parts > 1 ? 'font-semibold text-[#17271D]' : 'text-[#5B665E]'}`}>
+      {text.length} of {SMS_LENGTH} letters{parts > 1 ? ` · goes as ${parts} SMS` : ''}
+    </span>
+  );
+};
+
 export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   isOpen,
   onClose,
@@ -54,45 +85,46 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   const [selectedSectors, setSelectedSectors] = useState<string[]>([ALL_SECTORS]);
   const [messageEn, setMessageEn] = useState('');
   const [messageRw, setMessageRw] = useState('');
-  const [selectedChannels, setSelectedChannels] = useState<('SMS' | 'Voice' | 'In-app')[]>([
-    'SMS',
-    'Voice',
-    'In-app',
-  ]);
+  const [selectedChannels, setSelectedChannels] = useState<Channel[]>(['SMS', 'Voice', 'In-app']);
   const [previewTab, setPreviewTab] = useState<'rw' | 'en'>('rw');
+  const [channelHint, setChannelHint] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   // Sync prefills when opening or props change
   useEffect(() => {
     if (isOpen) {
-      if (prefillAudience) {
-        setSelectedSectors(
-          prefillAudience === ALL_SECTORS || prefillAudience.toLowerCase().includes('all')
-            ? [ALL_SECTORS]
-            : [prefillAudience]
-        );
-      } else {
-        setSelectedSectors([ALL_SECTORS]);
-      }
+      setSelectedSectors(
+        !prefillAudience || prefillAudience === ALL_SECTORS || prefillAudience.toLowerCase().includes('all')
+          ? [ALL_SECTORS]
+          : [prefillAudience]
+      );
       setMessageEn(prefillEn || '');
       setMessageRw(prefillRw || '');
       setSelectedChannels(['SMS', 'Voice', 'In-app']);
+      setChannelHint(false);
+      setConfirmDiscard(false);
     }
   }, [isOpen, prefillAudience, prefillEn, prefillRw]);
 
-  // Compute total reached farmers
   const reachedCount = useMemo(() => {
     if (selectedSectors.includes(ALL_SECTORS)) return TOTAL_FARMERS;
-    return audiences
-      .filter((a) => selectedSectors.includes(a.name))
-      .reduce((sum, a) => sum + a.farmers, 0);
+    return audiences.filter((a) => selectedSectors.includes(a.name)).reduce((sum, a) => sum + a.farmers, 0);
   }, [selectedSectors, audiences, TOTAL_FARMERS]);
 
-  const sharePct = (n: number) => (reachedCount > 0 ? Math.round((n / reachedCount) * 100) : 0);
+  const channelSplit = useMemo(() => computeChannelSplit(reachedCount), [reachedCount]);
+  const channelCount: Record<Channel, number> = { SMS: channelSplit.sms, Voice: channelSplit.voice, 'In-app': channelSplit.inApp };
 
-  // Compute live channel delivery split
-  const channelSplit = useMemo(() => {
-    return computeChannelSplit(reachedCount);
-  }, [reachedCount]);
+  // Typed something the officer would lose by closing (COGA: help users avoid mistakes)
+  const hasChanges = messageEn.trim() !== (prefillEn || '').trim() || messageRw.trim() !== (prefillRw || '').trim();
+  const requestClose = () => {
+    if (hasChanges && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
+  // Escape on the "Close without sending?" question goes back to writing
+  const panelRef = useDialog<HTMLDivElement>(isOpen, confirmDiscard ? () => setConfirmDiscard(false) : requestClose);
 
   if (!isOpen) return null;
 
@@ -101,36 +133,38 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
       setSelectedSectors([ALL_SECTORS]);
       return;
     }
-
     let next = selectedSectors.filter((s) => s !== ALL_SECTORS);
     if (next.includes(sector)) {
       next = next.filter((s) => s !== sector);
-      if (next.length === 0) {
-        next = [ALL_SECTORS];
-      }
+      if (next.length === 0) next = [ALL_SECTORS];
     } else {
       next.push(sector);
-      // If every individual sector is selected, collapse into All sectors
-      if (next.length >= audiences.length) {
-        next = [ALL_SECTORS];
-      }
+      if (next.length >= audiences.length) next = [ALL_SECTORS];
     }
     setSelectedSectors(next);
   };
 
-  const handleToggleChannel = (channel: 'SMS' | 'Voice' | 'In-app') => {
+  const handleToggleChannel = (channel: Channel) => {
     if (selectedChannels.includes(channel)) {
-      if (selectedChannels.length === 1) return; // Keep at least one
+      if (selectedChannels.length === 1) {
+        setChannelHint(true); // say why nothing happened instead of ignoring the click
+        return;
+      }
       setSelectedChannels(selectedChannels.filter((c) => c !== channel));
     } else {
       setSelectedChannels([...selectedChannels, channel]);
     }
+    setChannelHint(false);
   };
 
-  const handleSend = () => {
-    const finalEn = messageEn.trim() || 'Advisory from the Musanze agricultural officer.';
-    const finalRw = messageRw.trim() || "Ubutumwa buva ku muhinzi mukuru w'akarere ka Musanze.";
+  const en = messageEn.trim();
+  const rw = messageRw.trim();
+  const isSendDisabled = !en && !rw;
+  const missingLanguage = !isSendDisabled && (!en || !rw) ? (!rw ? 'Kinyarwanda' : 'English') : null;
 
+  const handleSend = () => {
+    if (isSendDisabled) return;
+    // A missing language gets the other text, so nobody receives an empty or made-up message
     const newMessage: CoopMessage = {
       id: `msg-broadcast-demo-${Date.now()}`,
       senderName,
@@ -142,58 +176,62 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
       channelSplit,
       channels: selectedChannels,
       sentAt: `${NOW.dateFormatted.slice(0, 5)} ${NOW.timeFormatted}`,
-      messageEn: finalEn,
-      messageRw: finalRw,
+      messageEn: en || rw,
+      messageRw: rw || en,
       isDemo: true,
     };
-
     onSendMessage(newMessage);
     onClose();
   };
 
-  const isSendDisabled = !messageEn.trim() && !messageRw.trim();
+  const previewText = previewTab === 'rw' ? rw || en : en || rw;
+  const audienceLabel = selectedSectors.includes(ALL_SECTORS) ? 'all sectors' : selectedSectors.join(', ');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-[#FBFCF8] rounded-[24px] max-w-[620px] w-full border border-[rgba(31,74,52,0.15)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="composer-title"
+        className="bg-[#FBFCF8] rounded-[24px] max-w-[620px] w-full border border-[rgba(31,74,52,0.15)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+      >
         {/* Header */}
         <div className="p-5 md:p-6 pb-4 border-b border-[rgba(31,74,52,0.10)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-[#E4ECDB] flex items-center justify-center text-[#1F4A34]">
-              <MessageSquare className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
+            <div className="w-10 h-10 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] flex items-center justify-center text-[#1F4A34]">
+              <MessageSquare className="w-4 h-4" strokeWidth={1.5} />
             </div>
             <div>
-              <h2 className="text-[17px] font-bold text-[#17271D] leading-tight">
-                Send sector broadcast
+              <h2 id="composer-title" className="text-[17px] font-semibold text-[#17271D] leading-tight">
+                Message farmers
               </h2>
-              <p className="text-[11.5px] text-[#5B665E]">
-                {senderTitle} · {senderName}
+              <p className="text-[12.5px] text-[#5B665E]">
+                From {senderName} · {senderTitle}
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
+            aria-label="Close"
             className="w-8 h-8 rounded-full hover:bg-[#F4F6EF] flex items-center justify-center text-[#5B665E] hover:text-[#17271D] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <div className="p-5 md:p-6 overflow-y-auto space-y-5 flex-1 text-[12.5px]">
-          {/* 1. To: sector chips */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="font-semibold text-[#17271D] flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#1F4A34]" />
-                <span>To</span>
-              </label>
-              <span className="text-[11.5px] font-semibold text-[#1F4A34] bg-[#E4ECDB]/70 px-2.5 py-0.5 rounded-full">
-                Will reach {reachedCount.toLocaleString('en-US')} farmers
+        {/* Form body: four numbered steps */}
+        <div className="p-5 md:p-6 overflow-y-auto space-y-6 flex-1 text-[13px]">
+          <Step
+            n={1}
+            title="Who gets it?"
+            aside={
+              <span className="text-[12.5px] font-semibold text-[#1F4A34] bg-[#E4ECDB] px-2.5 py-0.5 rounded-full tabular-nums" aria-live="polite">
+                {reachedCount.toLocaleString('en-US')} farmers
               </span>
-            </div>
-
+            }
+          >
             <div className="flex flex-wrap gap-2">
               {AUDIENCE_LIST.map((a) => {
                 const isSelected = selectedSectors.includes(a.name);
@@ -201,235 +239,204 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                   <button
                     key={a.name}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleToggleSector(a.name)}
-                    className={`px-3 py-1.5 rounded-full text-[12px] font-medium border transition-all cursor-pointer flex items-center gap-1.5 ${
+                    className={`px-3 py-1.5 rounded-full text-[13px] font-medium border transition-all cursor-pointer flex items-center gap-1.5 ${
                       isSelected
                         ? 'bg-[#1F4A34] text-white border-[#1F4A34] shadow-xs'
-                        : 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.15)] hover:bg-[#F4F6EF]'
+                        : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:bg-[#F4F6EF]'
                     }`}
                   >
+                    {isSelected && <Check className="w-3.5 h-3.5" strokeWidth={2.5} />}
                     <span>{a.name}</span>
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-[#F4F6EF] text-[#5B665E]'
-                      }`}
-                    >
+                    <span className={`text-[11.5px] tabular-nums ${isSelected ? 'text-white/85' : 'text-[#5B665E]'}`}>
                       {a.farmers.toLocaleString('en-US')}
                     </span>
                   </button>
                 );
               })}
             </div>
-          </div>
+            <p className="text-[12.5px] text-[#5B665E]">Tap sectors to add or remove them.</p>
+          </Step>
 
-          {/* 2. Message: English & Kinyarwanda fields */}
-          <div className="space-y-4">
-            {/* English Field */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <label className="font-semibold text-[#17271D]">Message (English)</label>
-                <span
-                  className={`tabular-nums ${
-                    messageEn.length > 160 ? 'text-[#D9772F] font-semibold' : 'text-[#5B665E]'
-                  }`}
-                >
-                  {messageEn.length}/160 characters
-                </span>
+          <Step n={2} title="What does it say?">
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="composer-rw" className="font-semibold text-[#17271D]">
+                    In Kinyarwanda
+                  </label>
+                  <LengthNote text={messageRw} id="composer-rw-length" />
+                </div>
+                <textarea
+                  id="composer-rw"
+                  aria-describedby="composer-rw-length"
+                  value={messageRw}
+                  onChange={(e) => setMessageRw(e.target.value)}
+                  placeholder="Andika ubutumwa"
+                  rows={3}
+                  className="w-full p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] focus:border-[#1F4A34] focus:ring-1 focus:ring-[#1F4A34] text-[13.5px] text-[#17271D] placeholder:text-[#5B665E] transition-colors resize-y"
+                />
               </div>
-              <textarea
-                value={messageEn}
-                onChange={(e) => setMessageEn(e.target.value)}
-                placeholder="Write the English message to farmers..."
-                rows={3}
-                className="w-full p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] focus:border-[#1F4A34] focus:ring-1 focus:ring-[#1F4A34] text-[12.5px] text-[#17271D] placeholder:text-[#5B665E]/60 transition-colors resize-none"
-              />
-            </div>
-
-            {/* Kinyarwanda Field */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <label className="font-semibold text-[#17271D]">
-                  Message (Kinyarwanda)
-                </label>
-                <span
-                  className={`tabular-nums ${
-                    messageRw.length > 160 ? 'text-[#D9772F] font-semibold' : 'text-[#5B665E]'
-                  }`}
-                >
-                  {messageRw.length}/160 characters
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="composer-en" className="font-semibold text-[#17271D]">
+                    In English
+                  </label>
+                  <LengthNote text={messageEn} id="composer-en-length" />
+                </div>
+                <textarea
+                  id="composer-en"
+                  aria-describedby="composer-en-length"
+                  value={messageEn}
+                  onChange={(e) => setMessageEn(e.target.value)}
+                  placeholder="Write the message"
+                  rows={3}
+                  className="w-full p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] focus:border-[#1F4A34] focus:ring-1 focus:ring-[#1F4A34] text-[13.5px] text-[#17271D] placeholder:text-[#5B665E] transition-colors resize-y"
+                />
               </div>
-              <textarea
-                value={messageRw}
-                onChange={(e) => setMessageRw(e.target.value)}
-                placeholder="Write the Kinyarwanda message"
-                rows={3}
-                className="w-full p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] focus:border-[#1F4A34] focus:ring-1 focus:ring-[#1F4A34] text-[12.5px] text-[#17271D] placeholder:text-[#5B665E]/60 transition-colors resize-none"
-              />
+              <p className="text-[12.5px] text-[#5B665E]">Short sentences work best. One SMS holds {SMS_LENGTH} letters.</p>
             </div>
-          </div>
+          </Step>
 
-          {/* 3. Channels & Delivery Split */}
-          <div className="space-y-2 pt-1 border-t border-[rgba(31,74,52,0.08)]">
-            <label className="font-semibold text-[#17271D] block">Channels</label>
-            <div className="grid grid-cols-3 gap-2.5">
-              {/* SMS */}
-              <button
-                type="button"
-                onClick={() => handleToggleChannel('SMS')}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                  selectedChannels.includes('SMS')
-                    ? 'bg-[#1F4A34]/8 border-[#1F4A34] text-[#1F4A34]'
-                    : 'bg-white border-[rgba(31,74,52,0.12)] text-[#5B665E] opacity-70'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center gap-1.5 font-semibold text-[12px]">
-                    <Smartphone className="w-3.5 h-3.5" />
-                    <span>SMS</span>
-                  </div>
-                  {selectedChannels.includes('SMS') && (
-                    <Check className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={2.5} />
-                  )}
-                </div>
-                <div className="text-[11px] font-medium mt-1 tabular-nums">
-                  {channelSplit.sms.toLocaleString('en-US')} farmers ({sharePct(channelSplit.sms)}%)
-                </div>
-              </button>
-
-              {/* Voice */}
-              <button
-                type="button"
-                onClick={() => handleToggleChannel('Voice')}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                  selectedChannels.includes('Voice')
-                    ? 'bg-[#1F4A34]/8 border-[#1F4A34] text-[#1F4A34]'
-                    : 'bg-white border-[rgba(31,74,52,0.12)] text-[#5B665E] opacity-70'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center gap-1.5 font-semibold text-[12px]">
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    <span>Voice</span>
-                  </div>
-                  {selectedChannels.includes('Voice') && (
-                    <Check className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={2.5} />
-                  )}
-                </div>
-                <div className="text-[11px] font-medium mt-1 tabular-nums">
-                  {channelSplit.voice.toLocaleString('en-US')} farmers ({sharePct(channelSplit.voice)}%)
-                </div>
-              </button>
-
-              {/* In-app */}
-              <button
-                type="button"
-                onClick={() => handleToggleChannel('In-app')}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                  selectedChannels.includes('In-app')
-                    ? 'bg-[#1F4A34]/8 border-[#1F4A34] text-[#1F4A34]'
-                    : 'bg-white border-[rgba(31,74,52,0.12)] text-[#5B665E] opacity-70'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center gap-1.5 font-semibold text-[12px]">
-                    <Bell className="w-3.5 h-3.5" />
-                    <span>In-app</span>
-                  </div>
-                  {selectedChannels.includes('In-app') && (
-                    <Check className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={2.5} />
-                  )}
-                </div>
-                <div className="text-[11px] font-medium mt-1 tabular-nums">
-                  {channelSplit.inApp.toLocaleString('en-US')} farmers ({sharePct(channelSplit.inApp)}%)
-                </div>
-              </button>
+          <Step n={3} title="How is it sent?">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {CHANNELS.map((c) => {
+                const on = selectedChannels.includes(c.id);
+                const Icon = c.icon;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => handleToggleChannel(c.id)}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      on ? 'bg-[#E4ECDB]/60 border-[#1F4A34] text-[#17271D]' : 'bg-white border-[rgba(31,74,52,0.18)] text-[#5B665E]'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between w-full font-semibold text-[13px]">
+                      <span className="flex items-center gap-1.5">
+                        <Icon className="w-4 h-4 text-[#1F4A34]" />
+                        {c.label}
+                      </span>
+                      <span
+                        className={`w-4 h-4 rounded border flex items-center justify-center ${
+                          on ? 'bg-[#1F4A34] border-[#1F4A34]' : 'bg-white border-[rgba(31,74,52,0.35)]'
+                        }`}
+                      >
+                        {on && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
+                      </span>
+                    </span>
+                    <span className="block text-[12px] mt-1">{c.hint}</span>
+                    <span className="block text-[12px] mt-0.5 tabular-nums">
+                      {on ? `${channelCount[c.id].toLocaleString('en-US')} farmers use it` : 'Not used'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </div>
+            {channelHint && (
+              <p role="status" className="text-[12.5px] text-[#17271D] flex items-center gap-1.5">
+                <Info className="w-4 h-4 text-[#1F4A34]" />
+                Keep at least one way to send.
+              </p>
+            )}
+          </Step>
 
-          {/* 4. SMS Preview Bubble */}
-          <div className="space-y-1.5 pt-1 border-t border-[rgba(31,74,52,0.08)]">
-            <div className="flex items-center justify-between">
-              <label className="font-semibold text-[#17271D]">Farmer SMS preview</label>
-              <div className="flex items-center gap-1 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setPreviewTab('rw')}
-                  className={`px-2 py-0.5 rounded cursor-pointer ${
-                    previewTab === 'rw'
-                      ? 'bg-[#1F4A34] text-white font-semibold'
-                      : 'text-[#5B665E] hover:text-[#17271D]'
-                  }`}
-                >
-                  Kinyarwanda
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewTab('en')}
-                  className={`px-2 py-0.5 rounded cursor-pointer ${
-                    previewTab === 'en'
-                      ? 'bg-[#1F4A34] text-white font-semibold'
-                      : 'text-[#5B665E] hover:text-[#17271D]'
-                  }`}
-                >
-                  English
-                </button>
+          <Step
+            n={4}
+            title="Check what farmers will see"
+            aside={
+              <div role="tablist" aria-label="Preview language" className="inline-flex gap-1 p-0.5 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.08)] text-[12px]">
+                {(['rw', 'en'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={previewTab === t}
+                    onClick={() => setPreviewTab(t)}
+                    className={`px-3 py-0.5 rounded-full cursor-pointer ${
+                      previewTab === t ? 'bg-[#FBFCF8] text-[#17271D] font-semibold shadow-xs' : 'text-[#5B665E] hover:text-[#17271D]'
+                    }`}
+                  >
+                    {t === 'rw' ? 'Kinyarwanda' : 'English'}
+                  </button>
+                ))}
               </div>
-            </div>
-
-            <div className="bg-[#EAEFE6] rounded-2xl p-3.5 border border-[rgba(31,74,52,0.12)] flex items-start gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0 text-[10px] font-bold">
+            }
+          >
+            <div className="bg-[#F4F6EF] rounded-2xl p-3.5 border border-[rgba(31,74,52,0.12)] flex items-start gap-2.5">
+              <div className="w-7 h-7 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0 text-[10px] font-semibold" aria-hidden="true">
                 IA
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[11px] font-semibold text-[#1F4A34] flex items-center justify-between gap-2">
+                <div className="text-[12px] font-semibold text-[#1F4A34] flex items-center justify-between gap-2">
                   <span>IHINGA AI · Musanze</span>
-                  <span className="text-[10px] text-[#5B665E] font-normal">Now</span>
+                  <span className="text-[11.5px] text-[#5B665E] font-normal">Now</span>
                 </div>
-                <p className="text-[12px] text-[#17271D] mt-1 leading-snug whitespace-pre-wrap">
-                  {previewTab === 'rw'
-                    ? messageRw.trim() ||
-                      "Ubutumwa buva ku muhinzi mukuru w'akarere ka Musanze: Reba ubutumwa bw'ibihe ku mbonezamubano ya IHINGA AI."
-                    : messageEn.trim() ||
-                      'Notice from the Musanze agricultural officer: check your IHINGA AI alerts for this week.'}
+                <p className={`text-[13px] mt-1 leading-snug whitespace-pre-wrap ${previewText ? 'text-[#17271D]' : 'text-[#5B665E] italic'}`}>
+                  {previewText || 'Your message will show here.'}
                 </p>
               </div>
             </div>
-          </div>
+            {missingLanguage && (
+              <p className="text-[12.5px] text-[#17271D] flex items-start gap-1.5">
+                <Info className="w-4 h-4 text-[#1F4A34] flex-shrink-0 mt-0.5" />
+                No {missingLanguage} text. Farmers who read {missingLanguage} get the other text.
+              </p>
+            )}
+          </Step>
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 md:p-5 border-t border-[rgba(31,74,52,0.10)] bg-[#F4F6EF]/50 flex items-center justify-between">
-          <div className="text-[11px] text-[#5B665E] flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-[#1F4A34]" />
-            <span>
-              Delivery breakdown: SMS {channelSplit.sms.toLocaleString('en-US')} · Voice{' '}
-              {channelSplit.voice.toLocaleString('en-US')} · In-app {channelSplit.inApp.toLocaleString('en-US')}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-full border border-[rgba(31,74,52,0.20)] text-[#5B665E] hover:text-[#17271D] hover:bg-white text-[12.5px] font-medium transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={isSendDisabled}
-              className={`px-5 py-2 rounded-full text-white text-[12.5px] font-semibold transition-all shadow-xs flex items-center gap-2 cursor-pointer active:scale-98 ${
-                isSendDisabled
-                  ? 'bg-[#1F4A34]/50 cursor-not-allowed opacity-60'
-                  : 'bg-[#1F4A34] hover:bg-[#2C6343]'
-              }`}
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Send message</span>
-            </button>
-          </div>
+        {/* Footer: closing with typed text asks first */}
+        <div className="p-4 md:p-5 border-t border-[rgba(31,74,52,0.10)] bg-[#F4F6EF]/50">
+          {confirmDiscard ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[13px] font-semibold text-[#17271D]">Close without sending? Your text will be lost.</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-autofocus
+                  onClick={() => setConfirmDiscard(false)}
+                  className="px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] cursor-pointer"
+                >
+                  Keep writing
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-full border border-[rgba(31,74,52,0.25)] text-[#17271D] hover:bg-white text-[13px] font-medium cursor-pointer"
+                >
+                  Close and lose text
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[12.5px] text-[#5B665E]">
+                {isSendDisabled ? 'Write the message in step 2 to send it.' : `Goes to ${audienceLabel}. You can undo for a few seconds.`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="px-4 py-2 rounded-full border border-[rgba(31,74,52,0.20)] text-[#5B665E] hover:text-[#17271D] hover:bg-white text-[13px] font-medium transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={isSendDisabled}
+                  className="px-5 py-2 rounded-full text-white text-[13px] font-semibold transition-all shadow-xs flex items-center gap-2 cursor-pointer active:scale-98 bg-[#1F4A34] hover:bg-[#2C6343] disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send to {reachedCount.toLocaleString('en-US')} farmers</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

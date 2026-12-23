@@ -5,15 +5,20 @@ import { MUSANZE_RECORD, MUSANZE_SECTORS_CELLS, ROLE_LABELS } from '../data/musa
 import { COOPERATIVE_OPTIONS, CROP_OPTIONS, maskPhone } from '../data/rwandaAdminData';
 import { PillSelect } from './PillSelect';
 import { TEXT_INPUT, Toggle } from './coop/CoopUi';
+import { DEFAULT_DISPLAY_PREFS, DisplayPrefs, PageHelp, Toast, ToastData, useDialog } from './a11y';
+import { OFFICER_HELP } from './officer/officerHelp';
 
 interface SettingsViewProps {
   settings: UserProfileSettings;
   onSaveSettings: (newSettings: UserProfileSettings) => void;
   onUnsavedStateChange: (hasUnsaved: boolean) => void;
   role?: AppRole;
+  /** Display settings (larger text, less motion, page help open): per tab, applied at once. */
+  displayPrefs?: DisplayPrefs;
+  onDisplayPrefsChange?: (prefs: DisplayPrefs) => void;
 }
 
-type SettingsTab = 'profile' | 'farm' | 'messages' | 'password';
+type SettingsTab = 'profile' | 'farm' | 'messages' | 'password' | 'display';
 
 const CARD = 'bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]';
 const LABEL = 'block text-[13px] text-[#5B665E] mb-1.5';
@@ -55,23 +60,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveSettings,
   onUnsavedStateChange,
   role = 'farmer',
+  displayPrefs = DEFAULT_DISPLAY_PREFS,
+  onDisplayPrefsChange,
 }) => {
   const isFarmer = role === 'farmer';
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
   const [formData, setFormData] = useState<UserProfileSettings>(initialSettings);
   const [hasChanges, setHasChanges] = useState(false);
   const [showSmsModal, setShowSmsModal] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const smsDialogRef = useDialog<HTMLDivElement>(showSmsModal, () => setShowSmsModal(false));
   const [newCrop, setNewCrop] = useState('');
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
-  };
+  const showToast = (msg: string) => setToast({ message: msg });
 
   const markChanged = (updated: UserProfileSettings) => {
     setFormData(updated);
@@ -138,22 +143,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ...(isFarmer ? [{ id: 'farm' as const, label: 'Farm' }] : []),
     { id: 'messages', label: 'Messages' },
     { id: 'password', label: 'Password' },
+    ...(onDisplayPrefsChange ? [{ id: 'display' as const, label: 'Display' }] : []),
   ];
 
   return (
     <div className="space-y-6 pb-24">
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-[#1F4A34] text-white text-[13px] font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 animate-in fade-in">
-          <Check className="w-4 h-4 text-[#E4ECDB]" strokeWidth={2} />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-      <div>
-        <h1 className="text-[24px] font-semibold text-[#17271D]">Settings</h1>
-        <p className="text-[13px] text-[#5B665E] mt-1">
-          {isFarmer ? 'Your details, your farm and how we reach you.' : 'Your details and how we reach you.'}
-        </p>
+      <div className="space-y-3">
+        <div>
+          <h1 className="text-[24px] font-semibold text-[#17271D]">Settings</h1>
+          <p className="text-[14px] text-[#5B665E] mt-1">
+            {isFarmer ? 'Your details, your farm and how we reach you.' : 'Your details, how we reach you and how the screen looks.'}
+          </p>
+        </div>
+        {!isFarmer && <PageHelp help={OFFICER_HELP.settings} />}
       </div>
 
       {/* Who is signed in */}
@@ -175,14 +179,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      <div className="inline-flex bg-[#F4F6EF] p-1 rounded-full border border-[rgba(31,74,52,0.08)]">
+      <div role="tablist" aria-label="Settings sections" className="inline-flex flex-wrap bg-[#F4F6EF] p-1 rounded-full border border-[rgba(31,74,52,0.08)]">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer ${
-              activeTab === tab.id ? 'bg-[#3E8E55] text-white shadow-xs' : 'text-[#5B665E] hover:text-[#17271D]'
+            className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer ${
+              activeTab === tab.id ? 'bg-[#1F4A34] text-white shadow-xs font-semibold' : 'text-[#5B665E] hover:text-[#17271D]'
             }`}
           >
             {tab.label}
@@ -454,17 +460,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
+      {/* DISPLAY: applied at once, kept on this computer tab only (W3C COGA: let people adapt the screen) */}
+      {activeTab === 'display' && onDisplayPrefsChange && (
+        <div className={`${CARD} space-y-1`}>
+          <p className="text-[13px] text-[#5B665E] pb-3 border-b border-[rgba(31,74,52,0.06)]">
+            These change the screen at once. No need to save.
+          </p>
+          {(
+            [
+              { key: 'largerText', title: 'Larger text', body: 'Makes text and buttons on the page bigger.' },
+              { key: 'lessMotion', title: 'Less motion', body: 'Stops sliding and fading when things open.' },
+              { key: 'helpOpen', title: 'Show page help open', body: 'Opens “How this page works” on every page.' },
+            ] as const
+          ).map((o) => (
+            <div key={o.key} className="flex items-center justify-between gap-4 py-3 border-b last:border-b-0 border-[rgba(31,74,52,0.06)]">
+              <div>
+                <span className="block text-[14px] font-semibold text-[#17271D]">{o.title}</span>
+                <span className="block text-[13px] text-[#5B665E]">{o.body}</span>
+              </div>
+              <Toggle
+                checked={displayPrefs[o.key]}
+                label={o.title}
+                onChange={(v) => onDisplayPrefsChange({ ...displayPrefs, [o.key]: v })}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
       {hasChanges && (
         <div className="fixed bottom-0 inset-x-0 bg-[#FBFCF8] border-t border-[rgba(31,74,52,0.15)] shadow-2xl p-4 z-30">
           <div className="max-w-4xl mx-auto flex items-center justify-between">
-            <span className="text-[13px] font-medium text-[#17271D]">You have unsaved changes</span>
+            <span className="text-[13px] font-medium text-[#17271D]" role="status">
+              You changed something. Save it, or discard to go back.
+            </span>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleCancelChanges}
                 className="px-5 py-2 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.20)] text-[13px] font-medium hover:bg-[#F4F6EF] cursor-pointer"
               >
-                Cancel
+                Discard
               </button>
               <button
                 type="button"
@@ -482,7 +518,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {showSmsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div onClick={() => setShowSmsModal(false)} className="fixed inset-0 bg-black/40 backdrop-blur-xs" />
-          <div className="relative bg-[#FBFCF8] rounded-[20px] max-w-md w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.12)] z-10 space-y-4">
+          <div ref={smsDialogRef} role="alertdialog" aria-modal="true" aria-label="Stop all SMS?" className="relative bg-[#FBFCF8] rounded-[20px] max-w-md w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.12)] z-10 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <h3 className="text-[18px] font-semibold text-[#17271D]">Stop all SMS?</h3>
               <button type="button" aria-label="Close" onClick={() => setShowSmsModal(false)} className="p-1 rounded-full text-[#5B665E] hover:bg-[#E4ECDB] cursor-pointer">
@@ -505,7 +541,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
               <button
                 type="button"
-                autoFocus
+                data-autofocus
                 onClick={() => setShowSmsModal(false)}
                 className="px-5 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-medium hover:bg-[#2C6343] shadow-xs cursor-pointer"
               >

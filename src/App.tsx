@@ -4,7 +4,8 @@
  */
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Check, Clock } from 'lucide-react';
+import { Clock } from 'lucide-react';
+import { DEFAULT_DISPLAY_PREFS, DisplayPrefs, PageHelpDefaultOpen, SkipLink, Toast, ToastData, useDialog } from './components/a11y';
 import {
   NavView,
   WarningItem,
@@ -182,7 +183,11 @@ export default function App() {
   const [drawerContent, setDrawerContent] = useState<DrawerContent>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // One toast at a time; it closes itself after enough time to read it (see Toast in a11y.tsx)
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const setToastMessage = (message: string | null, undo?: () => void) => setToast(message ? { message, undo } : null);
+  // Display settings (Settings → Display): per tab, not part of the shared store
+  const [displayPrefs, setDisplayPrefs] = useState<DisplayPrefs>(DEFAULT_DISPLAY_PREFS);
   const [hasUnsavedSettings, setHasUnsavedSettings] = useState(false);
 
   // Authentication & session state
@@ -412,6 +417,56 @@ export default function App() {
     setTimeoutCountdown(60);
     resetInactivityTimer();
   };
+
+  // Page name for the browser tab, the main landmark and screen readers (COGA: say where the user is)
+  const VIEW_TITLES: Record<NavView, string> = {
+    dashboard: 'Dashboard',
+    users: 'Users & access',
+    security: 'Security & audit',
+    data_sources: 'Data sources',
+    weather_data: 'Weather data',
+    processing: 'Data processing',
+    notifications: 'Notifications',
+    model_performance: 'Model performance',
+    field_data: 'Field data',
+    forecast: 'Risk forecast',
+    area: 'My area',
+    warnings: role === 'farmer' ? 'Alerts' : 'Warnings',
+    members: 'Members & groups',
+    messages: 'Messages',
+    meetings: 'Meetings',
+    training: 'Training',
+    calendar: 'My season plan',
+    recommendations: 'Advice',
+    settings: 'Settings',
+    observations: 'Observations',
+    reports: 'Reports',
+  } as Record<NavView, string>;
+  const pageTitle = role === 'farmer' && currentView === 'dashboard' ? 'Home' : VIEW_TITLES[currentView] || 'IHINGA AI';
+  const mainRef = useRef<HTMLElement>(null);
+  const firstViewRender = useRef(true);
+  useEffect(() => {
+    document.title = isAuthenticated ? `${pageTitle} · IHINGA AI` : 'IHINGA AI';
+  }, [pageTitle, isAuthenticated]);
+  // On a page change, start at the top and move focus to the page's heading, so keyboard and
+  // screen-reader users land on the new page instead of the menu item they pressed.
+  useEffect(() => {
+    if (firstViewRender.current) {
+      firstViewRender.current = false;
+      return;
+    }
+    const main = mainRef.current;
+    if (!main) return;
+    window.scrollTo({ top: 0 });
+    const h1 = main.querySelector<HTMLElement>('h1');
+    if (h1) {
+      if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
+      h1.focus({ preventScroll: true });
+    } else {
+      main.focus({ preventScroll: true });
+    }
+  }, [currentView, role]);
+  const timeoutDialogRef = useDialog<HTMLDivElement>(isTimeoutModalOpen, () => handleStaySignedIn());
 
   // =========================================================================
   // UNIFIED APPLICATION STORE (Each type of data appears exactly once)
@@ -975,7 +1030,6 @@ export default function App() {
     // The report form shows its own thank-you screen; say it once
     if (opts?.silent) return;
     setToastMessage('Observation sent');
-    setTimeout(() => setToastMessage(null), 3000);
   };
 
   // Timeline after a manual retry: saved when written, sent and received at NOW
@@ -1016,7 +1070,21 @@ export default function App() {
     });
 
     setToastMessage('Observation sent');
-    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // A review decision can be undone while its toast shows (W3C COGA: make mistakes easy to fix)
+  const toastWithReportUndo = (reportId: string, message: string) => {
+    const before = reports.find((r) => r.id === reportId);
+    if (!before) {
+      setToastMessage(message);
+      return;
+    }
+    setToastMessage(message, () => {
+      setReports((prev) => prev.map((r) => (r.id === reportId ? before : r)));
+      setDrawerContent((prev) => (prev && prev.type === 'observation' && prev.data.id === reportId ? { type: 'observation', data: before } : prev));
+      logAudit('Undid report decision', before.title);
+      setToastMessage(`Undone. ${before.farmer}'s report is back in To review.`);
+    });
   };
 
   const handleOfficerVerifyReport = (
@@ -1025,7 +1093,7 @@ export default function App() {
     _useForForecast: boolean = true
   ) => {
     const feedbackText =
-      feedbackMessage || 'Confirmed. Field report verified against Bisoke weather telemetry.';
+      feedbackMessage || 'Thank you. Your report matches what our weather stations measured.';
     const officerSignature = 'Claudine M., Agricultural Officer · Musanze';
 
     setReports((prev) =>
@@ -1082,8 +1150,7 @@ export default function App() {
     });
 
     logAudit('Verified report', reports.find((r) => r.id === reportId)?.title || reportId);
-    setToastMessage('Report verified · Farmer notified');
-    setTimeout(() => setToastMessage(null), 3000);
+    toastWithReportUndo(reportId, `Report verified. ${reports.find((r) => r.id === reportId)?.farmer ?? 'The farmer'} was told.`);
   };
 
   const handleOfficerAskMoreInfo = (reportId: string, feedbackMessage: string) => {
@@ -1136,8 +1203,7 @@ export default function App() {
       return prev;
     });
 
-    setToastMessage('Requested more info from farmer');
-    setTimeout(() => setToastMessage(null), 3000);
+    toastWithReportUndo(reportId, `Asked ${reports.find((r) => r.id === reportId)?.farmer ?? 'the farmer'} for more details.`);
   };
 
   const handleOfficerRejectReport = (reportId: string, reason: string) => {
@@ -1189,8 +1255,7 @@ export default function App() {
     });
 
     logAudit('Rejected report', reports.find((r) => r.id === reportId)?.title || reportId);
-    setToastMessage('Report rejected');
-    setTimeout(() => setToastMessage(null), 3000);
+    toastWithReportUndo(reportId, `Report rejected. ${reports.find((r) => r.id === reportId)?.farmer ?? 'The farmer'} got your reason.`);
   };
 
   // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
@@ -1317,10 +1382,7 @@ export default function App() {
   // =========================================================================
   // COOPERATIVE MUTATION HANDLERS (members, groups, meetings, sprayer bookings)
   // =========================================================================
-  const showToast = (msg: string, ms: number = 3000) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), ms);
-  };
+  const showToast = (msg: string) => setToastMessage(msg);
   const groupNameOf = (groupId: string) => coopGroupRecords.find((g) => g.id === groupId)?.name || '';
 
   const handleAddCoopMember = (farmer: RegisteredFarmer, groupId: string) => {
@@ -1779,7 +1841,6 @@ export default function App() {
     setDrawerContent(null);
     setIsTimeoutModalOpen(false);
     setToastMessage('Demo state reset to initial data');
-    setTimeout(() => setToastMessage(null), 3000);
   };
 
   // If not signed in, show split-screen Sign In View
@@ -1834,18 +1895,15 @@ export default function App() {
         {/* Floating demo control: only on the sign-in / sign-up screen (not on the landing page) */}
         {demoSwitcherSignedOut}
 
-        {toastMessage && (
-          <div className="fixed top-6 right-6 z-50 bg-[#1F4A34] text-white text-[13px] font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 animate-in fade-in">
-            <Check className="w-4 h-4 text-[#E4ECDB]" strokeWidth={2} />
-            <span>{toastMessage}</span>
-          </div>
-        )}
+        <Toast toast={toast} onDismiss={() => setToast(null)} className="top-6 right-6" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F6EF] text-[#17271D] flex relative">
+    <PageHelpDefaultOpen.Provider value={displayPrefs.helpOpen}>
+    <div className={`min-h-screen bg-[#F4F6EF] text-[#17271D] flex relative ${displayPrefs.lessMotion ? 'ihinga-less-motion' : ''}`}>
+      <SkipLink targetId="main-content" />
       {/* Sidebar - Desktop Layout Shell (220px) */}
       {previewMode === 'desktop' && (
         <Sidebar
@@ -1899,7 +1957,7 @@ export default function App() {
 
         {/* View Switcher: Mobile Frames vs Desktop Layout */}
         {previewMode === 'mobile_m1' || previewMode === 'mobile_m2' ? (
-          <main className="flex-1 p-4 md:p-8 flex items-center justify-center pb-32">
+          <main id="main-content" ref={mainRef} tabIndex={-1} aria-label={pageTitle} className="flex-1 p-4 md:p-8 flex items-center justify-center pb-32">
             <MobileFrame
               weatherSummary={farmerWeatherSummary}
               forecastSeries={farmerForecast}
@@ -1924,7 +1982,13 @@ export default function App() {
             />
           </main>
         ) : (
-          <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-[1240px] w-full mx-auto space-y-6 pb-32">
+          <main
+            id="main-content"
+            ref={mainRef}
+            tabIndex={-1}
+            aria-label={pageTitle}
+            className={`flex-1 p-4 md:p-6 lg:p-8 max-w-[1240px] w-full mx-auto space-y-6 pb-32 ${displayPrefs.largerText ? 'ihinga-larger-text' : ''}`}
+          >
             {/* View routing */}
             {currentView === 'dashboard' && role === 'admin' && (
               <AdminDashboardView
@@ -2054,7 +2118,10 @@ export default function App() {
                   onNavigateView={setCurrentView}
                   onShowToast={(msg) => {
                     setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
+                  }}
+                  onOpenReport={(id) => {
+                    setReviewReportId(id);
+                    setCurrentView('observations');
                   }}
                 />
               ) : role === 'cooperative' ? (
@@ -2066,7 +2133,6 @@ export default function App() {
                   }}
                   onShowToast={(msg) => {
                     setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
                   }}
                   onNavigateView={setCurrentView}
                   onOpenWarning={(id) => {
@@ -2194,7 +2260,6 @@ export default function App() {
                   onSaveRules={handleSaveRules}
                   onShowToast={(msg) => {
                     setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
                   }}
                 />
               ) : (
@@ -2305,6 +2370,8 @@ export default function App() {
                 settings={settingsForSignedIn}
                 onSaveSettings={handleSaveSettings}
                 onUnsavedStateChange={setHasUnsavedSettings}
+                displayPrefs={displayPrefs}
+                onDisplayPrefsChange={setDisplayPrefs}
               />
               )
             )}
@@ -2321,7 +2388,6 @@ export default function App() {
                   onRejectReport={handleOfficerRejectReport}
                   onShowToast={(msg) => {
                     setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
                   }}
                 />
               ) : (
@@ -2352,7 +2418,6 @@ export default function App() {
                   if (msg.startsWith('Downloaded ')) logAudit('Exported report', msg.replace('Downloaded ', ''));
                   if (msg.includes('PDF export')) logAudit('Exported report', 'PDF');
                   setToastMessage(msg);
-                  setTimeout(() => setToastMessage(null), 3000);
                 }}
               />
             )}
@@ -2360,13 +2425,8 @@ export default function App() {
         )}
       </div>
 
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-[#1F4A34] text-white text-[13px] font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 animate-in fade-in">
-          <Check className="w-4 h-4 text-[#E4ECDB]" strokeWidth={2} />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      {/* Toast notification (one at a time, closes itself once there was time to read it) */}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Floating Device Switcher with Segmented Role Switcher [Farmer] [Cooperative] [Officer], [Reset demo], and [Simulate timeout] */}
       <FloatingDeviceSwitcher
@@ -2396,11 +2456,12 @@ export default function App() {
         onSendMessage={(newMsg) => {
           setMessages((prev) => [newMsg, ...prev]);
           logAudit('Sent message', `${newMsg.sectors.join(', ')} · ${newMsg.recipientCount}`);
-          const split = newMsg.channelSplit;
-          setToastMessage(
-            `Sent to ${newMsg.recipientCount.toLocaleString('en-US')} farmers (SMS ${split.sms.toLocaleString('en-US')} · Voice ${split.voice.toLocaleString('en-US')} · In-app ${split.inApp.toLocaleString('en-US')})`
-          );
-          setTimeout(() => setToastMessage(null), 4000);
+          // Undo while the toast shows (W3C COGA: make mistakes easy to fix)
+          setToastMessage(`Message sent to ${newMsg.recipientCount.toLocaleString('en-US')} farmers.`, () => {
+            setMessages((prev) => prev.filter((m) => m.id !== newMsg.id));
+            logAudit('Cancelled message', `${newMsg.sectors.join(', ')} · ${newMsg.recipientCount}`);
+            setToastMessage('Message cancelled. Nobody received it.');
+          });
         }}
         audiences={broadcastAudiences}
         prefillAudience={messageComposerPrefill.audience}
@@ -2429,34 +2490,39 @@ export default function App() {
         onSubmitSuccess={(r) => handleSubmitObservation(r, { silent: true })}
       />
 
-      {/* Inactivity Timeout Modal (Officer 15 min, Farmer 60 min, or Simulated) */}
+      {/* Inactivity timeout: says why, how long is left and what to do; Escape or Enter keeps you signed in */}
       {isTimeoutModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-[420px] w-full p-6 sm:p-7 border border-[rgba(31,74,52,0.15)] shadow-2xl space-y-4">
+          <div
+            ref={timeoutDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="timeout-title"
+            aria-describedby="timeout-body"
+            className="bg-[#FBFCF8] rounded-[20px] max-w-[420px] w-full p-6 sm:p-7 border border-[rgba(31,74,52,0.15)] shadow-2xl space-y-4"
+          >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-[#E4ECDB] flex items-center justify-center text-[#1F4A34] flex-shrink-0">
                 <Clock className="w-5 h-5 text-[#1F4A34]" strokeWidth={2} />
               </div>
               <div>
-                <h3 className="text-[17px] font-bold text-[#17271D] leading-tight">
-                  You'll be signed out in {timeoutCountdown} seconds
-                </h3>
-                <p className="text-[12px] text-[#5B665E] mt-0.5">
-                  Due to inactivity, your secure session will expire soon.
+                <h2 id="timeout-title" className="text-[17px] font-semibold text-[#17271D] leading-tight">
+                  Are you still there?
+                </h2>
+                <p id="timeout-body" className="text-[13px] text-[#5B665E] mt-0.5">
+                  You have not used IHINGA AI for {Math.max(1, securitySettings.timeoutMinutes[role] - 1)} minutes. We sign you out in{' '}
+                  <span className="font-semibold text-[#17271D] tabular-nums" aria-live={timeoutCountdown % 15 === 0 ? 'polite' : 'off'}>
+                    {timeoutCountdown} seconds
+                  </span>{' '}
+                  to keep farmer data safe. Stay signed in to keep what you were doing.
                 </p>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] flex items-center justify-between text-[12px]">
-              <span className="text-[#5B665E]">Current account</span>
-              <span className="font-semibold text-[#17271D]">
-                {role === 'officer'
-                  ? 'Claudine Mukamana · Agricultural Officer'
-                  : role === 'admin' || role === 'researcher'
-                  ? `${accountName(currentAccountId)} · ${ROLE_LABELS[role]}`
-                  : role === 'cooperative'
-                  ? 'Aline Uwimana · Cooperative Leader'
-                  : 'Jean-Baptiste Ndayisaba · Farmer'}
+            <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] flex items-center justify-between gap-3 text-[12.5px]">
+              <span className="text-[#5B665E]">Signed in as</span>
+              <span className="font-semibold text-[#17271D] text-right">
+                {accountName(currentAccountId)} · {ROLE_LABELS[role]}
               </span>
             </div>
 
@@ -2464,14 +2530,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="px-4 py-2 rounded-full border border-[rgba(31,74,52,0.20)] text-[#5B665E] hover:text-[#17271D] hover:bg-[#F4F6EF] text-[12.5px] font-medium transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[rgba(31,74,52,0.20)] text-[#5B665E] hover:text-[#17271D] hover:bg-[#F4F6EF] text-[13px] font-medium transition-colors cursor-pointer"
               >
-                Sign out
+                Sign out now
               </button>
               <button
                 type="button"
+                data-autofocus
                 onClick={handleStaySignedIn}
-                className="px-5 py-2 rounded-full bg-[#1F4A34] text-white hover:bg-[#2C6343] text-[12.5px] font-semibold transition-all shadow-xs cursor-pointer active:scale-98"
+                className="px-5 py-2 rounded-full bg-[#1F4A34] text-white hover:bg-[#2C6343] text-[13px] font-semibold transition-all shadow-xs cursor-pointer active:scale-98"
               >
                 Stay signed in
               </button>
@@ -2480,5 +2547,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </PageHelpDefaultOpen.Provider>
   );
 }

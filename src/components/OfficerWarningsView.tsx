@@ -55,7 +55,10 @@ import {
   ruleImpact,
   formatDayShort,
   alertsHeroImg,
+  RISK_LEVEL_MEANING,
 } from '../data/musanzeData';
+import { PageHelp, useDialog } from './a11y';
+import { OFFICER_HELP } from './officer/officerHelp';
 import { CropAdviceModal } from './officer/CropAdviceModal';
 import { PlanAheadTab } from './officer/PlanAheadTab';
 import { DateTimeRangePicker } from './DateTimeRangePicker';
@@ -89,14 +92,11 @@ interface OfficerWarningsViewProps {
 }
 
 const PREFILL_MESSAGES: Record<string, string> = {
-  'Excess rain':
-    'Excessive rain forecasted: 48 mm peak expected. Clear drainage furrows, inspect terrace bunds, and postpone spraying until dry.',
-  'Dry spell':
-    'Dry spell conditions expected for next 7 days. Mulch potato mounds and hold unshaded sowing to preserve soil moisture.',
-  Temperature:
-    'Temperature anomaly alert: temperatures expected 3°C above seasonal normal. Monitor vulnerable crops for heat stress.',
-  'Pest / disease':
-    'Late blight threat elevated due to prolonged humidity. Inspect lower leaves for water-soaked dark spots and prepare fungicide.',
+  // Plain words farmers can act on (W3C COGA: clear language); the officer edits them in the form
+  'Excess rain': 'Heavy rain is coming. Clear water channels. Do not spray until it is dry.',
+  'Dry spell': 'Dry days are coming. Cover the soil around plants. Wait to plant open fields.',
+  Temperature: 'Hot days are coming. Shade young plants. Check the soil every day.',
+  'Pest / disease': 'Potato blight can spread in this damp weather. Check the lower leaves for dark spots.',
 };
 
 /** A numbered step header inside the issue form. */
@@ -335,6 +335,38 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
     onShowToast(`Warning issued to ${farmersReachedCount.toLocaleString()} farmers`);
   };
 
+  // Why Send is off, said next to the button (W3C COGA: tell users how to fix a problem)
+  const sendBlockers: string[] = [
+    ...(!warningTitle.trim() ? ['Write a title in step 1.'] : []),
+    ...(selectedSectors.length === 0 ? ['Pick at least one sector in step 2.'] : []),
+    ...(!timeframeValid ? ['Make the end time later than the start in step 2.'] : []),
+    ...(!messageEn.trim() && !messageRw.trim() ? ['Write the message in step 3.'] : []),
+    ...(!channels.sms && !channels.voice && !channels.inApp ? ['Pick at least one way to send in step 4.'] : []),
+  ];
+  // Closing the form after changing it asks first, so work is not lost by mistake
+  const [issueTouched, setIssueTouched] = useState(false);
+  const [confirmCloseIssue, setConfirmCloseIssue] = useState(false);
+  useEffect(() => {
+    if (isIssueModalOpen) {
+      setIssueTouched(false);
+      setConfirmCloseIssue(false);
+    }
+  }, [isIssueModalOpen]);
+  const requestCloseIssue = () => {
+    if (issueTouched && !confirmCloseIssue) {
+      setConfirmCloseIssue(true);
+      return;
+    }
+    setIsIssueModalOpen(false);
+  };
+  const issueDialogRef = useDialog<HTMLDivElement>(
+    isIssueModalOpen,
+    confirmCloseIssue ? () => setConfirmCloseIssue(false) : requestCloseIssue
+  );
+  const editDialogRef = useDialog<HTMLDivElement>(!!editingWarning, () => setEditingWarning(null));
+  const endDialogRef = useDialog<HTMLDivElement>(!!warningToEnd, () => setWarningToEnd(null));
+  const historyDialogRef = useDialog<HTMLDivElement>(!!selectedHistoryItem, () => setSelectedHistoryItem(null));
+
   const handleConfirmEndWarning = () => {
     if (!warningToEnd) return;
     onEndWarning(warningToEnd.id);
@@ -430,6 +462,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               : 'Every sector the forecast puts at Watch or above is already warned.'}{' '}
             Issue warnings, follow who has seen them, and set the rules that raise them.
           </p>
+          <PageHelp help={OFFICER_HELP.warnings} tone="dark" />
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button
               onClick={() => {
@@ -458,10 +491,13 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* ========================================================================= */}
       {/* SEGMENTED CONTROL: [Active (X)] [History] [Thresholds & rules] */}
       {/* ========================================================================= */}
-      <div className="flex items-center bg-[#FBFCF8] p-1 rounded-full border border-[rgba(31,74,52,0.12)] w-fit shadow-xs">
+      <div className="space-y-2">
+      <div role="tablist" aria-label="Warnings pages" className="flex flex-wrap items-center bg-[#FBFCF8] p-1 rounded-full border border-[rgba(31,74,52,0.12)] w-fit shadow-xs">
         <button
+          role="tab"
+          aria-selected={activeTab === 'active'}
           onClick={() => setActiveTab('active')}
-          className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'active'
               ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
               : 'text-[#5B665E] hover:text-[#17271D]'
@@ -472,8 +508,10 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'history'}
           onClick={() => setActiveTab('history')}
-          className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'history'
               ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
               : 'text-[#5B665E] hover:text-[#17271D]'
@@ -484,8 +522,10 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'thresholds'}
           onClick={() => setActiveTab('thresholds')}
-          className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'thresholds'
               ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
               : 'text-[#5B665E] hover:text-[#17271D]'
@@ -496,8 +536,10 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'plan'}
           onClick={() => setActiveTab('plan')}
-          className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'plan'
               ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
               : 'text-[#5B665E] hover:text-[#17271D]'
@@ -506,6 +548,17 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
           <CalendarClock className="w-3.5 h-3.5" strokeWidth={1.75} />
           <span>Plan ahead ({planAheadItems.length})</span>
         </button>
+      </div>
+      {/* One line on what the open tab is for */}
+      <p className="text-[13px] text-[#5B665E] pl-1">
+        {activeTab === 'active'
+          ? 'Warnings farmers are getting now. Open one to see who has seen it, add crop advice or end it.'
+          : activeTab === 'history'
+          ? 'Ended warnings, and whether what they warned about really happened.'
+          : activeTab === 'thresholds'
+          ? 'The numbers that make IHINGA AI suggest a warning. Changes show their effect before you save.'
+          : 'Season tasks for farmers, grouped by when they are due.'}
+      </p>
       </div>
 
       {/* ========================================================================= */}
@@ -518,7 +571,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               <ShieldAlert className="w-10 h-10 text-[#3E8E55] mx-auto mb-2 opacity-60" />
               <h3 className="text-[16px] font-semibold text-[#17271D]">No active warnings</h3>
               <p className="text-[13px] mt-1">
-                All early hazard advisories in Musanze District are currently closed.
+                Farmers in Musanze have no warning right now. Issue one from the top of this page.
               </p>
             </div>
           ) : (
@@ -960,29 +1013,40 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* ISSUE WARNING MODAL */}
       {/* ========================================================================= */}
       {isIssueModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in"
-        >
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-2xl w-full shadow-2xl border border-[rgba(31,74,52,0.15)] max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in">
+          <div
+            ref={issueDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="issue-warning-title"
+            className="bg-[#FBFCF8] rounded-[20px] max-w-2xl w-full shadow-2xl border border-[rgba(31,74,52,0.15)] max-h-[90vh] overflow-y-auto"
+          >
             {/* Header: what this form does */}
             <div className="sticky top-0 z-10 bg-[#FBFCF8] px-6 md:px-8 pt-6 pb-3 flex items-center justify-between border-b border-[rgba(31,74,52,0.08)]">
               <div>
-                <h2 className="text-[20px] font-semibold text-[#17271D]">Issue early warning</h2>
+                <h2 id="issue-warning-title" className="text-[20px] font-semibold text-[#17271D]">Issue early warning</h2>
                 <p className="text-[13px] text-[#5B665E]">
                   Tell farmers in the chosen sectors what is coming and what to do. Four short steps.
                 </p>
               </div>
               <button
-                onClick={() => setIsIssueModalOpen(false)}
+                type="button"
+                aria-label="Close"
+                onClick={requestCloseIssue}
                 className="w-8 h-8 rounded-full bg-[#F4F6EF] flex items-center justify-center text-[#5B665E] hover:text-[#17271D] hover:bg-[#E4ECDB] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSendWarning} className="space-y-4 px-6 md:px-8 pt-4">
+            <form
+              onSubmit={handleSendWarning}
+              onChangeCapture={() => setIssueTouched(true)}
+              onClickCapture={(e) => {
+                if ((e.target as HTMLElement).closest('[data-form-field]')) setIssueTouched(true);
+              }}
+              className="space-y-4 px-6 md:px-8 pt-4"
+            >
               {/* Duplicate check inline notice */}
               {duplicateWarning && duplicateSector && (
                 <div className="p-3.5 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.20)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12.5px] animate-in fade-in">
@@ -1009,15 +1073,16 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
 
               {/* Title field (Required, prefilled from risk type + first sector) */}
               <div>
-                <label className="block text-[12px] font-semibold text-[#5B665E] mb-1.5">
-                  Title <span className="text-[#17271D]">*</span>
+                <label htmlFor="warning-title" className="block text-[12.5px] font-semibold text-[#17271D] mb-1.5">
+                  Title <span className="font-normal text-[#5B665E]">(required)</span>
                 </label>
                 <input
+                  id="warning-title"
                   type="text"
                   required
                   value={warningTitle}
                   onChange={(e) => setWarningTitle(e.target.value)}
-                  placeholder="e.g. Excess rain — Muhoza"
+                  placeholder="For example: Excess rain — Muhoza"
                   className="w-full px-3 py-2 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34]"
                 />
               </div>
@@ -1025,18 +1090,19 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               {/* Row 1: Risk Type Custom Pill Selector & Severity Level */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#5B665E] mb-1.5">
+                  <span id="risk-type-label" className="block text-[12.5px] font-semibold text-[#17271D] mb-1.5">
                     Risk type
-                  </label>
+                  </span>
                   {/* Custom pill selector (no native select): built-in types + types added by officers */}
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.12)]">
+                  <div data-form-field role="group" aria-labelledby="risk-type-label" className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.12)]">
                     {riskTypes.map((t) => (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => handleRiskTypeChange(t.name)}
+                        aria-pressed={riskType === t.name}
                         title={`${RISK_TYPE_GROUP_LABELS[t.group]}${t.isCustom ? ' · added by an officer' : ''}`}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-medium transition-all text-center cursor-pointer ${
+                        className={`px-2 py-1.5 rounded-lg text-[12.5px] font-medium transition-all text-center cursor-pointer ${
                           riskType === t.name
                             ? 'bg-[#1F4A34] text-white font-semibold shadow-xs'
                             : 'bg-white text-[#17271D] hover:bg-[#E4ECDB] border border-[rgba(31,74,52,0.08)]'
@@ -1049,7 +1115,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsAddingType(true)}
-                        className="px-2 py-1.5 rounded-lg text-[11px] font-medium text-center cursor-pointer bg-white text-[#1F4A34] border border-dashed border-[#1F4A34]/40 hover:bg-[#E4ECDB] flex items-center justify-center gap-1"
+                        className="px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-center cursor-pointer bg-white text-[#1F4A34] border border-dashed border-[#1F4A34]/40 hover:bg-[#E4ECDB] flex items-center justify-center gap-1"
                       >
                         <Plus className="w-3 h-3" strokeWidth={2} />
                         <span>Add risk type</span>
@@ -1057,7 +1123,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     )}
                   </div>
                   {selectedRiskType && (
-                    <p className="mt-1.5 text-[11.5px] text-[#5B665E]">
+                    <p className="mt-1.5 text-[12.5px] text-[#5B665E]">
                       {RISK_TYPE_GROUP_LABELS[selectedRiskType.group]} ·{' '}
                       {selectedRiskType.group === 'weather'
                         ? 'raises sector climate risk'
@@ -1075,7 +1141,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                           type="text"
                           value={newTypeName}
                           onChange={(e) => setNewTypeName(e.target.value)}
-                          placeholder="e.g. Hail"
+                          placeholder="For example: Hail"
                           className="w-full h-9 px-3 rounded-full bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D] focus:outline-hidden focus:border-[#1F4A34]"
                         />
                         {newTypeError && <p className="mt-1 text-[11.5px] text-[#17271D] font-medium">{newTypeError}</p>}
@@ -1127,16 +1193,17 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#5B665E] mb-1.5">
+                  <span id="warning-level-label" className="block text-[12.5px] font-semibold text-[#17271D] mb-1.5">
                     Level
-                  </label>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  </span>
+                  <div data-form-field role="group" aria-labelledby="warning-level-label" aria-describedby="warning-level-meaning" className="grid grid-cols-4 gap-1.5">
                     {(['Low', 'Watch', 'High', 'Critical'] as RiskLevel[]).map((lvl) => (
                       <button
                         key={lvl}
                         type="button"
                         onClick={() => setLevel(lvl)}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        aria-pressed={level === lvl}
+                        className={`py-1.5 px-2 rounded-lg text-[12.5px] font-semibold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
                           level === lvl
                             ? 'bg-[#1F4A34] text-white border-[#1F4A34] shadow-xs'
                             : 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.15)] hover:border-[#1F4A34]'
@@ -1157,6 +1224,10 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       </button>
                     ))}
                   </div>
+                  {/* What the chosen level means, so the officer does not have to remember it */}
+                  <p id="warning-level-meaning" className="mt-1.5 text-[12.5px] text-[#17271D]">
+                    <span className="font-semibold">{level}:</span> {RISK_LEVEL_MEANING[level]}
+                  </p>
                 </div>
               </div>
 
@@ -1165,13 +1236,14 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               {/* Sectors Multi-Select */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[12px] font-semibold text-[#5B665E]">
+                  <span id="warning-sectors-label" className="text-[12.5px] font-semibold text-[#17271D]">
                     Affected sectors
-                  </label>
+                  </span>
                   <button
                     type="button"
+                    data-form-field
                     onClick={handleSelectAllSectors}
-                    className="text-[11.5px] font-medium text-[#1F4A34] hover:underline cursor-pointer"
+                    className="text-[12.5px] font-medium text-[#1F4A34] hover:underline cursor-pointer"
                   >
                     {selectedSectors.length === sectorNames.length
                       ? 'Deselect all'
@@ -1179,7 +1251,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-3 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.08)]">
+                <div data-form-field role="group" aria-labelledby="warning-sectors-label" className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-3 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.08)]">
                   {sectorRegister.map((sec) => {
                     const isSelected = selectedSectors.includes(sec.sector);
                     return (
@@ -1187,7 +1259,9 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                         key={sec.sector}
                         type="button"
                         onClick={() => handleToggleSector(sec.sector)}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all text-center cursor-pointer ${
+                        aria-pressed={isSelected}
+                        aria-label={`${sec.sector}, ${sec.farmers} farmers${(forecastLevelBySector[sec.sector] ?? 'Low') !== 'Low' ? `, forecast ${forecastLevelBySector[sec.sector]}` : ''}`}
+                        className={`py-1.5 px-2 rounded-lg text-[12px] font-medium transition-all text-center cursor-pointer ${
                           isSelected
                             ? 'bg-[#1F4A34] text-white font-semibold shadow-xs'
                             : 'bg-white text-[#17271D] border border-[rgba(31,74,52,0.10)] hover:bg-[#E4ECDB]'
@@ -1209,7 +1283,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                 </div>
 
                 {/* Live farmers count line */}
-                <div className="mt-1.5 flex items-center justify-between text-[12px]">
+                <div className="mt-1.5 flex items-center justify-between text-[12.5px]" aria-live="polite">
                   <span className="text-[#1F4A34] font-semibold">
                     Will reach {farmersReachedCount.toLocaleString()} farmers
                   </span>
@@ -1220,7 +1294,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               </div>
 
               {/* Starts / Ends picked, timeframe text built from them */}
-              <div>
+              <div data-form-field>
                 <DateTimeRangePicker
                   start={startsAt}
                   end={endsAt}
@@ -1238,44 +1312,46 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[12px] font-semibold text-[#5B665E]">
-                      Message (English)
+                    <label htmlFor="warning-message-en" className="text-[12.5px] font-semibold text-[#17271D]">
+                      Message in English
                     </label>
                     <span
-                      className={`text-[11px] ${
+                      className={`text-[12px] tabular-nums ${
                         messageEn.length > 160 ? 'text-[#17271D] font-bold underline' : 'text-[#5B665E]'
                       }`}
                     >
-                      {messageEn.length}/160
+                      {messageEn.length} of 160{messageEn.length > 160 ? ` · goes as ${Math.ceil(messageEn.length / 160)} SMS` : ''}
                     </span>
                   </div>
                   <textarea
+                    id="warning-message-en"
                     rows={3}
                     value={messageEn}
                     onChange={(e) => setMessageEn(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-none"
-                    placeholder="Enter English SMS message"
+                    className="w-full p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-y"
+                    placeholder="Write the message"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[12px] font-semibold text-[#5B665E]">
-                      Message (Kinyarwanda)
+                    <label htmlFor="warning-message-rw" className="text-[12.5px] font-semibold text-[#17271D]">
+                      Message in Kinyarwanda
                     </label>
                     <span
-                      className={`text-[11px] ${
+                      className={`text-[12px] tabular-nums ${
                         messageRw.length > 160 ? 'text-[#17271D] font-bold underline' : 'text-[#5B665E]'
                       }`}
                     >
-                      {messageRw.length}/160
+                      {messageRw.length} of 160{messageRw.length > 160 ? ` · goes as ${Math.ceil(messageRw.length / 160)} SMS` : ''}
                     </span>
                   </div>
                   <textarea
+                    id="warning-message-rw"
                     rows={3}
                     value={messageRw}
                     onChange={(e) => setMessageRw(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-none"
+                    className="w-full p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-y"
                     placeholder="Write the Kinyarwanda message"
                   />
                 </div>
@@ -1283,30 +1359,36 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
 
               {/* Recommended Actions (up to 3) */}
               <div>
-                <label className="block text-[12px] font-semibold text-[#5B665E] mb-1.5">
-                  Recommended actions for farmers (up to 3)
-                </label>
+                <span id="warning-actions-label" className="block text-[12.5px] font-semibold text-[#17271D] mb-1.5">
+                  Steps for farmers <span className="font-normal text-[#5B665E]">(up to 3, at most 10 words each)</span>
+                </span>
                 <div className="space-y-2">
                   <input
                     type="text"
                     value={action1}
                     onChange={(e) => setAction1(e.target.value)}
-                    placeholder="Action 1"
-                    className="w-full px-3 py-1.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D]"
+                    placeholder="Step 1"
+                    aria-label="Step 1 for farmers"
+                    aria-describedby="warning-actions-label"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D]"
                   />
                   <input
                     type="text"
                     value={action2}
                     onChange={(e) => setAction2(e.target.value)}
-                    placeholder="Action 2"
-                    className="w-full px-3 py-1.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D]"
+                    placeholder="Step 2"
+                    aria-label="Step 2 for farmers"
+                    aria-describedby="warning-actions-label"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D]"
                   />
                   <input
                     type="text"
                     value={action3}
                     onChange={(e) => setAction3(e.target.value)}
-                    placeholder="Action 3"
-                    className="w-full px-3 py-1.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D]"
+                    placeholder="Step 3"
+                    aria-label="Step 3 for farmers"
+                    aria-describedby="warning-actions-label"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D]"
                   />
                 </div>
               </div>
@@ -1315,7 +1397,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
 
               {/* Channels checkboxes */}
               <div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div role="group" aria-label="Ways to send" className="flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.15)] text-[13px] font-medium text-[#17271D] cursor-pointer hover:bg-[#E4ECDB]">
                     <input
                       type="checkbox"
@@ -1332,7 +1414,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       onChange={(e) => setChannels({ ...channels, voice: e.target.checked })}
                       className="rounded-sm text-[#1F4A34] focus:ring-[#1F4A34]"
                     />
-                    <span>Voice</span>
+                    <span>Voice call</span>
                   </label>
                   <label className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.15)] text-[13px] font-medium text-[#17271D] cursor-pointer hover:bg-[#E4ECDB]">
                     <input
@@ -1341,16 +1423,16 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       onChange={(e) => setChannels({ ...channels, inApp: e.target.checked })}
                       className="rounded-sm text-[#1F4A34] focus:ring-[#1F4A34]"
                     />
-                    <span>In-app</span>
+                    <span>In the app</span>
                   </label>
                 </div>
               </div>
 
               {/* SMS Preview Bubble */}
               <div>
-                <label className="block text-[12px] font-semibold text-[#5B665E] mb-1">
+                <span className="block text-[12.5px] font-semibold text-[#17271D] mb-1">
                   What farmers will get
-                </label>
+                </span>
                 <div className="p-3.5 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.10)] flex items-start gap-2.5">
                   <MessageSquare className="w-4 h-4 text-[#1F4A34] mt-0.5 flex-shrink-0" />
                   <div className="flex-1 bg-white p-3 rounded-xl border border-[rgba(31,74,52,0.08)] shadow-2xs space-y-1.5 text-[12.5px]">
@@ -1358,7 +1440,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[level] }} />
                       IHINGA AI · {warningTitle || 'Warning'}
                     </span>
-                    <p className="text-[#17271D]">{messageEn || 'No message entered yet.'}</p>
+                    <p className={messageEn || messageRw ? 'text-[#17271D]' : 'text-[#5B665E] italic'}>{messageEn || messageRw || 'Your message will show here.'}</p>
                     {[action1, action2, action3].filter((a) => a.trim()).length > 0 && (
                       <ol className="list-decimal pl-4 text-[#17271D] space-y-0.5">
                         {[action1, action2, action3]
@@ -1394,21 +1476,52 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     </button>
                   </div>
                 )}
+                {!duplicateWarning && sendBlockers.length > 0 && !confirmCloseIssue && (
+                  <div className="sm:mr-auto text-[12.5px] text-[#17271D]" role="status">
+                    <span className="font-semibold">To send: </span>
+                    {sendBlockers.join(' ')}
+                  </div>
+                )}
+                {confirmCloseIssue ? (
+                  <div role="alert" className="w-full flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[13px] font-semibold text-[#17271D]">Close without sending? Your changes will be lost.</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-autofocus
+                        onClick={() => setConfirmCloseIssue(false)}
+                        className="px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] cursor-pointer"
+                      >
+                        Keep editing
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsIssueModalOpen(false)}
+                        className="px-4 py-2 rounded-full border border-[rgba(31,74,52,0.25)] text-[#17271D] hover:bg-white text-[13px] font-medium cursor-pointer"
+                      >
+                        Close and lose changes
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                <>
                 <button
                   type="button"
-                  onClick={() => setIsIssueModalOpen(false)}
-                  className="px-4 py-2 whitespace-nowrap rounded-full bg-[#F4F6EF] text-[#5B665E] hover:text-[#17271D] text-[12.5px] font-medium transition-colors cursor-pointer"
+                  onClick={requestCloseIssue}
+                  className="px-4 py-2 whitespace-nowrap rounded-full bg-[#F4F6EF] text-[#5B665E] hover:text-[#17271D] text-[13px] font-medium transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={selectedSectors.length === 0 || !warningTitle.trim() || !!duplicateWarning || !timeframeValid}
+                  disabled={sendBlockers.length > 0 || !!duplicateWarning}
                   title={duplicateWarning ? `${duplicateSector} already has an active ${riskType} warning` : undefined}
                   className="px-6 py-2 whitespace-nowrap rounded-full bg-[#1F4A34] text-white text-[12.5px] font-medium hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Send to {farmersReachedCount.toLocaleString()} farmers
                 </button>
+                </>
+                )}
               </div>
             </form>
           </div>
@@ -1419,17 +1532,21 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* EDIT WARNING MODAL */}
       {/* ========================================================================= */}
       {editingWarning && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in"
-        >
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.15)] space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit warning: ${editingWarning.title}`}
+            className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.15)] space-y-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
               <h3 className="text-[18px] font-semibold text-[#17271D]">
                 Edit warning: {editingWarning.title}
               </h3>
               <button
+                type="button"
+                aria-label="Close"
                 onClick={() => setEditingWarning(null)}
                 className="w-8 h-8 rounded-full bg-[#F4F6EF] flex items-center justify-center text-[#5B665E] hover:text-[#17271D]"
               >
@@ -1540,36 +1657,43 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* END WARNING CONFIRM DIALOG */}
       {/* ========================================================================= */}
       {warningToEnd && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in"
-        >
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-md w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.15)] space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in">
+          <div
+            ref={endDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="end-warning-title"
+            aria-describedby="end-warning-body"
+            className="bg-[#FBFCF8] rounded-[20px] max-w-md w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.15)] space-y-4"
+          >
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-[#C93B3B]/15 flex items-center justify-center flex-shrink-0 text-[#C93B3B]">
-                <AlertTriangle className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] flex items-center justify-center flex-shrink-0 text-[#1F4A34]">
+                <AlertTriangle className="w-5 h-5" strokeWidth={1.5} />
               </div>
               <div>
-                <h3 className="text-[17px] font-semibold text-[#17271D]">
-                  End warning: {warningToEnd.title}?
+                <h3 id="end-warning-title" className="text-[17px] font-semibold text-[#17271D]">
+                  End “{warningToEnd.title}”?
                 </h3>
-                <p className="text-[12px] text-[#5B665E] mt-0.5">
-                  This warning will be deactivated and moved to History. Farmers in {warningToEnd.affectedArea} will no longer see it as active.
+                <p id="end-warning-body" className="text-[13px] text-[#5B665E] mt-0.5">
+                  Farmers in {warningToEnd.affectedArea} stop seeing it, and its crop advice is hidden. It moves to History.
+                  {warningToEnd.riskGroup !== 'pest_disease' ? ' Sector climate risk goes back to the forecast.' : ''}
                 </p>
               </div>
             </div>
 
             <div className="pt-2 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-end gap-2.5">
               <button
+                type="button"
+                data-autofocus
                 onClick={() => setWarningToEnd(null)}
-                className="px-4 py-2 rounded-full bg-[#F4F6EF] text-[#5B665E] hover:text-[#17271D] text-[12.5px] font-medium transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-full bg-white border border-[#1F4A34]/40 text-[#1F4A34] hover:bg-[#E4ECDB] text-[13px] font-semibold transition-colors cursor-pointer"
               >
-                Cancel
+                Keep it active
               </button>
               <button
+                type="button"
                 onClick={handleConfirmEndWarning}
-                className="px-4 py-2 rounded-full bg-[#C93B3B] text-white text-[12.5px] font-medium hover:bg-[#B32D2D] transition-colors shadow-xs cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] transition-colors shadow-xs cursor-pointer"
               >
                 End warning
               </button>
@@ -1583,12 +1707,14 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* ========================================================================= */}
       {selectedHistoryItem && (
         <div
-          role="dialog"
-          aria-modal="true"
           className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in"
           onClick={() => setSelectedHistoryItem(null)}
         >
           <div
+            ref={historyDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedHistoryItem.title}
             className="w-full max-w-md bg-[#FBFCF8] h-full shadow-2xl p-6 flex flex-col justify-between overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >

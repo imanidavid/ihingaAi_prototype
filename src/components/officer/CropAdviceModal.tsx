@@ -91,7 +91,7 @@ export const CropAdviceModal: React.FC<{
         <PillSelect label="Crop" value={crop} onChange={setCrop} options={ADVICE_CROPS.map((c) => ({ value: c, label: c }))} />
         <label className="block">
           <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">When</span>
-          <input value={timing} onChange={(e) => setTiming(e.target.value)} placeholder="e.g. Before Tue 14:00" className={TEXT_INPUT} />
+          <input value={timing} onChange={(e) => setTiming(e.target.value)} placeholder="For example: Before Tue 14:00" className={TEXT_INPUT} />
         </label>
       </div>
 
@@ -125,12 +125,12 @@ export const CropAdviceModal: React.FC<{
             {words}/{MAX_TITLE_WORDS} words
           </span>
         </span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Cover seed potatoes before the rain" className={TEXT_INPUT} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: Cover seed potatoes before the rain" className={TEXT_INPUT} />
       </label>
 
       <label className="block">
         <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Why (one line)</span>
-        <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Wet seed rots in two days." className={TEXT_INPUT} />
+        <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: Wet seed rots in two days." className={TEXT_INPUT} />
       </label>
 
       <div>

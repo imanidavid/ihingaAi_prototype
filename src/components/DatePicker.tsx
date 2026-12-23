@@ -80,7 +80,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((o) => !o)}
-        onKeyDown={(e) => e.key === 'Escape' && setIsOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && isOpen) {
+            e.preventDefault();
+            setIsOpen(false);
+          }
+        }}
         className={`w-full h-11 px-4 rounded-full border bg-white flex items-center justify-between gap-2 text-left text-[13px] tabular-nums cursor-pointer transition-colors ${
           isOpen ? 'border-[#1F4A34] ring-1 ring-[#1F4A34]' : 'border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
         }`}
@@ -93,7 +98,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         <div
           role="dialog"
           aria-label="Choose a date"
-          onKeyDown={(e) => e.key === 'Escape' && setIsOpen(false)}
+          onKeyDown={(e) => {
+          if (e.key === 'Escape' && isOpen) {
+            e.preventDefault();
+            setIsOpen(false);
+          }
+        }}
           className="absolute z-30 mt-1.5 w-[280px] bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.10)] shadow-[0_8px_24px_rgba(31,74,52,0.12)] p-3"
         >
           <div className="flex items-center justify-between mb-2">

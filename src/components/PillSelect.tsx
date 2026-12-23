@@ -78,6 +78,7 @@ export const PillSelect: React.FC<PillSelectProps> = ({
     }
     if (!isOpen) return;
     if (e.key === 'Escape') {
+      e.preventDefault();
       setIsOpen(false);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();

@@ -43,3 +43,43 @@
 .leaflet-tooltip.ihinga-count-label::before {
   display: none;
 }
+
+/* ----------------------------------------------------------------------------
+   Cognitive accessibility (W3C COGA) — see src/components/a11y.tsx
+   ---------------------------------------------------------------------------- */
+
+/* Always show where the keyboard is (COGA 5: help users focus). Forest ring, never a risk colour. */
+:where(a, button, input, textarea, select, summary, [role="button"], [role="tab"], [role="switch"], [tabindex]):focus-visible {
+  outline: 2px solid #1F4A34;
+  outline-offset: 2px;
+}
+/* On the dark hero bands the ring is light so it stays visible */
+.bg-\[\#1F4A34\] :where(a, button, [role="button"], [tabindex]):focus-visible,
+[class*="from-[#1F4A34]"] :where(a, button, [role="button"], [tabindex]):focus-visible {
+  outline-color: #E4ECDB;
+}
+/* The main area and headings take focus on page change without a ring */
+:where(main, h1, h2)[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Less motion: the system setting, or Settings → Display → Less motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.ihinga-less-motion *, .ihinga-less-motion *::before, .ihinga-less-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Larger text: Settings → Display → Larger text (every size in this app is in px, so the shell is zoomed) */
+.ihinga-larger-text {
+  zoom: 1.15;
+}
