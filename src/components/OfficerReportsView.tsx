@@ -27,6 +27,7 @@ import {
   SectorRegisterEntry,
 } from '../types';
 import {
+  CROP_LOSS_ILLUSTRATIVE,
   INITIAL_GENERATED_REPORTS,
   INITIAL_SCHEDULED_REPORTS,
 } from '../data/reportsModuleData';
@@ -39,6 +40,10 @@ import {
   warningCoversSector,
   NOW,
   parseDMY,
+  reportsThisSeason,
+  LOW_RESPONSE_PCT,
+  RISK_LEVEL_COLORS,
+  OFFICER_DATA,
 } from '../data/musanzeData';
 
 interface OfficerReportsViewProps {
@@ -203,7 +208,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
   const [schedFrequency, setSchedFrequency] = useState('Every Monday 07:00');
   const [schedFormat, setSchedFormat] = useState<'PDF' | 'Excel' | 'PDF + Excel'>('PDF');
   const [schedRecipients, setSchedRecipients] = useState<{ name: string; email: string }[]>([
-    { name: 'Director of Agriculture, Musanze District', email: 'agri.dir@musanze.gov.rw' },
+    { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
   ]);
   const [newRecipientName, setNewRecipientName] = useState('');
   const [newRecipientEmail, setNewRecipientEmail] = useState('');
@@ -212,9 +217,9 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
   const [sendRecipients, setSendRecipients] = useState<
     { name: string; email: string; selected: boolean }[]
   >([
-    { name: 'Director of Agriculture, Musanze District', email: 'agri.dir@musanze.gov.rw', selected: true },
-    { name: 'RAB Northern Zone', email: 'rab.north@rab.gov.rw', selected: true },
-    { name: 'Executive Secretary, Musanze District', email: 'es@musanze.gov.rw', selected: false },
+    { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo', selected: true },
+    { name: 'Partner extension team (demo)', email: 'extension.partner@ihinga.demo', selected: true },
+    { name: 'District executive office (demo)', email: 'district.exec@ihinga.demo', selected: false },
   ]);
 
   // =========================================================================
@@ -247,9 +252,21 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
     return Math.round(totalPct / measurableWarnings.length);
   }, [measurableWarnings]);
 
-  const warningsThisSeason = warnings.length; // 5
-  const activeFarmersText = `2,890 of ${totalFarmers.toLocaleString()}`;
-  const fieldReportsThisSeason = 196;
+  const warningsThisSeason = warnings.length;
+  const fieldReportsThisSeason = reportsThisSeason(reports).length;
+  // Engagement, all from the store: who confirmed the active warnings, who sent a report this week
+  const activeSent = activeWarnings.reduce((n, w) => n + (w.totalSent ?? 0), 0);
+  const activeConfirmed = activeWarnings.reduce((n, w) => n + (w.totalAcknowledged ?? 0), 0);
+  const activeConfirmedPct = activeSent > 0 ? Math.round((activeConfirmed / activeSent) * 100) : 0;
+  const reportingFarmers7 = new Set(reports7Days.map((r) => r.farmer)).size;
+  // How warnings reached farmers: delivered per channel across every warning's delivery records
+  const channelTotals = useMemo(() => {
+    const t: Record<'SMS' | 'Voice' | 'In-app', number> = { SMS: 0, Voice: 0, 'In-app': 0 };
+    warnings.forEach((w) => (w.channels || []).forEach((c) => (t[c.channel] += c.delivered)));
+    const all = t.SMS + t.Voice + t['In-app'];
+    return (['SMS', 'In-app', 'Voice'] as const).map((ch) => ({ channel: ch, delivered: t[ch], pct: all > 0 ? Math.round((t[ch] / all) * 100) : 0 }));
+  }, [warnings]);
+  const channelLine = channelTotals.map((c) => `${c.channel} ${c.pct}%`).join(' · ');
 
   // 15 Sectors computed table data
   const sectorRows = useMemo(() => {
@@ -414,27 +431,25 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       lines.push(`"Field reports summary (last 7 days)"`);
       lines.push(`"Report type","Count"`);
       const countsByType: Record<string, number> = {
-        Rainfall: reports.filter((r) => r.type === 'Rainfall').length,
-        'Flood / damage': reports.filter((r) => r.type === 'Flood / damage').length,
-        'Crop condition': reports.filter((r) => r.type === 'Crop condition').length,
-        'Pest / disease': reports.filter((r) => r.type === 'Pest / disease').length,
-        Other: reports.filter((r) => r.type === 'Other').length,
+        Rainfall: reports7Days.filter((r) => r.type === 'Rainfall').length,
+        'Flood / damage': reports7Days.filter((r) => r.type === 'Flood / damage').length,
+        'Crop condition': reports7Days.filter((r) => r.type === 'Crop condition').length,
+        'Pest / disease': reports7Days.filter((r) => r.type === 'Pest / disease').length,
+        Other: reports7Days.filter((r) => r.type === 'Other').length,
       };
       Object.entries(countsByType).forEach(([t, count]) => {
         lines.push(`"${t}","${count}"`);
       });
       lines.push(`"Total 7-day reports","${reports7Days.length}"`);
-      lines.push(`"Total season reports","196"`);
+      lines.push(`"Total season reports","${fieldReportsThisSeason}"`);
       lines.push(``);
     }
 
     // Crop loss estimate (sentence case)
     if (report.sections.cropLossEstimate) {
-      lines.push(`"Crop loss estimate (prototype illustration)"`);
-      lines.push(`"Crop","Area at risk","Risk level","Estimated yield loss if untreated","Note"`);
-      lines.push(`"Irish potato","210 ha","High (late-blight)","10–25%","Kinigi, Muhoza"`);
-      lines.push(`"Climbing beans","180 ha","Watch","Root damage prevention","Volcanic terraces"`);
-      lines.push(`"Maize","150 ha","Watch","Furrow ponding mitigation","Contour channels"`);
+      lines.push(`"Crop loss estimate (illustrative, not measured)"`);
+      lines.push(`"Crop","Area at risk","Risk level","Note"`);
+      CROP_LOSS_ILLUSTRATIVE.forEach((c) => lines.push(`"${c.crop}","${c.areaHa} ha","${c.level}","${c.note}"`));
       lines.push(``);
     }
 
@@ -443,14 +458,9 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       lines.push(`"Farmer engagement"`);
       lines.push(`"Metric","Value"`);
       lines.push(`"Total registered farmers in Musanze","${totalFarmers.toLocaleString()}"`);
-      lines.push(`"Active farmers (last 30 days)","2,890 (70%)"`);
-      lines.push(`"Weekly active farmers W1","1,980"`);
-      lines.push(`"Weekly active farmers W2","2,310"`);
-      lines.push(`"Weekly active farmers W3","2,640"`);
-      lines.push(`"Weekly active farmers W4","2,890"`);
-      lines.push(`"Delivery channel: SMS","82%"`);
-      lines.push(`"Delivery channel: In-app","11%"`);
-      lines.push(`"Delivery channel: Voice","7%"`);
+      lines.push(`"Farmers who confirmed the active warnings","${activeConfirmed.toLocaleString()} of ${activeSent.toLocaleString()} (${activeConfirmedPct}%)"`);
+      lines.push(`"Farmers who sent a field report (last 7 days)","${reportingFarmers7}"`);
+      channelTotals.forEach((c) => lines.push(`"Delivered by ${c.channel}","${c.delivered.toLocaleString()} (${c.pct}%)"`));
     }
 
     const csvContent = lines.join('\n');
@@ -565,7 +575,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       setSchedFrequency('Every Monday 07:00');
       setSchedFormat('PDF');
       setSchedRecipients([
-        { name: 'Director of Agriculture, Musanze District', email: 'agri.dir@musanze.gov.rw' },
+        { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
       ]);
     }
     setNewRecipientName('');
@@ -651,19 +661,26 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* ========================================================================= */}
-      {/* HEADER BAND (No module number) */}
-      {/* ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[rgba(31,74,52,0.08)]">
-        <div>
-          <h1 className="text-[24px] font-semibold text-[#17271D] tracking-tight">Reports</h1>
-          <p className="text-[13px] text-[#5B665E] mt-0.5">
-            Musanze District · Season 2026/27 A
-          </p>
+      {/* Hero: the answer first — what is ready to share, and what goes out next */}
+      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
+          <img src={OFFICER_DATA.heroPhoto} alt="Musanze farms from above" className="w-full h-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
+          <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
         </div>
-
-        {/* Right: Primary [+ New report] action button */}
-        <div className="flex items-center gap-3">
+        <div className="relative z-10 p-6 md:p-8 text-white">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
+            <FileText className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>Reports · Musanze</span>
+          </div>
+          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-3xl">
+            {reportsList.length} {reportsList.length === 1 ? 'report' : 'reports'} in the library
+            {reportsList.filter((r) => r.status === 'Draft').length > 0 ? `, ${reportsList.filter((r) => r.status === 'Draft').length} still a draft` : ''}.
+            {scheduledList.some((x) => x.enabled) ? ` Next by itself: ${scheduledList.find((x) => x.enabled)!.title}, ${scheduledList.find((x) => x.enabled)!.frequency.replace(/^Every /, 'every ')}.` : ''}
+          </h1>
+          <p className="mt-2 text-[15px] text-white/90 max-w-3xl">
+            Turn the season&rsquo;s numbers into reports for district leaders and partners: read the summary, make a report, then send it or let it go out by itself.
+          </p>
           <button
             type="button"
             onClick={() => {
@@ -676,10 +693,10 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
               setIsCustomizeSectionsOpen(false);
               setIsNewReportModalOpen(true);
             }}
-            className="px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-medium hover:bg-[#2C6343] transition-all flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-98"
+            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>New report</span>
+            <Plus className="w-4 h-4 text-[#1F4A34]" />
+            New report
           </button>
         </div>
       </div>
@@ -698,7 +715,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                 : 'text-[#5B665E] hover:text-[#17271D]'
             }`}
           >
-            Overview
+            This season
           </button>
           <button
             type="button"
@@ -748,330 +765,112 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* 4 KPI Cards */}
+          {/* The summary every report starts with, in one paragraph */}
+          <div className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] border-l-[6px] border-l-[#1F4A34] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+            <span className="block text-[12.5px] font-semibold text-[#1F4A34]">Summary right now (the first lines of every report)</span>
+            <p className="mt-1.5 text-[16px] text-[#17271D] leading-relaxed">{dynamicExecutiveSummary}</p>
+          </div>
+
+          {/* Four numbers, all computed */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* KPI 1: Warnings this season */}
-            <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-              <span className="text-[12px] font-medium text-[#5B665E] block">
-                Warnings this season
-              </span>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-[28px] font-semibold text-[#17271D] leading-none">
-                  {warningsThisSeason}
-                </span>
-                <span className="text-[11.5px] text-[#5B665E]">
-                  ({activeWarnings.length} active)
-                </span>
+            {[
+              { big: `${warningsThisSeason}`, label: 'Warnings this season', sub: `${activeWarnings.length} active now` },
+              { big: `${avgAcknowledged}%`, label: 'Average confirmed', sub: 'farmers who confirmed each warning' },
+              { big: `${activeConfirmed.toLocaleString()}`, label: 'Confirmed the active warnings', sub: `of ${activeSent.toLocaleString()} reached (${activeConfirmedPct}%)` },
+              { big: `${fieldReportsThisSeason}`, label: 'Field reports this season', sub: `${reports7Days.length} in the last 7 days, from ${reportingFarmers7} farmers` },
+            ].map((k) => (
+              <div key={k.label} className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+                <span className="block text-[28px] font-semibold text-[#17271D] leading-none tabular-nums">{k.big}</span>
+                <span className="block text-[14px] font-semibold text-[#17271D] mt-1.5">{k.label}</span>
+                <span className="block text-[12.5px] text-[#5B665E]">{k.sub}</span>
               </div>
-              <p className="text-[11.5px] text-[#5B665E] mt-2">
-                Across Musanze District
-              </p>
-            </div>
-
-            {/* KPI 2: Average acknowledged (Clean caption, no "+4% vs last season") */}
-            <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-              <span className="text-[12px] font-medium text-[#5B665E] block">
-                Average acknowledged
-              </span>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-[28px] font-semibold text-[#17271D] leading-none">
-                  {avgAcknowledged}%
-                </span>
-              </div>
-              <p className="text-[11.5px] text-[#5B665E] mt-2">
-                Farmers who confirmed receiving warnings
-              </p>
-            </div>
-
-            {/* KPI 3: Active farmers, last 30 days */}
-            <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-              <span className="text-[12px] font-medium text-[#5B665E] block">
-                Active farmers, last 30 days
-              </span>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-[28px] font-semibold text-[#17271D] leading-none">
-                  {activeFarmersText}
-                </span>
-              </div>
-              <p className="text-[11.5px] text-[#3E8E55] font-medium mt-2">
-                70% registered engagement
-              </p>
-            </div>
-
-            {/* KPI 4: Field reports this season (Caption: "52 in the last 7 days") */}
-            <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-              <span className="text-[12px] font-medium text-[#5B665E] block">
-                Field reports this season
-              </span>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-[28px] font-semibold text-[#17271D] leading-none">
-                  {fieldReportsThisSeason}
-                </span>
-              </div>
-              <p className="text-[11.5px] text-[#5B665E] mt-2">
-                {reports7Days.length} in the last 7 days
-              </p>
-            </div>
+            ))}
           </div>
 
-          {/* Row 2: Warning Effectiveness (2/3) + How farmers receive warnings (1/3) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Warning Effectiveness Chart (2/3) */}
-            <div className="lg:col-span-8 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between">
+            {/* Did each warning reach farmers? */}
+            <div className="lg:col-span-8 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
               <div>
-                <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.06)]">
-                  <div>
-                    <h2 className="text-[16px] font-semibold text-[#17271D]">
-                      Warning effectiveness
-                    </h2>
-                    <p className="text-[12px] text-[#5B665E] mt-0.5">
-                      Farmer acknowledgment rate by warning · Season 2026/27 A
-                    </p>
-                  </div>
-                  <span className="text-[11.5px] text-[#1F4A34] font-medium bg-[#E4ECDB]/60 px-2.5 py-1 rounded-full border border-[rgba(31,74,52,0.10)]">
-                    Target: 60%+
-                  </span>
-                </div>
-
-                {/* Bars for warnings */}
-                <div className="mt-6 space-y-4">
-                  {warnings.map((w) => {
-                    const isTooEarly = isDemoSessionWarning(w);
-                    const pct = w.acknowledgedPct || 50;
-
-                    return (
-                      <div key={w.id} className="space-y-1.5">
-                        <div className="flex items-baseline justify-between text-[12.5px]">
-                          <span className="font-medium text-[#17271D] truncate max-w-[70%]">
-                            {w.title}
-                          </span>
-                          {isTooEarly ? (
-                            <span className="text-[11.5px] text-[#5B665E] font-medium">
-                              Issued in session
+                <h2 className="text-[17px] font-semibold text-[#17271D]">Did each warning reach farmers?</h2>
+                <p className="text-[13px] text-[#5B665E]">Share of farmers who confirmed it. Under {LOW_RESPONSE_PCT}% needs a reminder.</p>
+              </div>
+              <div className="space-y-3.5">
+                {warnings.map((w) => {
+                  const tooEarly = isDemoSessionWarning(w);
+                  const pct = w.acknowledgedPct ?? 0;
+                  return (
+                    <div key={w.id} className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: RISK_LEVEL_COLORS[w.severity as RiskLevel] }} />
+                          <span className="font-medium text-[#17271D] truncate">{w.title}</span>
+                          {w.status === 'Active' && <span className="text-[12px] text-[#5B665E]">· active</span>}
+                          {w.confirmedByReports && (
+                            <span className="inline-flex items-center gap-0.5 text-[12px] text-[#1F4A34]">
+                              <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                              came true
                             </span>
-                          ) : (
-                            <span className="font-semibold text-[#17271D]">{pct}%</span>
                           )}
-                        </div>
-
-                        {/* If issued during demo session without delivery data, muted label "Too early to measure" instead of bar */}
-                        {isTooEarly ? (
-                          <div className="py-1">
-                            <span className="text-[12px] font-medium text-[#5B665E] italic">
-                              Too early to measure
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
-                            <div
-                              className="h-full bg-[#3E8E55] rounded-full transition-all duration-500"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        )}
-
-                        {/* "Confirmed by reports" tick on every warning confirmed in history (4 of original 5) */}
-                        {w.confirmedByReports && (
-                          <div className="flex items-center gap-1 text-[11px] text-[#1F4A34] pt-0.5">
-                            <Check className="w-3 h-3 text-[#3E8E55]" strokeWidth={2.5} />
-                            <span>Confirmed by reports</span>
-                          </div>
-                        )}
+                        </span>
+                        <span className="font-semibold text-[#17271D] tabular-nums flex-shrink-0">{tooEarly ? 'Too early to tell' : `${pct}%`}</span>
                       </div>
-                    );
-                  })}
-                </div>
+                      {!tooEarly && (
+                        <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
+                          <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="mt-6 pt-3 border-t border-[rgba(31,74,52,0.06)] flex items-center justify-between text-[11.5px] text-[#5B665E]">
-                <span>Acknowledgment measured after 24h window has passed</span>
-                <span>Average: {avgAcknowledged}%</span>
-              </div>
+              <p className="pt-3 border-t border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#5B665E]">Average: {avgAcknowledged}% of farmers confirmed.</p>
             </div>
 
-            {/* How farmers receive warnings (1/3) */}
-            <div className="lg:col-span-4 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between">
+            {/* How warnings reached farmers, from the delivery records */}
+            <div className="lg:col-span-4 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
               <div>
-                <h2 className="text-[16px] font-semibold text-[#17271D]">
-                  How farmers receive warnings
-                </h2>
-                <p className="text-[12px] text-[#5B665E] mt-0.5">
-                  Notification channel distribution across Musanze
-                </p>
-
-                <div className="mt-6 space-y-4">
-                  {/* SMS: 82% */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[12.5px]">
-                      <span className="font-medium text-[#17271D]">SMS</span>
-                      <span className="font-semibold text-[#17271D]">82%</span>
-                    </div>
-                    <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
-                      <div className="h-full bg-[#1F4A34] rounded-full" style={{ width: '82%' }} />
-                    </div>
-                    <span className="text-[11px] text-[#5B665E]">Primary feature phone reach</span>
+                <h2 className="text-[17px] font-semibold text-[#17271D]">How warnings reached farmers</h2>
+                <p className="text-[13px] text-[#5B665E]">Delivered messages by channel, all warnings this season.</p>
+              </div>
+              {channelTotals.map((c) => (
+                <div key={c.channel} className="space-y-1">
+                  <div className="flex items-center justify-between text-[13.5px]">
+                    <span className="font-medium text-[#17271D]">{c.channel === 'In-app' ? 'In the app' : c.channel === 'Voice' ? 'Voice call' : 'SMS'}</span>
+                    <span className="font-semibold text-[#17271D] tabular-nums">
+                      {c.pct}% <span className="font-normal text-[#5B665E]">· {c.delivered.toLocaleString()}</span>
+                    </span>
                   </div>
-
-                  {/* In-app: 11% */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[12.5px]">
-                      <span className="font-medium text-[#17271D]">In-app</span>
-                      <span className="font-semibold text-[#17271D]">11%</span>
-                    </div>
-                    <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
-                      <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: '11%' }} />
-                    </div>
-                    <span className="text-[11px] text-[#5B665E]">Smartphones & cooperative leads</span>
-                  </div>
-
-                  {/* Voice: 7% */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[12.5px]">
-                      <span className="font-medium text-[#17271D]">Voice</span>
-                      <span className="font-semibold text-[#17271D]">7%</span>
-                    </div>
-                    <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
-                      <div className="h-full bg-[#D9A032] rounded-full" style={{ width: '7%' }} />
-                    </div>
-                    <span className="text-[11px] text-[#5B665E]">Urgent voice broadcasts</span>
+                  <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
+                    <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${c.pct}%` }} />
                   </div>
                 </div>
-              </div>
-
-              <div className="mt-6 pt-3 border-t border-[rgba(31,74,52,0.06)] text-[11.5px] text-[#5B665E]">
-                Total registered: {totalFarmers.toLocaleString()} farmers across {allSectorNames.length} sectors
-              </div>
+              ))}
+              <p className="pt-3 border-t border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#5B665E]">
+                {totalFarmers.toLocaleString()} farmers registered across {allSectorNames.length} sectors.
+              </p>
             </div>
           </div>
 
-          {/* Row 3: Farmer Engagement (2/3) + Crop loss estimate (1/3) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Farmer Engagement Line Chart (2/3) */}
-            <div className="lg:col-span-8 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between">
+          {/* Crop loss estimate: illustrative, clearly labelled */}
+          <div className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.06)]">
-                  <div>
-                    <h2 className="text-[16px] font-semibold text-[#17271D]">Farmer engagement</h2>
-                    <p className="text-[12px] text-[#5B665E] mt-0.5">
-                      Weekly active farmers · September 2026
-                    </p>
-                  </div>
-                  <span className="text-[12px] text-[#1F4A34] font-semibold">
-                    W4: 2,890 active
-                  </span>
-                </div>
-
-                {/* SVG Line / Trend Graphic */}
-                <div className="mt-6 relative">
-                  <div className="h-44 w-full">
-                    <svg className="w-full h-full overflow-visible" viewBox="0 0 400 120" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="engagementGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stopColor="#3E8E55" stopOpacity="0.25" />
-                          <stop offset="100%" stopColor="#3E8E55" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-                      {/* Grid lines */}
-                      <line x1="0" y1="20" x2="400" y2="20" stroke="rgba(31,74,52,0.06)" strokeDasharray="3 3" />
-                      <line x1="0" y1="60" x2="400" y2="60" stroke="rgba(31,74,52,0.06)" strokeDasharray="3 3" />
-                      <line x1="0" y1="100" x2="400" y2="100" stroke="rgba(31,74,52,0.06)" strokeDasharray="3 3" />
-
-                      {/* Area Fill */}
-                      <polygon
-                        points="20,105 140,78 260,52 380,24 380,115 20,115"
-                        fill="url(#engagementGrad)"
-                      />
-
-                      {/* Path Line */}
-                      <polyline
-                        fill="none"
-                        stroke="#1F4A34"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points="20,105 140,78 260,52 380,24"
-                      />
-
-                      {/* Dots and Value Labels */}
-                      <circle cx="20" cy="105" r="4.5" fill="#1F4A34" stroke="#FBFCF8" strokeWidth="2" />
-                      <text x="20" y="93" textAnchor="middle" className="text-[9.5px] font-semibold fill-[#17271D]">1,980</text>
-
-                      <circle cx="140" cy="78" r="4.5" fill="#1F4A34" stroke="#FBFCF8" strokeWidth="2" />
-                      <text x="140" y="66" textAnchor="middle" className="text-[9.5px] font-semibold fill-[#17271D]">2,310</text>
-
-                      <circle cx="260" cy="52" r="4.5" fill="#1F4A34" stroke="#FBFCF8" strokeWidth="2" />
-                      <text x="260" y="40" textAnchor="middle" className="text-[9.5px] font-semibold fill-[#17271D]">2,640</text>
-
-                      <circle cx="380" cy="24" r="5" fill="#3E8E55" stroke="#FBFCF8" strokeWidth="2" />
-                      <text x="380" y="12" textAnchor="middle" className="text-[10px] font-bold fill-[#1F4A34]">2,890</text>
-                    </svg>
-                  </div>
-
-                  {/* Week Labels */}
-                  <div className="flex justify-between text-[11px] text-[#5B665E] pt-2 px-2">
-                    <span>W1 (01–07/09)</span>
-                    <span>W2 (08–14/09)</span>
-                    <span>W3 (15–21/09)</span>
-                    <span className="font-semibold text-[#17271D]">W4 (22–28/09)</span>
-                  </div>
-                </div>
+                <h2 className="text-[17px] font-semibold text-[#17271D]">Crop loss estimate</h2>
+                <p className="text-[13px] text-[#5B665E]">An example of what reports will show once area per crop is recorded.</p>
               </div>
-
-              <div className="mt-4 pt-3 border-t border-[rgba(31,74,52,0.06)] text-[11.5px] text-[#5B665E]">
-                Growth: +46% active weekly adoption over the last 4 weeks
-              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#F4F6EF] text-[#5B665E] text-[12px] font-semibold border border-[rgba(31,74,52,0.12)]">Illustrative</span>
             </div>
-
-            {/* Crop loss estimate (1/3) */}
-            <div className="lg:col-span-4 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.06)]">
-                  <h2 className="text-[16px] font-semibold text-[#17271D]">Crop loss estimate</h2>
-                  <span className="px-2 py-0.5 rounded-md bg-[#F4F6EF] text-[#5B665E] text-[10.5px] font-semibold border border-[rgba(31,74,52,0.12)]">
-                    Estimate
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {CROP_LOSS_ILLUSTRATIVE.map((c) => (
+                <div key={c.crop} className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] border-l-[5px]" style={{ borderLeftColor: RISK_LEVEL_COLORS[c.level] }}>
+                  <span className="flex items-center justify-between">
+                    <span className="text-[14.5px] font-semibold text-[#17271D]">{c.crop}</span>
+                    <span className="text-[12.5px] font-semibold text-[#17271D]">{c.level}</span>
                   </span>
+                  <span className="block text-[22px] font-semibold text-[#17271D] mt-1 tabular-nums">{c.areaHa} ha</span>
+                  <span className="block text-[12.5px] text-[#5B665E] leading-snug">{c.note}</span>
                 </div>
-
-                <div className="mt-4 space-y-3.5 text-[12.5px]">
-                  {/* Irish Potato */}
-                  <div className="p-3 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#17271D]">Irish potato</span>
-                      <span className="text-[11px] font-semibold text-[#C93B3B]">High risk</span>
-                    </div>
-                    <p className="text-[#5B665E] text-[11.5px] leading-relaxed">
-                      210 ha at High late-blight risk (Kinigi, Muhoza) · possible loss if untreated 10–25%
-                    </p>
-                  </div>
-
-                  {/* Climbing Beans */}
-                  <div className="p-3 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#17271D]">Climbing beans</span>
-                      <span className="text-[11px] font-semibold text-[#9E6905]">Watch</span>
-                    </div>
-                    <p className="text-[#5B665E] text-[11.5px] leading-relaxed">
-                      180 ha at Watch · root lodging and trellis stability in volcanic foothills
-                    </p>
-                  </div>
-
-                  {/* Maize */}
-                  <div className="p-3 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#17271D]">Maize</span>
-                      <span className="text-[11px] font-semibold text-[#9E6905]">Watch</span>
-                    </div>
-                    <p className="text-[#5B665E] text-[11.5px] leading-relaxed">
-                      150 ha at Watch · furrow standing water in low depression parcels
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Muted prototype disclaimer line */}
-              <div className="mt-4 pt-3 border-t border-[rgba(31,74,52,0.06)] text-[11px] text-[#5B665E] italic">
-                Illustrative estimate for the prototype, based on area at risk.
-              </div>
+              ))}
             </div>
           </div>
         </div>
@@ -1180,7 +979,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-1">
             <p className="text-[12.5px] text-[#5B665E]">
-              Automated district reporting schedules dispatched to government stakeholders
+              Reports that go out by themselves, on a fixed day, to the people you choose.
             </p>
             <button
               type="button"
@@ -1505,24 +1304,14 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                     Crop loss estimate
                   </h2>
                   <div className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] space-y-2 text-[12.5px]">
-                    <div className="flex items-start gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#C93B3B] mt-1.5 flex-shrink-0" />
-                      <p>
-                        <strong className="text-[#17271D]">Irish potato:</strong> 210 ha at High late-blight risk (Kinigi, Muhoza) · possible loss if untreated 10–25%.
-                      </p>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#D9A032] mt-1.5 flex-shrink-0" />
-                      <p>
-                        <strong className="text-[#17271D]">Climbing beans:</strong> 180 ha at Watch.
-                      </p>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#D9A032] mt-1.5 flex-shrink-0" />
-                      <p>
-                        <strong className="text-[#17271D]">Maize:</strong> 150 ha at Watch.
-                      </p>
-                    </div>
+                    {CROP_LOSS_ILLUSTRATIVE.map((c) => (
+                      <div key={c.crop} className="flex items-start gap-2">
+                        <span className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0" style={{ backgroundColor: RISK_LEVEL_COLORS[c.level] }} />
+                        <p>
+                          <strong className="text-[#17271D]">{c.crop}:</strong> {c.areaHa} ha at {c.level} · {c.note}.
+                        </p>
+                      </div>
+                    ))}
                     <p className="text-[11px] text-[#5B665E] italic pt-1 border-t border-[rgba(31,74,52,0.06)] mt-2">
                       Illustrative estimate for the prototype, based on area at risk.
                     </p>
@@ -1538,19 +1327,20 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                   </h2>
                   <div className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] grid grid-cols-1 sm:grid-cols-3 gap-4 text-[12px]">
                     <div>
-                      <span className="text-[#5B665E] block">Active reach (30d)</span>
-                      <span className="text-[16px] font-bold text-[#17271D]">{activeFarmersText}</span>
-                      <span className="text-[11px] text-[#3E8E55] block">70% response</span>
+                      <span className="text-[#5B665E] block">Confirmed the active warnings</span>
+                      <span className="text-[16px] font-bold text-[#17271D] tabular-nums">
+                        {activeConfirmed.toLocaleString()} of {activeSent.toLocaleString()}
+                      </span>
+                      <span className="text-[11px] text-[#5B665E] block">{activeConfirmedPct}%</span>
                     </div>
                     <div>
-                      <span className="text-[#5B665E] block">Weekly trend</span>
-                      <span className="text-[16px] font-bold text-[#17271D]">W4: 2,890</span>
-                      <span className="text-[11px] text-[#5B665E] block">W1 was 1,980 (+46%)</span>
+                      <span className="text-[#5B665E] block">Sent a field report (7 days)</span>
+                      <span className="text-[16px] font-bold text-[#17271D] tabular-nums">{reportingFarmers7} farmers</span>
+                      <span className="text-[11px] text-[#5B665E] block">{reports7Days.length} reports</span>
                     </div>
                     <div>
-                      <span className="text-[#5B665E] block">Delivery channels</span>
-                      <span className="text-[14px] font-bold text-[#17271D]">SMS 82% · App 11%</span>
-                      <span className="text-[11px] text-[#5B665E] block">Voice broadcast 7%</span>
+                      <span className="text-[#5B665E] block">Warnings delivered by</span>
+                      <span className="text-[14px] font-bold text-[#17271D]">{channelLine}</span>
                     </div>
                   </div>
                 </section>
@@ -1558,7 +1348,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
 
               {/* Document Footer */}
               <div className="pt-6 border-t border-[#17271D]/15 flex items-center justify-between text-[11px] text-[#5B665E]">
-                <span>IHINGA AI Agricultural Telemetry · Musanze District</span>
+                <span>IHINGA AI prototype · Musanze District · simulated data</span>
                 <span>Page 1 of 1</span>
               </div>
             </div>
@@ -1974,7 +1764,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                   />
                   <input
                     type="email"
-                    placeholder="email@domain.gov.rw"
+                    placeholder="name@example.org"
                     value={newRecipientEmail}
                     onChange={(e) => setNewRecipientEmail(e.target.value)}
                     className="sm:col-span-4 py-1.5 px-2.5 rounded-lg bg-white border border-[rgba(31,74,52,0.18)] text-[11.5px]"

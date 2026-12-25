@@ -1,27 +1,32 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Eye,
-  Check,
   AlertCircle,
-  X,
-  CloudRain,
   AlertTriangle,
-  Sprout,
   Bug,
-  FileText,
-  Clock,
-  MapPin,
+  Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  CheckCircle2,
-  TrendingUp,
-  MessageSquare,
+  Clock,
+  CloudRain,
+  Eye,
+  FileText,
   HelpCircle,
-  Sparkles,
+  MapPin,
+  Sprout,
+  X,
 } from 'lucide-react';
-import { DistrictFieldReportItem, ObservationStatus } from '../types';
-import { REPORT_TYPES, reportTypeLabel } from '../data/musanzeData';
+import { DistrictFieldReportItem, ObservationStatus, RiskLevel, WarningItem } from '../types';
+import {
+  FIELD_REPORT_WINDOW_DAYS,
+  RISK_LEVEL_COLORS,
+  computeReportValidation,
+  reportTypeLabel,
+  reportsInLastDays,
+  rwandaHillsImg,
+  warningCoversSector,
+} from '../data/musanzeData';
+import { CommunityObservationMap } from './CommunityObservationMap';
 
 interface OfficerObservationsViewProps {
   reports: DistrictFieldReportItem[];
@@ -33,14 +38,34 @@ interface OfficerObservationsViewProps {
   onOpenReport?: (report: DistrictFieldReportItem) => void;
   /** Report to show first in To review (opened from the dashboard or the bell). */
   initialReportId?: string;
+  /** Active warnings: a report under an active pest/disease warning is flagged and reviewed first. */
+  activeWarnings?: WarningItem[];
 }
 
-const QUICK_FEEDBACK_TEMPLATES = [
-  'Confirmed. Report matches district forecast.',
-  'Please add a photo showing the affected rows.',
-  'Duplicate report; conditions already captured in active warning.',
+/** One-tap answers to the farmer, plain words. */
+const QUICK_REPLIES = [
+  'Thank you. This matches what we expected.',
+  'Please add a photo of the affected rows.',
+  'Thank you. We already sent a warning for this.',
 ];
 
+type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
+/** Report-type icons: greens only (a report type is not a risk level). */
+const TYPE_ICON: Record<DistrictFieldReportItem['type'], Icon> = {
+  Rainfall: CloudRain,
+  'Flood / damage': AlertTriangle,
+  'Crop condition': Sprout,
+  'Pest / disease': Bug,
+  Other: FileText,
+};
+
+const STATUS_FILTERS: ('All' | ObservationStatus)[] = ['All', 'Under review', 'Verified', 'Needs more info', 'Rejected'];
+
+/**
+ * Officer Observations: "Which farmer reports need me, and what do they tell us?" The hero answers
+ * it, To review is a list plus one review panel, All reports is the record, and Map & accuracy shows
+ * where reports come from and how often they matched the forecast — all computed from `reports`.
+ */
 export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = ({
   reports,
   onVerifyReport,
@@ -49,558 +74,425 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
   onShowToast,
   onOpenReport,
   initialReportId,
+  activeWarnings = [],
 }) => {
-  const [activeTab, setActiveTab] = useState<'review' | 'all' | 'insights'>('review');
+  const [activeTab, setActiveTab] = useState<'review' | 'all' | 'map'>('review');
 
-  // Review Queue state
-  const toReviewReports = reports.filter((r) => r.status === 'Under review');
-  const [selectedReportId, setSelectedReportId] = useState<string>(
-    initialReportId && toReviewReports.some((r) => r.id === initialReportId) ? initialReportId : toReviewReports[0]?.id || ''
+  /** The active pest/disease warning covering a report's sector, if any. */
+  const warningFor = (r: DistrictFieldReportItem) =>
+    r.type === 'Pest / disease' || r.type === 'Crop condition'
+      ? activeWarnings.find((w) => w.status === 'Active' && w.riskGroup === 'pest_disease' && warningCoversSector(w, r.sector))
+      : undefined;
+
+  // To review: pest and disease first, then reports under an active warning, then newest
+  const toReview = useMemo(
+    () =>
+      reports
+        .filter((r) => r.status === 'Under review')
+        .sort(
+          (a, b) =>
+            Number(b.type === 'Pest / disease') - Number(a.type === 'Pest / disease') ||
+            Number(!!warningFor(b)) - Number(!!warningFor(a))
+        ),
+    [reports, activeWarnings]
   );
-  const [feedbackText, setFeedbackText] = useState('');
-  const [useForForecastAccuracy, setUseForForecastAccuracy] = useState(true);
+  const [selectedId, setSelectedId] = useState<string>(
+    initialReportId && toReview.some((r) => r.id === initialReportId) ? initialReportId : toReview[0]?.id || ''
+  );
+  const active = toReview.find((r) => r.id === selectedId) || toReview[0];
+  const [reply, setReply] = useState('');
+  const [useForForecast, setUseForForecast] = useState(true);
+  const [replyError, setReplyError] = useState<string | null>(null);
 
-  // If selectedReportId is not in queue (e.g. after action), auto-select first available
-  React.useEffect(() => {
-    if (toReviewReports.length > 0) {
-      if (!toReviewReports.some((r) => r.id === selectedReportId)) {
-        setSelectedReportId(toReviewReports[0].id);
-        setFeedbackText('');
-      }
-    } else {
-      setSelectedReportId('');
-      setFeedbackText('');
-    }
-  }, [toReviewReports, selectedReportId]);
+  const select = (r: DistrictFieldReportItem) => {
+    setSelectedId(r.id);
+    setReply('');
+    setReplyError(null);
+    onOpenReport?.(r);
+  };
 
-  const activeReviewReport = toReviewReports.find((r) => r.id === selectedReportId) || toReviewReports[0];
-
-  // All Reports state
+  // All reports
   const [statusFilter, setStatusFilter] = useState<'All' | ObservationStatus>('All');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [page, setPage] = useState(1);
   const pageSize = 10;
+  const filtered = reports.filter((r) => statusFilter === 'All' || r.status === statusFilter);
+  const totalPages = Math.ceil(filtered.length / pageSize) || 1;
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
-  const filteredAllReports = reports.filter((r) => {
-    if (statusFilter === 'All') return true;
-    return r.status === statusFilter;
-  });
+  // Map & accuracy, all computed
+  const recent = reportsInLastDays(reports);
+  const validation = computeReportValidation(reports);
+  const sectorCounts = recent.reduce<Record<string, number>>((m, r) => ({ ...m, [r.sector]: (m[r.sector] ?? 0) + 1 }), {});
+  const busiest = Object.entries(sectorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Kinigi';
+  const sectorsReporting = Object.keys(sectorCounts).length;
 
-  const totalPages = Math.ceil(filteredAllReports.length / pageSize) || 1;
-  const paginatedReports = filteredAllReports.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
-  );
-
-  const handlePageChange = (newPage: number) => {
-    if (newPage >= 1 && newPage <= totalPages) {
-      setCurrentPage(newPage);
-    }
+  const typeIcon = (r: DistrictFieldReportItem, cls = 'w-4 h-4') => {
+    const I = TYPE_ICON[r.type] ?? FileText;
+    return <I className={`${cls} text-[#1F4A34]`} strokeWidth={1.5} />;
   };
 
-  const getTypeIcon = (type: DistrictFieldReportItem['type']) => {
-    switch (type) {
-      case 'Rainfall':
-        return <CloudRain className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
-      case 'Flood / damage':
-        return <AlertTriangle className="w-4 h-4 text-[#D9A032]" strokeWidth={1.5} />;
-      case 'Crop condition':
-        return <Sprout className="w-4 h-4 text-[#3E8E55]" strokeWidth={1.5} />;
-      case 'Pest / disease':
-        return <Bug className="w-4 h-4 text-[#D9772F]" strokeWidth={1.5} />;
-      default:
-        return <FileText className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
-    }
+  const statusChip = (status: ObservationStatus) => {
+    const map: Record<string, { icon: Icon; text: string; cls: string }> = {
+      Verified: { icon: Check, text: 'Verified', cls: 'bg-[#E4ECDB] text-[#1F4A34] border-[rgba(31,74,52,0.12)]' },
+      'Needs more info': { icon: AlertCircle, text: 'Asked for more', cls: 'bg-white text-[#17271D] border-[#17271D]/40' },
+      Rejected: { icon: X, text: 'Not used', cls: 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.22)]' },
+    };
+    const m = map[status] ?? { icon: Clock, text: 'To review', cls: 'bg-[#F4F6EF] text-[#17271D] border-[rgba(31,74,52,0.22)]' };
+    const I = m.icon;
+    return (
+      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium border ${m.cls}`}>
+        <I className="w-3.5 h-3.5" strokeWidth={1.75} />
+        {m.text}
+      </span>
+    );
   };
 
-  const renderStatusChip = (status: ObservationStatus) => {
-    switch (status) {
-      case 'Verified':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E4ECDB] text-[#1F4A34] border border-[rgba(31,74,52,0.12)]">
-            <Check className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={2} />
-            <span>Verified</span>
-          </span>
-        );
-      case 'Needs more info':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white text-[#17271D] border border-[#17271D]/40">
-            <AlertCircle className="w-3.5 h-3.5 text-[#17271D]" strokeWidth={1.5} />
-            <span>Needs more info</span>
-          </span>
-        );
-      case 'Rejected':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white text-[#5B665E] border border-[rgba(31,74,52,0.22)]">
-            <X className="w-3.5 h-3.5 text-[#5B665E]" strokeWidth={1.5} />
-            <span>Rejected</span>
-          </span>
-        );
-      case 'Under review':
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F4F6EF] text-[#17271D] border border-[rgba(31,74,52,0.22)]">
-            <Clock className="w-3.5 h-3.5 text-[#5B665E]" strokeWidth={1.5} />
-            <span>Under review</span>
-          </span>
-        );
-    }
-  };
-
-  const handleActionVerify = () => {
-    if (!activeReviewReport) return;
-    const msg = feedbackText.trim() || 'Confirmed. Report verified against ground telemetry.';
-    onVerifyReport(activeReviewReport.id, msg, useForForecastAccuracy);
-    onShowToast(`Report from ${activeReviewReport.farmer} verified`);
-    setFeedbackText('');
-  };
-
-  const handleActionAskMoreInfo = () => {
-    if (!activeReviewReport) return;
-    if (!feedbackText.trim()) {
-      onShowToast('Please provide a message explaining what info is needed');
+  const decide = (kind: 'verify' | 'ask' | 'reject') => {
+    if (!active) return;
+    const text = reply.trim();
+    if (kind !== 'verify' && !text) {
+      setReplyError(kind === 'ask' ? 'Write what the farmer should add before asking.' : 'Write why the report is not used, so the farmer understands.');
       return;
     }
-    onAskMoreInfo(activeReviewReport.id, feedbackText.trim());
-    onShowToast(`Requested more info from ${activeReviewReport.farmer}`);
-    setFeedbackText('');
+    if (kind === 'verify') {
+      onVerifyReport(active.id, text || 'Thank you. Your report was checked.', useForForecast);
+      onShowToast(`Report from ${active.farmer} verified`);
+    } else if (kind === 'ask') {
+      onAskMoreInfo(active.id, text);
+      onShowToast(`Asked ${active.farmer} for more`);
+    } else {
+      onRejectReport(active.id, text);
+      onShowToast(`Report from ${active.farmer} not used`);
+    }
+    setReply('');
+    setReplyError(null);
   };
 
-  const handleActionReject = () => {
-    if (!activeReviewReport) return;
-    if (!feedbackText.trim()) {
-      onShowToast('Please provide a reason for rejection');
-      return;
-    }
-    onRejectReport(activeReviewReport.id, feedbackText.trim());
-    onShowToast(`Report rejected with feedback`);
-    setFeedbackText('');
-  };
-
-  // Insights computations
-  const totalReportsCount = reports.length;
-  const typesMap: Record<string, number> = Object.fromEntries(REPORT_TYPES.map((t) => [t, 0]));
-  const sectorsMap: Record<string, number> = {};
-
-  reports.forEach((r) => {
-    if (typesMap[r.type] !== undefined) {
-      typesMap[r.type]++;
-    }
-    sectorsMap[r.sector] = (sectorsMap[r.sector] || 0) + 1;
-  });
-
-  const sortedSectors = Object.entries(sectorsMap).sort((a, b) => b[1] - a[1]);
+  const tabs: { id: 'review' | 'all' | 'map'; label: string }[] = [
+    { id: 'review', label: `To review (${toReview.length})` },
+    { id: 'all', label: `All reports (${reports.length})` },
+    { id: 'map', label: 'Map & accuracy' },
+  ];
 
   return (
     <div className="space-y-6 pb-20">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] md:text-[28px] font-semibold text-[#17271D]">
-            Observations
-          </h1>
-          <p className="text-[13px] text-[#5B665E] mt-0.5">
-            Field reports from farmers in Musanze
-          </p>
+      {/* Hero: the answer first */}
+      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
+          <img src={rwandaHillsImg} alt="Terraced farm hills" className="w-full h-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
+          <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
         </div>
-
-        {/* Segmented Control */}
-        <div className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)] self-start sm:self-auto">
-          <button
-            onClick={() => setActiveTab('review')}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'review'
-                ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            <span>To review</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-semibold ${
-                activeTab === 'review'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[#1F4A34]/10 text-[#1F4A34]'
-              }`}
-            >
-              {toReviewReports.length}
-            </span>
-          </button>
-          <button
-            onClick={() => setActiveTab('all')}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
-              activeTab === 'all'
-                ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            All reports ({reports.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('insights')}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
-              activeTab === 'insights'
-                ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            Insights
-          </button>
+        <div className="relative z-10 p-6 md:p-8 text-white">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
+            <Eye className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>Observations · Musanze</span>
+          </div>
+          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-3xl">
+            {toReview.length === 0
+              ? 'All caught up. No report is waiting.'
+              : `${toReview.length} ${toReview.length === 1 ? 'report is' : 'reports are'} waiting for you.${toReview.some((r) => r.type === 'Pest / disease') ? ' Pest and disease first.' : ''}`}
+          </h1>
+          <p className="mt-2 text-[15px] text-white/90 max-w-3xl">
+            Check what farmers saw in their fields, answer them, and use their reports to test the forecast.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {[
+              `${recent.length} reports in ${FIELD_REPORT_WINDOW_DAYS} days`,
+              `${sectorsReporting} of 15 sectors reporting`,
+              `Forecast matched ${validation.matched} of ${validation.used} checked (${validation.pct}%)`,
+            ].map((p) => (
+              <span key={p} className="px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[13px]">
+                {p}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: TO REVIEW */}
-      {/* ========================================================================= */}
-      {activeTab === 'review' && (
-        <div>
-          {toReviewReports.length === 0 ? (
-            <div className="bg-[#FBFCF8] rounded-[16px] p-12 text-center border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-3">
-              <div className="w-12 h-12 rounded-full bg-[#E4ECDB] flex items-center justify-center mx-auto text-[#1F4A34]">
-                <Check className="w-6 h-6" strokeWidth={2.5} />
-              </div>
-              <h3 className="text-[17px] font-semibold text-[#17271D]">
-                All caught up — no reports waiting.
-              </h3>
-              <p className="text-[13px] text-[#5B665E] max-w-md mx-auto">
-                All submitted farmer observations have been reviewed. New field reports will appear here as farmers submit them.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left 2/3: The waiting reports list */}
-              <div className="lg:col-span-8 space-y-3">
-                <div className="flex items-center justify-between pb-1">
-                  <span className="text-[12.5px] font-semibold text-[#5B665E]">
-                    Reports awaiting review ({toReviewReports.length})
-                  </span>
-                  <span className="text-[11.5px] text-[#5B665E]">
-                    Click a report to inspect and verify
-                  </span>
-                </div>
+      {/* Tabs */}
+      <div className="inline-flex p-1 rounded-full bg-[#FBFCF8] border border-[rgba(31,74,52,0.12)] shadow-xs">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`px-4 py-1.5 rounded-full text-[13px] font-medium transition-all cursor-pointer ${
+              activeTab === t.id ? 'bg-[#1F4A34] text-white font-semibold shadow-xs' : 'text-[#5B665E] hover:text-[#17271D]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-                <div className="space-y-3">
-                  {toReviewReports.map((rep) => {
-                    const isSelected = rep.id === (activeReviewReport?.id || '');
-                    return (
-                      <div
-                        key={rep.id}
-                        onClick={() => {
-                          setSelectedReportId(rep.id);
-                          setFeedbackText('');
-                          onOpenReport?.(rep);
-                        }}
-                        className={`p-4 md:p-5 rounded-[16px] border transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#E4ECDB]/45 border-[#1F4A34] shadow-xs'
-                            : 'bg-[#FBFCF8] border-[rgba(31,74,52,0.10)] hover:border-[rgba(31,74,52,0.25)] hover:bg-[#F4F6EF]/50'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1.5 flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="p-1 rounded-md bg-[#E4ECDB] flex-shrink-0">
-                                {getTypeIcon(rep.type)}
-                              </span>
-                              <h3 className="text-[15px] font-semibold text-[#17271D] truncate">
-                                {rep.title}
-                              </h3>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-white text-[#17271D] border border-[rgba(31,74,52,0.15)]">
-                                {reportTypeLabel(rep)}
-                              </span>
-                            </div>
-
-                            <p className="text-[12.5px] text-[#5B665E] line-clamp-2 leading-relaxed">
-                              {rep.description}
-                            </p>
-
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#5B665E] pt-1">
-                              <span className="font-semibold text-[#17271D]">
-                                {rep.farmer}
-                              </span>
-                              <span>·</span>
-                              <span className="flex items-center gap-1">
-                                <MapPin className="w-3 h-3 text-[#1F4A34]" />
-                                <span>{rep.sector} · {rep.cell}</span>
-                              </span>
-                              <span>·</span>
-                              <span className="flex items-center gap-1">
-                                <Clock className="w-3 h-3 text-[#5B665E]" />
-                                <span>{rep.date}</span>
-                              </span>
-                            </div>
-                          </div>
-
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1.5 ${
-                              isSelected ? 'bg-[#1F4A34]' : 'bg-[rgba(31,74,52,0.20)]'
-                            }`}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right 1/3: Review panel for the selected report with sticky actions (FIX 1) */}
-              {activeReviewReport && (
-                <div className="lg:col-span-4 bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.12)] shadow-[0_2px_12px_rgba(31,74,52,0.06)] sticky top-24 max-h-[calc(100vh-140px)] flex flex-col overflow-hidden">
-                  {/* Scrollable content container */}
-                  <div className="p-5 md:p-6 overflow-y-auto space-y-4 flex-1">
-                    <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-                      <span className="text-[11px] font-semibold text-[#5B665E] block">
-                        Reviewing report
-                      </span>
-                      <h2 className="text-[17px] font-semibold text-[#17271D] mt-0.5 leading-snug">
-                        {activeReviewReport.title}
-                      </h2>
-                    </div>
-
-                    {/* Photo if available */}
-                    {activeReviewReport.photoUrl && (
-                      <div className="rounded-xl overflow-hidden max-h-48 border border-[rgba(31,74,52,0.10)]">
-                        <img
-                          src={activeReviewReport.photoUrl}
-                          alt={activeReviewReport.title}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-
-                    {/* Context Metadata */}
-                    <div className="p-3 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.06)] text-[12px] space-y-1.5">
-                      <div className="flex justify-between">
-                        <span className="text-[#5B665E]">Farmer:</span>
-                        <span className="font-semibold text-[#17271D]">
-                          {activeReviewReport.farmer}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#5B665E]">Location:</span>
-                        <span className="font-medium text-[#17271D]">
-                          {activeReviewReport.sector} · {activeReviewReport.cell}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#5B665E]">Type:</span>
-                        <span className="font-medium text-[#17271D]">
-                          {reportTypeLabel(activeReviewReport)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#5B665E]">Submitted:</span>
-                        <span className="font-medium text-[#17271D]">
-                          {activeReviewReport.date}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Full Description */}
-                    <div className="space-y-1">
-                      <label className="text-[11.5px] font-semibold text-[#5B665E] block">
-                        Farmer description
-                      </label>
-                      <p className="text-[12.5px] text-[#17271D] leading-relaxed p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.08)]">
-                        {activeReviewReport.description}
-                      </p>
-                    </div>
-
-                    {/* Forecast check line */}
-                    <div className="p-3 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.15)] flex items-start gap-2 text-[12px]">
-                      <CheckCircle2 className="w-4 h-4 text-[#1F4A34] flex-shrink-0 mt-0.5" />
-                      <div>
-                        <span className="font-semibold text-[#1F4A34] block">
-                          Forecast check:
-                        </span>
-                        <span className="text-[#17271D]">
-                          {activeReviewReport.forecastCheck || 'Consistent with localized station telemetry.'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Feedback Message Box with 3 Quick Templates */}
-                    <div className="space-y-2">
-                      <label className="block text-[11.5px] font-semibold text-[#5B665E]">
-                        Feedback message to farmer
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={feedbackText}
-                        onChange={(e) => setFeedbackText(e.target.value)}
-                        placeholder="Type a message or tap a quick template below..."
-                        className="w-full p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-none"
-                      />
-
-                      {/* 3 Quick Templates */}
-                      <div className="space-y-1.5">
-                        <span className="text-[10.5px] font-medium text-[#5B665E]">
-                          Quick templates:
-                        </span>
-                        <div className="flex flex-col gap-1">
-                          {QUICK_FEEDBACK_TEMPLATES.map((tmpl, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setFeedbackText(tmpl)}
-                              className="text-left text-[11px] p-1.5 px-2.5 rounded-lg bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] transition-colors border border-[rgba(31,74,52,0.08)] truncate cursor-pointer"
-                            >
-                              "{tmpl}"
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Checkbox: Use this report to check forecast accuracy */}
-                    <label className="flex items-start gap-2 pt-1 text-[12px] text-[#17271D] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={useForForecastAccuracy}
-                        onChange={(e) => setUseForForecastAccuracy(e.target.checked)}
-                        className="rounded-sm text-[#1F4A34] focus:ring-[#1F4A34] mt-0.5"
-                      />
-                      <span>Use this report to check forecast accuracy</span>
-                    </label>
-                  </div>
-
-                  {/* Sticky Footer: Action buttons always visible (FIX 1) */}
-                  <div className="p-4 md:p-5 bg-[#FBFCF8] border-t border-[rgba(31,74,52,0.10)] space-y-2 flex-shrink-0 shadow-[0_-4px_12px_rgba(31,74,52,0.03)]">
-                    <button
-                      type="button"
-                      onClick={handleActionVerify}
-                      className="w-full py-2.5 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-medium hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5 active:scale-98"
-                    >
-                      <Check className="w-4 h-4" />
-                      <span>Verify</span>
-                    </button>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={handleActionAskMoreInfo}
-                        className="py-2 px-3 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] hover:bg-[#F4F6EF] text-[11.5px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
-                        title={!feedbackText ? 'Enter a feedback message first' : undefined}
-                      >
-                        <HelpCircle className="w-3.5 h-3.5 text-[#5B665E]" />
-                        <span>Ask for more info</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleActionReject}
-                        className="py-2 px-3 rounded-full bg-white text-[#C93B3B] border border-[#C93B3B]/30 hover:bg-[#C93B3B]/10 text-[11.5px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
-                        title={!feedbackText ? 'Enter a reason in the feedback box' : undefined}
-                      >
-                        <X className="w-3.5 h-3.5 text-[#C93B3B]" />
-                        <span>Reject</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 2: ALL REPORTS (52 Reports from last 7 days) */}
-      {/* ========================================================================= */}
-      {activeTab === 'all' && (
-        <div className="space-y-4">
-          {/* Status Filter Segmented Control */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex p-1 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)]">
-              {(['All', 'Verified', 'Needs more info', 'Rejected', 'Under review'] as const).map(
-                (filterOption) => (
+      {/* TO REVIEW: list + one review panel */}
+      {activeTab === 'review' &&
+        (toReview.length === 0 ? (
+          <div className="bg-[#FBFCF8] rounded-[16px] p-10 text-center border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-2">
+            <span className="w-12 h-12 rounded-full bg-[#E4ECDB] flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-6 h-6 text-[#1F4A34]" strokeWidth={1.75} />
+            </span>
+            <h2 className="text-[18px] font-semibold text-[#17271D]">Every report has an answer.</h2>
+            <p className="text-[14px] text-[#5B665E]">New reports from farmers appear here as they come in.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-3">
+              <p className="text-[13.5px] text-[#5B665E]">Pest and disease first. Click a report to check it on the right.</p>
+              {toReview.map((r) => {
+                const selected = r.id === active?.id;
+                const w = warningFor(r);
+                return (
                   <button
-                    key={filterOption}
-                    onClick={() => {
-                      setStatusFilter(filterOption);
-                      setCurrentPage(1);
-                    }}
-                    className={`px-3 py-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
-                      statusFilter === filterOption
-                        ? 'bg-[#1F4A34] text-white font-semibold shadow-xs'
-                        : 'text-[#5B665E] hover:text-[#17271D]'
+                    key={r.id}
+                    type="button"
+                    onClick={() => select(r)}
+                    aria-pressed={selected}
+                    className={`w-full text-left p-4 rounded-[16px] border transition-all cursor-pointer flex items-start gap-3 ${
+                      selected ? 'bg-[#E4ECDB]/55 border-[#1F4A34] shadow-xs' : 'bg-[#FBFCF8] border-[rgba(31,74,52,0.10)] hover:border-[rgba(31,74,52,0.25)]'
                     }`}
                   >
-                    {filterOption}
+                    {r.photoUrl ? (
+                      <img src={r.photoUrl} alt="" className="w-14 h-14 rounded-[12px] object-cover flex-shrink-0 bg-[#E4ECDB]" onError={(e) => (e.currentTarget.style.display = 'none')} />
+                    ) : (
+                      <span className="w-14 h-14 rounded-[12px] bg-[#E4ECDB] flex items-center justify-center flex-shrink-0">{typeIcon(r, 'w-6 h-6')}</span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12.5px] text-[#5B665E]">{reportTypeLabel(r)}</span>
+                      <span className="block text-[15.5px] font-semibold text-[#17271D] leading-snug">{r.title}</span>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-[#5B665E]">
+                        <span className="font-semibold text-[#17271D]">{r.farmer}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" />
+                          {r.sector} · {r.cell}
+                        </span>
+                        <span className="inline-flex items-center gap-1 tabular-nums">
+                          <Clock className="w-3.5 h-3.5" />
+                          {r.date}
+                        </span>
+                      </span>
+                      {w && (
+                        <span className="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#17271D]">
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[w.severity as RiskLevel] }} />
+                          Under the active {w.severity} warning: {w.title}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight className={`w-5 h-5 flex-shrink-0 mt-4 ${selected ? 'text-[#1F4A34]' : 'text-[#5B665E]/50'}`} />
                   </button>
-                )
-              )}
+                );
+              })}
             </div>
 
-            <span className="text-[12px] text-[#5B665E] tabular-nums">
-              Showing {filteredAllReports.length} of {reports.length} reports
-            </span>
-          </div>
+            {active && (
+              <div className="lg:col-span-5 bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.12)] shadow-[0_2px_12px_rgba(31,74,52,0.06)] sticky top-24 max-h-[calc(100vh-140px)] flex flex-col overflow-hidden">
+                <div className="p-5 overflow-y-auto space-y-4 flex-1">
+                  <div>
+                    <span className="block text-[12.5px] text-[#5B665E]">
+                      {active.farmer} · {active.sector}, {active.cell} · {active.date}
+                    </span>
+                    <h2 className="text-[19px] font-semibold text-[#17271D] leading-snug mt-0.5">{active.title}</h2>
+                  </div>
+                  {active.photoUrl && (
+                    <img
+                      src={active.photoUrl}
+                      alt={active.title}
+                      className="w-full max-h-48 rounded-xl object-cover border border-[rgba(31,74,52,0.10)]"
+                      onError={(e) => (e.currentTarget.style.display = 'none')}
+                    />
+                  )}
+                  <div>
+                    <span className="block text-[12.5px] font-semibold text-[#5B665E] mb-1">What the farmer saw</span>
+                    <p className="text-[14px] text-[#17271D] leading-relaxed p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.08)]">{active.description}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.15)] flex items-start gap-2 text-[13px]">
+                    <CheckCircle2 className="w-4 h-4 text-[#1F4A34] flex-shrink-0 mt-0.5" />
+                    <span>
+                      <span className="font-semibold text-[#1F4A34]">Against the forecast: </span>
+                      {active.forecastCheck || 'No forecast check for this report yet.'}
+                    </span>
+                  </div>
 
-          {/* Table */}
+                  <div className="space-y-2">
+                    <label htmlFor="officer-reply" className="block text-[12.5px] font-semibold text-[#17271D]">
+                      Your answer to {active.farmer.split(' ')[0]}
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {QUICK_REPLIES.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => {
+                            setReply(q);
+                            setReplyError(null);
+                          }}
+                          className={`px-3 py-1.5 rounded-full text-[12.5px] border cursor-pointer ${
+                            reply === q ? 'bg-[#1F4A34] text-white border-[#1F4A34]' : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:bg-[#E4ECDB]'
+                          }`}
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      id="officer-reply"
+                      rows={3}
+                      value={reply}
+                      onChange={(e) => {
+                        setReply(e.target.value);
+                        setReplyError(null);
+                      }}
+                      aria-invalid={!!replyError}
+                      placeholder="Or write your own words. Needed to ask for more or to not use a report."
+                      className="w-full p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[13.5px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-none"
+                    />
+                    {replyError && (
+                      <p role="alert" className="text-[13px] font-medium text-[#17271D] flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-[#5B665E]" />
+                        {replyError}
+                      </p>
+                    )}
+                  </div>
+                  <label className="flex items-start gap-2 text-[13px] text-[#17271D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useForForecast}
+                      onChange={(e) => setUseForForecast(e.target.checked)}
+                      className="rounded-sm text-[#1F4A34] focus:ring-[#1F4A34] mt-0.5"
+                    />
+                    <span>Use this report to check how good the forecast is</span>
+                  </label>
+                </div>
+                <div className="p-4 bg-[#FBFCF8] border-t border-[rgba(31,74,52,0.10)] space-y-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => decide('verify')}
+                    className="w-full py-2.5 rounded-full bg-[#1F4A34] text-white text-[14px] font-semibold hover:bg-[#2C6343] shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    Verify
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => decide('ask')}
+                      className="py-2 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] hover:bg-[#F4F6EF] text-[13px] font-medium cursor-pointer flex items-center justify-center gap-1"
+                    >
+                      <HelpCircle className="w-4 h-4 text-[#5B665E]" />
+                      Ask for more
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => decide('reject')}
+                      className="py-2 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] hover:bg-[#F4F6EF] text-[13px] font-medium cursor-pointer flex items-center justify-center gap-1"
+                    >
+                      <X className="w-4 h-4 text-[#5B665E]" />
+                      Don’t use
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+
+      {/* ALL REPORTS: the record, filter by status */}
+      {activeTab === 'all' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {STATUS_FILTERS.map((f) => {
+              const n = f === 'All' ? reports.length : reports.filter((r) => r.status === f).length;
+              const label = f === 'Under review' ? 'To review' : f === 'Needs more info' ? 'Asked for more' : f === 'Rejected' ? 'Not used' : f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(f);
+                    setPage(1);
+                  }}
+                  aria-pressed={statusFilter === f}
+                  className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium border cursor-pointer ${
+                    statusFilter === f ? 'bg-[#1F4A34] text-white border-[#1F4A34]' : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:bg-[#E4ECDB]'
+                  }`}
+                >
+                  {label} <span className="tabular-nums opacity-80">{n}</span>
+                </button>
+              );
+            })}
+          </div>
           <div className="bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F4F6EF]/80 border-b border-[rgba(31,74,52,0.08)] text-[11.5px] font-semibold text-[#5B665E]">
+                  <tr className="bg-[#F4F6EF]/80 border-b border-[rgba(31,74,52,0.08)] text-[12px] font-semibold text-[#5B665E]">
                     <th className="py-3 px-4">Report</th>
                     <th className="py-3 px-3">Farmer</th>
-                    <th className="py-3 px-3">Sector</th>
-                    <th className="py-3 px-3">Cell</th>
-                    <th className="py-3 px-3">Type</th>
-                    <th className="py-3 px-3">Date</th>
+                    <th className="py-3 px-3">Where</th>
+                    <th className="py-3 px-3">When</th>
                     <th className="py-3 px-4 text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[rgba(31,74,52,0.06)] text-[13px]">
-                  {paginatedReports.map((rep) => (
-                    <tr
-                      key={rep.id}
-                      className="hover:bg-[#F4F6EF]/50 transition-colors"
-                    >
-                      <td className="py-3 px-4 font-medium text-[#17271D]">
-                        <div className="flex items-center gap-2">
-                          <span className="p-1 rounded-md bg-[#E4ECDB]/60 flex-shrink-0">
-                            {getTypeIcon(rep.type)}
+                <tbody className="divide-y divide-[rgba(31,74,52,0.06)] text-[13.5px]">
+                  {pageRows.map((r) => (
+                    <tr key={r.id} className="hover:bg-[#F4F6EF]/50">
+                      <td className="py-3 px-4">
+                        <span className="flex items-center gap-2.5">
+                          <span className="w-8 h-8 rounded-full bg-[#E4ECDB] flex items-center justify-center flex-shrink-0">{typeIcon(r)}</span>
+                          <span>
+                            <span className="block font-semibold text-[#17271D]">{r.title}</span>
+                            <span className="block text-[12px] text-[#5B665E]">{reportTypeLabel(r)}</span>
                           </span>
-                          <span className="font-semibold text-[#17271D]">{rep.title}</span>
-                        </div>
+                        </span>
                       </td>
-                      <td className="py-3 px-3 text-[#17271D]">{rep.farmer}</td>
-                      <td className="py-3 px-3 text-[#17271D]">{rep.sector}</td>
-                      <td className="py-3 px-3 text-[#5B665E]">{rep.cell}</td>
-                      <td className="py-3 px-3 text-[#17271D]">{reportTypeLabel(rep)}</td>
-                      <td className="py-3 px-3 text-[#5B665E] tabular-nums">{rep.date}</td>
+                      <td className="py-3 px-3 text-[#17271D]">{r.farmer}</td>
+                      <td className="py-3 px-3 text-[#17271D]">
+                        {r.sector} <span className="text-[#5B665E]">· {r.cell}</span>
+                      </td>
+                      <td className="py-3 px-3 text-[#5B665E] tabular-nums">{r.date}</td>
                       <td className="py-3 px-4 text-right">
-                        {renderStatusChip(rep.status)}
+                        {r.status === 'Under review' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('review');
+                              select(r);
+                            }}
+                            className="px-3 py-1 rounded-full bg-[#1F4A34] text-white text-[12px] font-semibold hover:bg-[#2C6343] cursor-pointer"
+                          >
+                            Review
+                          </button>
+                        ) : (
+                          statusChip(r.status)
+                        )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-
-            {/* Pagination Controls */}
-            <div className="p-3.5 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-between text-[12.5px] text-[#5B665E]">
+            <div className="p-3.5 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-between text-[13px] text-[#5B665E]">
               <span className="tabular-nums">
-                Page {currentPage} of {totalPages} ({filteredAllReports.length} reports)
+                Page {page} of {totalPages} · {filtered.length} reports
               </span>
-
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className="px-3 py-1.5 rounded-lg bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer flex items-center gap-1"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="px-3 py-1.5 rounded-full bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span>Prev</span>
+                  Previous
                 </button>
                 <button
                   type="button"
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-1.5 rounded-lg bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer flex items-center gap-1"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                  className="px-3 py-1.5 rounded-full bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
                 >
-                  <span>Next</span>
+                  Next
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
@@ -609,105 +501,35 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 3: INSIGHTS */}
-      {/* ========================================================================= */}
-      {activeTab === 'insights' && (
-        <div className="space-y-6">
-          {/* Top Row: Forecast Check KPI Card */}
-          <div className="bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-[11.5px] font-semibold text-[#1F4A34]">
-                Ground-truth validation
+      {/* MAP & ACCURACY: where reports come from, and how often they matched the forecast */}
+      {activeTab === 'map' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-4 space-y-4">
+            <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+              <span className="block text-[13px] font-semibold text-[#1F4A34]">Did farmers see what we forecast?</span>
+              <span className="block text-[36px] font-semibold text-[#17271D] leading-none mt-2 tabular-nums">{validation.pct}%</span>
+              <span className="block text-[14px] text-[#17271D] mt-1.5">
+                {validation.matched} of {validation.used} rain and flood reports matched the forecast this season.
               </span>
-              <h3 className="text-[19px] font-semibold text-[#17271D]">
-                This season, 38 reports were used to check the forecast. 33 matched (87%).
-              </h3>
-              <p className="text-[12.5px] text-[#5B665E]">
-                Reports are ground-truth data used to validate predictions.
-              </p>
-            </div>
-            <div className="px-5 py-3 rounded-2xl bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] flex items-center gap-3 flex-shrink-0">
-              <TrendingUp className="w-6 h-6 text-[#1F4A34]" />
-              <div>
-                <span className="text-[26px] font-bold text-[#1F4A34] leading-tight tabular-nums block">
-                  87%
-                </span>
-                <span className="text-[11px] text-[#1F4A34] font-medium">Forecast accuracy</span>
+              <div className="mt-3 h-2.5 rounded-full bg-[rgba(31,74,52,0.12)] overflow-hidden">
+                <div className="h-full rounded-full bg-[#3E8E55]" style={{ width: `${validation.pct}%` }} />
               </div>
+              <span className="block text-[12.5px] text-[#5B665E] mt-2">
+                Only reports you keep for checking the forecast count. The researcher sees the same number.
+              </span>
+            </div>
+            <div className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+              <span className="block text-[13px] font-semibold text-[#1F4A34]">Last {FIELD_REPORT_WINDOW_DAYS} days</span>
+              <span className="block text-[15px] text-[#17271D] mt-1">
+                <span className="font-semibold">{recent.length} reports</span> from {sectorsReporting} of 15 sectors. Most from{' '}
+                <span className="font-semibold">{busiest}</span> ({sectorCounts[busiest] ?? 0}).
+              </span>
             </div>
           </div>
-
-          {/* Grid: 2 Columns for Reports by Type and Reports by Sector */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left 5 Cols: Reports by Type (Last 7 Days) */}
-            <div className="lg:col-span-5 bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-              <div>
-                <h3 className="text-[17px] font-semibold text-[#17271D]">
-                  Reports by type
-                </h3>
-                <p className="text-[12px] text-[#5B665E]">
-                  Last 7 days · {totalReportsCount} total reports
-                </p>
-              </div>
-
-              <div className="space-y-3.5 pt-2">
-                {Object.entries(typesMap).map(([typeName, count]) => {
-                  const pct = Math.round((count / totalReportsCount) * 100) || 0;
-                  return (
-                    <div key={typeName} className="space-y-1">
-                      <div className="flex items-center justify-between text-[12.5px]">
-                        <span className="font-medium text-[#17271D]">{typeName}</span>
-                        <span className="text-[#5B665E] tabular-nums">
-                          {count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-[rgba(31,74,52,0.10)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#3E8E55] transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Right 7 Cols: Reports by Sector (Last 7 Days, 15 Sectors Sorted) */}
-            <div className="lg:col-span-7 bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-              <div>
-                <h3 className="text-[17px] font-semibold text-[#17271D]">
-                  Reports by sector
-                </h3>
-                <p className="text-[12px] text-[#5B665E]">
-                  Last 7 days · Sorted by field activity across 15 sectors
-                </p>
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                {sortedSectors.map(([secName, count]) => {
-                  const pct = Math.round((count / totalReportsCount) * 100) || 0;
-                  const maxBarPct = Math.round((count / 14) * 100); // Relative to Kinigi max (14)
-                  return (
-                    <div key={secName} className="space-y-1">
-                      <div className="flex items-center justify-between text-[12px]">
-                        <span className="font-semibold text-[#17271D]">{secName}</span>
-                        <span className="text-[#5B665E] tabular-nums">
-                          {count} {count === 1 ? 'report' : 'reports'} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-[rgba(31,74,52,0.10)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#3E8E55] transition-all duration-500"
-                          style={{ width: `${maxBarPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+          <div className="lg:col-span-8 bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
+            <h2 className="text-[17px] font-semibold text-[#17271D] mb-1">Where reports come from</h2>
+            <p className="text-[13px] text-[#5B665E] mb-3">Tap a type to re-count the map; tap a sector for its counts by type.</p>
+            <CommunityObservationMap reports={reports} homeSector={busiest} homeLabel="most reports" />
           </div>
         </div>
       )}

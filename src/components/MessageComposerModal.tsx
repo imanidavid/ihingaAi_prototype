@@ -90,9 +90,14 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   const sharePct = (n: number) => (reachedCount > 0 ? Math.round((n / reachedCount) * 100) : 0);
 
   // Compute live channel delivery split
-  const channelSplit = useMemo(() => {
-    return computeChannelSplit(reachedCount);
-  }, [reachedCount]);
+  // Each farmer's usual channel; a channel that is switched off reaches nobody
+  const fullSplit = useMemo(() => computeChannelSplit(reachedCount), [reachedCount]);
+  const channelSplit = {
+    sms: selectedChannels.includes('SMS') ? fullSplit.sms : 0,
+    voice: selectedChannels.includes('Voice') ? fullSplit.voice : 0,
+    inApp: selectedChannels.includes('In-app') ? fullSplit.inApp : 0,
+  };
+  const deliverCount = channelSplit.sms + channelSplit.voice + channelSplit.inApp;
 
   if (!isOpen) return null;
 
@@ -128,8 +133,9 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
   };
 
   const handleSend = () => {
-    const finalEn = messageEn.trim() || 'Advisory from the Musanze agricultural officer.';
-    const finalRw = messageRw.trim() || "Ubutumwa buva ku muhinzi mukuru w'akarere ka Musanze.";
+    // One language written: the same words go out in both
+    const finalEn = messageEn.trim() || messageRw.trim();
+    const finalRw = messageRw.trim() || messageEn.trim();
 
     const newMessage: CoopMessage = {
       id: `msg-broadcast-demo-${Date.now()}`,
@@ -138,7 +144,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
       senderCoop: senderTitle,
       sectors: selectedSectors,
       recipientCount: reachedCount,
-      deliveredCount: reachedCount,
+      deliveredCount: deliverCount,
       channelSplit,
       channels: selectedChannels,
       sentAt: `${NOW.dateFormatted.slice(0, 5)} ${NOW.timeFormatted}`,
@@ -163,11 +169,11 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
               <MessageSquare className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
             </div>
             <div>
-              <h2 className="text-[17px] font-bold text-[#17271D] leading-tight">
-                Send sector broadcast
+              <h2 className="text-[19px] font-semibold text-[#17271D] leading-tight">
+                Send a message to farmers
               </h2>
-              <p className="text-[11.5px] text-[#5B665E]">
-                {senderTitle} · {senderName}
+              <p className="text-[13px] text-[#5B665E]">
+                News, meeting notices and reminders.{senderRole === 'officer' ? ' For a danger, issue a warning instead.' : ''}
               </p>
             </div>
           </div>
@@ -181,13 +187,14 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <div className="p-5 md:p-6 overflow-y-auto space-y-5 flex-1 text-[12.5px]">
+        <div className="p-5 md:p-6 overflow-y-auto space-y-5 flex-1 text-[13px]">
           {/* 1. To: sector chips */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="font-semibold text-[#17271D] flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#1F4A34]" />
-                <span>To</span>
+              <label className="font-semibold text-[#17271D] flex items-center gap-2 text-[14px]">
+                <span className="w-6 h-6 rounded-full bg-[#1F4A34] text-white text-[12px] flex items-center justify-center">1</span>
+                <Users className="w-4 h-4 text-[#1F4A34]" />
+                <span>Who gets it</span>
               </label>
               <span className="text-[11.5px] font-semibold text-[#1F4A34] bg-[#E4ECDB]/70 px-2.5 py-0.5 rounded-full">
                 Will reach {reachedCount.toLocaleString('en-US')} farmers
@@ -224,13 +231,18 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
 
           {/* 2. Message: English & Kinyarwanda fields */}
           <div className="space-y-4">
+            <div className="font-semibold text-[#17271D] flex items-center gap-2 text-[14px]">
+              <span className="w-6 h-6 rounded-full bg-[#1F4A34] text-white text-[12px] flex items-center justify-center">2</span>
+              <span>What they read</span>
+              <span className="font-normal text-[12.5px] text-[#5B665E]">· write one language or both; 160 characters each</span>
+            </div>
             {/* English Field */}
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11.5px]">
                 <label className="font-semibold text-[#17271D]">Message (English)</label>
                 <span
                   className={`tabular-nums ${
-                    messageEn.length > 160 ? 'text-[#D9772F] font-semibold' : 'text-[#5B665E]'
+                    messageEn.length > 160 ? 'text-[#17271D] font-bold underline' : 'text-[#5B665E]'
                   }`}
                 >
                   {messageEn.length}/160 characters
@@ -253,7 +265,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                 </label>
                 <span
                   className={`tabular-nums ${
-                    messageRw.length > 160 ? 'text-[#D9772F] font-semibold' : 'text-[#5B665E]'
+                    messageRw.length > 160 ? 'text-[#17271D] font-bold underline' : 'text-[#5B665E]'
                   }`}
                 >
                   {messageRw.length}/160 characters
@@ -271,7 +283,11 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
 
           {/* 3. Channels & Delivery Split */}
           <div className="space-y-2 pt-1 border-t border-[rgba(31,74,52,0.08)]">
-            <label className="font-semibold text-[#17271D] block">Channels</label>
+            <label className="font-semibold text-[#17271D] flex items-center gap-2 text-[14px]">
+              <span className="w-6 h-6 rounded-full bg-[#1F4A34] text-white text-[12px] flex items-center justify-center">3</span>
+              <span>How it is sent</span>
+              <span className="font-normal text-[12.5px] text-[#5B665E]">· each farmer gets it on the channel they use</span>
+            </label>
             <div className="grid grid-cols-3 gap-2.5">
               {/* SMS */}
               <button
@@ -350,7 +366,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
           {/* 4. SMS Preview Bubble */}
           <div className="space-y-1.5 pt-1 border-t border-[rgba(31,74,52,0.08)]">
             <div className="flex items-center justify-between">
-              <label className="font-semibold text-[#17271D]">Farmer SMS preview</label>
+              <label className="font-semibold text-[#17271D]">What farmers will get</label>
               <div className="flex items-center gap-1 text-[11px]">
                 <button
                   type="button"
@@ -387,11 +403,9 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                   <span className="text-[10px] text-[#5B665E] font-normal">Now</span>
                 </div>
                 <p className="text-[12px] text-[#17271D] mt-1 leading-snug whitespace-pre-wrap">
-                  {previewTab === 'rw'
-                    ? messageRw.trim() ||
-                      "Ubutumwa buva ku muhinzi mukuru w'akarere ka Musanze: Reba ubutumwa bw'ibihe ku mbonezamubano ya IHINGA AI."
-                    : messageEn.trim() ||
-                      'Notice from the Musanze agricultural officer: check your IHINGA AI alerts for this week.'}
+                  {(previewTab === 'rw' ? messageRw.trim() || messageEn.trim() : messageEn.trim() || messageRw.trim()) || (
+                    <span className="text-[#5B665E]">Your message appears here as you write it.</span>
+                  )}
                 </p>
               </div>
             </div>
@@ -403,8 +417,9 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
           <div className="text-[11px] text-[#5B665E] flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-[#1F4A34]" />
             <span>
-              Delivery breakdown: SMS {channelSplit.sms.toLocaleString('en-US')} · Voice{' '}
-              {channelSplit.voice.toLocaleString('en-US')} · In-app {channelSplit.inApp.toLocaleString('en-US')}
+              {deliverCount < reachedCount
+                ? `${(reachedCount - deliverCount).toLocaleString('en-US')} farmers use a channel you switched off.`
+                : `${senderName} · ${senderTitle}`}
             </span>
           </div>
 
@@ -427,7 +442,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
               }`}
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Send message</span>
+              <span>Send to {deliverCount.toLocaleString('en-US')} farmers</span>
             </button>
           </div>
         </div>

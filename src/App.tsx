@@ -1990,6 +1990,7 @@ export default function App() {
                 dataSources={dataSources}
                 stationReadings={stationReadings}
                 rainForecasts={rainForecasts}
+                thresholdRules={thresholdRules}
                 onUploadReadings={handleUploadReadings}
                 onUploadForecast={handleUploadForecast}
               />
@@ -2226,6 +2227,7 @@ export default function App() {
                 onSelectMessage={(msg) => {
                   setDrawerContent({ type: 'coop_message', data: msg });
                 }}
+                onOpenWarnings={() => setCurrentView('warnings')}
               />
             )}
 
@@ -2319,6 +2321,7 @@ export default function App() {
                   onVerifyReport={handleOfficerVerifyReport}
                   onAskMoreInfo={handleOfficerAskMoreInfo}
                   onRejectReport={handleOfficerRejectReport}
+                  activeWarnings={officerActiveWarnings}
                   onShowToast={(msg) => {
                     setToastMessage(msg);
                     setTimeout(() => setToastMessage(null), 3000);

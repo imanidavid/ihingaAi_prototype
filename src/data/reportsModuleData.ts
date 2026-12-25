@@ -1,4 +1,4 @@
-import { GeneratedReport, ScheduledReportItem } from '../types';
+import { GeneratedReport, RiskLevel, ScheduledReportItem } from '../types';
 
 export const INITIAL_GENERATED_REPORTS: GeneratedReport[] = [
   {
@@ -83,8 +83,8 @@ export const INITIAL_SCHEDULED_REPORTS: ScheduledReportItem[] = [
     frequency: 'Every Monday 07:00',
     format: 'PDF',
     recipients: [
-      { name: 'Director of Agriculture, Musanze District', email: 'agri.dir@musanze.gov.rw' },
-      { name: 'RAB Northern Zone', email: 'rab.north@rab.gov.rw' },
+      { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
+      { name: 'Partner extension team (demo)', email: 'extension.partner@ihinga.demo' },
     ],
     enabled: true,
   },
@@ -95,17 +95,27 @@ export const INITIAL_SCHEDULED_REPORTS: ScheduledReportItem[] = [
     frequency: '1st of each month 08:00',
     format: 'PDF + Excel',
     recipients: [
-      { name: 'Director of Agriculture, Musanze District', email: 'agri.dir@musanze.gov.rw' },
+      { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
     ],
     enabled: true,
   },
 ];
 
 export const DEFAULT_AVAILABLE_RECIPIENTS = [
-  { name: 'Director of Agriculture, Musanze District', email: 'agri.dir@musanze.gov.rw' },
-  { name: 'RAB Northern Zone', email: 'rab.north@rab.gov.rw' },
-  { name: 'Executive Secretary, Musanze District', email: 'es@musanze.gov.rw' },
-  { name: 'Kinigi Sector Agronomist', email: 'agri.kinigi@musanze.gov.rw' },
-  { name: 'Busogo Sector Agronomist', email: 'agri.busogo@musanze.gov.rw' },
-  { name: 'Muhoza Sector Agronomist', email: 'agri.muhoza@musanze.gov.rw' },
+  { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
+  { name: 'Partner extension team (demo)', email: 'extension.partner@ihinga.demo' },
+  { name: 'District executive office (demo)', email: 'district.exec@ihinga.demo' },
+  { name: 'Kinigi sector agronomist (demo)', email: 'agri.kinigi@ihinga.demo' },
+  { name: 'Busogo sector agronomist (demo)', email: 'agri.busogo@ihinga.demo' },
+  { name: 'Muhoza sector agronomist (demo)', email: 'agri.muhoza@ihinga.demo' },
+];
+
+/**
+ * Crop loss estimate for reports. Illustrative only: the prototype has no area-per-crop data, so
+ * these hectares and loss ranges are examples and are always labelled "Illustrative".
+ */
+export const CROP_LOSS_ILLUSTRATIVE: { crop: string; areaHa: number; level: RiskLevel; note: string }[] = [
+  { crop: 'Irish potato', areaHa: 210, level: 'High', note: 'Late blight in Kinigi and Muhoza · possible loss if untreated 10–25%' },
+  { crop: 'Climbing beans', areaHa: 180, level: 'Watch', note: 'Plants knocked over by rain and wind on the terraces' },
+  { crop: 'Maize', areaHa: 150, level: 'Watch', note: 'Standing water in low fields' },
 ];

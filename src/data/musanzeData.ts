@@ -2316,7 +2316,7 @@ export const INITIAL_THRESHOLD_RULES: ThresholdRuleItem[] = [
     name: 'Excess rain (24 h total)',
     hazardType: 'Excess rain',
     isEnabled: true,
-    description: 'Triggers multi-channel early warning when forecasted or measured 24 h rainfall breaches thresholds.',
+    description: 'Suggests a warning when one day of rain in a sector reaches these amounts.',
     lastTriggered: '28/09 13:35',
     thresholdsList: [
       { label: '40 mm → Watch', level: 'Watch', value: 40, unit: 'mm' },
@@ -2329,7 +2329,7 @@ export const INITIAL_THRESHOLD_RULES: ThresholdRuleItem[] = [
     name: 'Late blight (Irish potato)',
     hazardType: 'Disease / pest',
     isEnabled: true,
-    description: 'Monitors consecutive hours of high humidity and leaf wetness during potato vegetative stage.',
+    description: 'Suggests a potato disease warning when the air stays this humid for two days in a row.',
     lastTriggered: '28/09 13:00',
     thresholdsList: [
       { label: '85 % humidity for 48 h → High', level: 'High', value: 85, unit: '% humidity for 48 h' },
@@ -2340,7 +2340,7 @@ export const INITIAL_THRESHOLD_RULES: ThresholdRuleItem[] = [
     name: 'Dry spell duration',
     hazardType: 'Dry spell',
     isEnabled: true,
-    description: 'Alerts farmers when consecutive dry days threaten newly planted beans or maize emergence.',
+    description: 'Suggests a warning when this many days in a row bring almost no rain (under 2 mm).',
     lastTriggered: '01/09',
     thresholdsList: [
       { label: '7 dry days → Watch', level: 'Watch', value: 7, unit: 'dry days (under 2 mm)' },
@@ -2351,7 +2351,7 @@ export const INITIAL_THRESHOLD_RULES: ThresholdRuleItem[] = [
     name: 'Temperature anomaly',
     hazardType: 'Temperature',
     isEnabled: true,
-    description: 'Flags a forecast day this much hotter than the 30-day average high (the normal used by the crop risk model).',
+    description: 'Suggests a warning when a day will be this much hotter than the usual high of the last 30 days.',
     lastTriggered: 'Never triggered',
     thresholdsList: [
       { label: '3 °C above normal → Watch', level: 'Watch', value: 3, unit: '°C above normal' },
@@ -2392,6 +2392,29 @@ export function riskForRain(mm: number, thresholds: { level: RiskLevel; value: n
 }
 
 /** Each sector's forecast risk = the highest level its forecast reaches in the next FORECAST_RISK_DAYS days. */
+/** Which sectors a rule flags right now (Watch or above) with the given rules — the live impact on the Rules tab. */
+export function ruleImpact(
+  ruleId: string,
+  rules: ThresholdRuleItem[],
+  forecasts: SectorRainForecast[]
+): { sector: string; level: RiskLevel }[] {
+  const levelFor = (sector: string): RiskLevel => {
+    if (ruleId === 'rule-rain') return computeSectorForecastRisk(rules, forecasts)[sector] ?? 'Low';
+    if (ruleId === 'rule-dry' || ruleId === 'rule-temp') {
+      const card = computeHazardCards(sector, rules, forecasts, FORECAST_RISK_DAYS).find((c) => c.id === (ruleId === 'rule-dry' ? 'dry' : 'temp'));
+      return card?.level ?? 'Low';
+    }
+    if (ruleId === 'rule-blight') {
+      return computeCropRiskMatrix([sector], rules, forecasts, [], ['Irish Potato'])[0]?.cells.diseasePest.level ?? 'Low';
+    }
+    return 'Low';
+  };
+  return MUSANZE_RECORD.allSectors
+    .map((sector) => ({ sector, level: levelFor(sector) }))
+    .filter((x) => x.level !== 'Low')
+    .sort((a, b) => RISK_LEVEL_WEIGHT[b.level] - RISK_LEVEL_WEIGHT[a.level] || a.sector.localeCompare(b.sector));
+}
+
 /** One sector's next days under the officer's rain rule: each day's rain and level, for the officer's forecast grid. */
 export interface SectorDayRow {
   sector: string;

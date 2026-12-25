@@ -103,5 +103,8 @@ Home and Alerts (17/12/2026):
 Officer dashboard (17/12/2026):
 - [ ] "Call N" and "Remind all" only show a toast; they do not record a reminder in `warningDeliveries` or the audit log yet.
 - [x] The cooperative leader's sidebar card (linked to a missing page) is removed (17/12/2026).
-- [ ] Risk forecast "Issue warning" opens the Warnings page but does not pre-fill the sector and day; pass them to the new-warning form.
+- [ ] Risk forecast "Issue warning" opens the Warnings page without pre-filling; the Warnings hero's "Issue warning for <sectors>" does pre-fill (19/12/2026). Pass the clicked row's sector from Risk forecast too.
 - [ ] `Sidebar` still receives `coopMembersUnderWarning` / `coopTotalMembers`, now unused; remove the props from App.
+
+Officer Observations (25/12/2026):
+- [ ] Task 6 notes still quote report-based validation as "38 used, 33 matched, 87%"; `computeReportValidation` on the seed gives 33 of 34 (97%). Decide whether the seed should be changed to match the earlier figures, or update the notes.
