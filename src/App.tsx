@@ -2226,6 +2226,7 @@ export default function App() {
                 onSelectMessage={(msg) => {
                   setDrawerContent({ type: 'coop_message', data: msg });
                 }}
+                onOpenWarnings={() => setCurrentView('warnings')}
               />
             )}
 
