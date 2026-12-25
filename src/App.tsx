@@ -2319,6 +2319,7 @@ export default function App() {
                   onVerifyReport={handleOfficerVerifyReport}
                   onAskMoreInfo={handleOfficerAskMoreInfo}
                   onRejectReport={handleOfficerRejectReport}
+                  activeWarnings={officerActiveWarnings}
                   onShowToast={(msg) => {
                     setToastMessage(msg);
                     setTimeout(() => setToastMessage(null), 3000);

@@ -16,6 +16,8 @@ interface CommunityObservationMapProps {
   reports: ReportItem[];
   /** The farmer's sector: selected first and marked "your sector". */
   homeSector: string;
+  /** How the first sector is described (default "your sector"); officers see it as the busiest sector. */
+  homeLabel?: string;
 }
 
 /**
@@ -23,7 +25,7 @@ interface CommunityObservationMapProps {
  * received in the last 7 days. Type chips re-count the map; tapping a sector shows its counts by type.
  * Counts are not risk, so the shading uses greens only. No farmer names are shown.
  */
-export const CommunityObservationMap: React.FC<CommunityObservationMapProps> = ({ reports, homeSector }) => {
+export const CommunityObservationMap: React.FC<CommunityObservationMapProps> = ({ reports, homeSector, homeLabel = 'your sector' }) => {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.GeoJSON | null>(null);
@@ -129,7 +131,7 @@ export const CommunityObservationMap: React.FC<CommunityObservationMapProps> = (
       <div className="text-[12.5px]">
         <p className="text-[#17271D]">
           <span className="font-semibold">{selected}</span>
-          {selected === homeSector && <span className="text-[#5B665E]"> (your sector)</span>}
+          {selected === homeSector && <span className="text-[#5B665E]"> ({homeLabel})</span>}
           <span className="tabular-nums">
             {' '}
             · {selectedTotal} {type === 'All' ? '' : `${type.toLowerCase()} `}
