@@ -39,8 +39,6 @@ import {
   RAINFALL_NORMAL_MM_PER_DAY,
   RAINFALL_NORMAL_MM_PER_MONTH_SEASON_CHART,
 } from '../data/musanzeData';
-import { PageHelp, Toast, ToastData, useDialog } from './a11y';
-import { OFFICER_HELP } from './officer/officerHelp';
 
 type HorizonType = '10d' | 'month' | 'season';
 
@@ -91,7 +89,7 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
     [chartSector, thresholdRules, rainForecasts, horizon]
   );
   const onset = useMemo(() => computeSeasonOnset(chartSector, thresholdRules, rainForecasts), [chartSector, thresholdRules, rainForecasts]);
-  const [toast, setToast] = useState<ToastData | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
   // Selected matrix cell: officers get the crop risk drawer, farmers a short "why" panel under the matrix
   const [selectedCell, setSelectedCell] = useState<{ crop: string; hazard: CropHazard } | null>(null);
@@ -106,7 +104,6 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
       advisories.find((a) => a.crop === selectedCell.crop)
     : undefined;
   const isOfficer = role === 'officer';
-  const cropDialogRef = useDialog<HTMLDivElement>(isOfficer && !!selectedCell && !!selectedCellData, () => setSelectedCell(null));
   // The officer's question: which sectors cross the rain rule in the next days, and when
   const grid = useMemo(() => computeSectorDayGrid(rainForecasts, thresholdRules, activeWarnings || []), [rainForecasts, thresholdRules, activeWarnings]);
   const alertRows = grid.filter((r) => r.peak !== 'Low');
@@ -118,7 +115,8 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
     .join(' · ');
 
   const handleExportCsv = () => {
-    setToast({ message: 'Forecast exported as a CSV file.' });
+    setToastMessage('Forecast exported');
+    setTimeout(() => setToastMessage(null), 2500);
   };
 
   // Horizon Package from shared data module
@@ -255,7 +253,12 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
   return (
     <div className="space-y-6 pb-20">
       {/* Toast Notification */}
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
+      {toastMessage && (
+        <div className="fixed top-20 right-6 z-50 bg-[#1F4A34] text-white text-[13px] font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 animate-in fade-in">
+          <Check className="w-4 h-4 text-[#E4ECDB]" strokeWidth={2} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
 
       {/* Hero: the answer first — which sectors cross the rain rule, and when */}
       <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
@@ -297,7 +300,6 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
               Export CSV
             </button>
           </div>
-          {isOfficer && <PageHelp help={OFFICER_HELP.forecast} tone="dark" />}
         </div>
       </div>
 
@@ -306,7 +308,7 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[18px] font-semibold text-[#17271D]">Next {FORECAST_RISK_DAYS} days, sector by sector</h2>
-            <p className="text-[13px] text-[#5B665E]">Millimetres of rain each day. Coloured days cross your rain rule. Press a sector to see it in detail below.</p>
+            <p className="text-[13px] text-[#5B665E]">Rain per day (mm), coloured by your rule. Click a sector to see it in detail.</p>
           </div>
           <div className="flex items-center gap-3 text-[12px] text-[#5B665E]">
             {(['Watch', 'High', 'Critical'] as RiskLevel[]).map((lvl) => (
@@ -319,9 +321,6 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-separate border-spacing-y-1 text-[12.5px]">
-            <caption className="sr-only">
-              Rain in millimetres per sector and day for the next {FORECAST_RISK_DAYS} days, with the level each day reaches under your rain rule.
-            </caption>
             <thead>
               <tr className="text-[#5B665E]">
                 <th className="text-left font-semibold pb-1 pl-2 w-32">Sector</th>
@@ -343,21 +342,12 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
                     onClick={() => setChartSector(row.sector)}
                     className={`cursor-pointer group ${selected ? '[&>td]:bg-[#E4ECDB]/70' : '[&>td]:hover:bg-[#F4F6EF]'}`}
                   >
-                    <th scope="row" className="pl-2 py-1 rounded-l-lg font-semibold text-[#17271D] text-left">
-                      {/* The sector name is the real button, so the row works with the keyboard */}
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setChartSector(row.sector);
-                        }}
-                        className="inline-flex items-center gap-1 cursor-pointer rounded-full"
-                      >
+                    <td className="pl-2 py-1 rounded-l-lg font-semibold text-[#17271D]">
+                      <span className="inline-flex items-center gap-1">
                         {row.sector}
-                        <ChevronRight className={`w-3.5 h-3.5 ${selected ? 'text-[#1F4A34]' : 'text-[#5B665E]'}`} />
-                      </button>
-                    </th>
+                        {selected && <ChevronRight className="w-3.5 h-3.5 text-[#1F4A34]" />}
+                      </span>
+                    </td>
                     {row.days.map((d) => (
                       <td key={d.date} className="py-1 px-0.5">
                         <span
@@ -368,7 +358,6 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
                           style={d.level === 'Low' ? undefined : { backgroundColor: `${RISK_LEVEL_COLORS[d.level]}55` }}
                         >
                           {d.mm}
-                          {d.level !== 'Low' && <span className="sr-only"> mm, {d.level}</span>}
                         </span>
                       </td>
                     ))}
@@ -808,14 +797,12 @@ export const RiskForecastView: React.FC<RiskForecastViewProps> = ({
       {/* ========================================================================= */}
       {isOfficer && selectedCell && selectedCellData && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in"
           onClick={() => setSelectedCell(null)}
         >
           <div
-            ref={cropDialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Crop risk: ${selectedCell.crop}`}
             className="w-full max-w-md bg-[#FBFCF8] h-full shadow-2xl p-6 flex flex-col justify-between overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >

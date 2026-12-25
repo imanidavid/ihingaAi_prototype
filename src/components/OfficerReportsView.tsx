@@ -40,8 +40,6 @@ import {
   NOW,
   parseDMY,
 } from '../data/musanzeData';
-import { PageHelp, useDialog } from './a11y';
-import { OFFICER_HELP } from './officer/officerHelp';
 
 interface OfficerReportsViewProps {
   warnings: WarningItem[];
@@ -177,19 +175,12 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<ScheduledReportItem | null>(null);
   const [sendReportTarget, setSendReportTarget] = useState<GeneratedReport | null>(null);
-  // Dialog focus, Tab and Escape (W3C COGA); declared below the state each one reads
 
   // -------------------------------------------------------------------------
   // NEW REPORT BUILDER STATE
   // -------------------------------------------------------------------------
   const [newType, setNewType] = useState<GeneratedReportType>(reportTypes[0]);
   const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
-  const previewDialogRef = useDialog<HTMLDivElement>(!!previewReport, () => setPreviewReport(null));
-  const newReportDialogRef = useDialog<HTMLDivElement>(isNewReportModalOpen, () =>
-    isTypeDropdownOpen ? setIsTypeDropdownOpen(false) : setIsNewReportModalOpen(false)
-  );
-  const scheduleDialogRef = useDialog<HTMLDivElement>(isScheduleModalOpen, () => setIsScheduleModalOpen(false));
-  const sendDialogRef = useDialog<HTMLDivElement>(!!sendReportTarget, () => setSendReportTarget(null));
   const [newPeriodType, setNewPeriodType] = useState<'season' | 'month' | 'week' | 'custom'>('season');
   const [customStartDate, setCustomStartDate] = useState('21/09/2026');
   const [customEndDate, setCustomEndDate] = useState('28/09/2026');
@@ -666,8 +657,8 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[rgba(31,74,52,0.08)]">
         <div>
           <h1 className="text-[24px] font-semibold text-[#17271D] tracking-tight">Reports</h1>
-          <p className="text-[14px] text-[#5B665E] mt-0.5 max-w-2xl">
-            Make a report about Musanze District to read, download or send. Season 2026/27 A.
+          <p className="text-[13px] text-[#5B665E] mt-0.5">
+            Musanze District · Season 2026/27 A
           </p>
         </div>
 
@@ -696,14 +687,10 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       {/* ========================================================================= */}
       {/* SEGMENTED CONTROL: [Overview] [Report library] [Scheduled] */}
       {/* ========================================================================= */}
-      <PageHelp help={OFFICER_HELP.reports} />
-
       <div className="flex items-center justify-between">
-        <div role="tablist" aria-label="Reports pages" className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)]">
+        <div className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)]">
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'overview'}
             onClick={() => setActiveTab('overview')}
             className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
               activeTab === 'overview'
@@ -715,8 +702,6 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'library'}
             onClick={() => setActiveTab('library')}
             className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'library'
@@ -737,8 +722,6 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'scheduled'}
             onClick={() => setActiveTab('scheduled')}
             className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'scheduled'
@@ -1290,7 +1273,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
           id="printable-report-backdrop"
           className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto"
         >
-          <div ref={previewDialogRef} role="dialog" aria-modal="true" aria-label={`Report preview: ${previewReport.title}`} className="max-w-[840px] w-full max-h-[92vh] flex flex-col bg-transparent">
+          <div className="max-w-[840px] w-full max-h-[92vh] flex flex-col bg-transparent">
             {/* Modal Controls Bar (hidden during PDF print) */}
             <div className="no-print bg-[#1F4A34] text-white px-5 py-3 rounded-t-2xl flex items-center justify-between shadow-md">
               <div className="flex items-center gap-2">
@@ -1328,7 +1311,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                   <span>Send</span>
                 </button>
 
-                <button aria-label="Close"
+                <button
                   type="button"
                   onClick={() => setPreviewReport(null)}
                   className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center transition-colors ml-2 cursor-pointer"
@@ -1588,7 +1571,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       {/* ========================================================================= */}
       {isNewReportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div ref={newReportDialogRef} role="dialog" aria-modal="true" aria-label="New report" className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-5">
+          <div className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
               <div>
                 <h3 className="text-[17px] font-semibold text-[#17271D]">New report</h3>
@@ -1596,7 +1579,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                   Select a report type to automatically configure parameters
                 </p>
               </div>
-              <button aria-label="Close"
+              <button
                 type="button"
                 onClick={() => setIsNewReportModalOpen(false)}
                 className="w-7 h-7 rounded-full bg-[#F4F6EF] hover:bg-[#E4ECDB] flex items-center justify-center transition-colors cursor-pointer"
@@ -1663,7 +1646,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                     setReportName(e.target.value);
                     setIsNameManuallyEdited(true);
                   }}
-                  placeholder="For example: District risk summary · Season 2026/27 A"
+                  placeholder="e.g. District risk summary · Season 2026/27 A"
                   className="w-full py-2 px-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[#17271D] text-[12.5px] focus:outline-hidden focus:border-[#1F4A34]"
                   required
                 />
@@ -1885,7 +1868,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       {/* ========================================================================= */}
       {isScheduleModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div ref={scheduleDialogRef} role="dialog" aria-modal="true" aria-label="Schedule a report" className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-5">
+          <div className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
               <div>
                 <h3 className="text-[17px] font-semibold text-[#17271D]">
@@ -1895,7 +1878,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                   Configure recurring automated delivery to leadership
                 </p>
               </div>
-              <button aria-label="Close"
+              <button
                 type="button"
                 onClick={() => setIsScheduleModalOpen(false)}
                 className="w-7 h-7 rounded-full bg-[#F4F6EF] hover:bg-[#E4ECDB] flex items-center justify-center transition-colors cursor-pointer"
@@ -1928,7 +1911,7 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
                   type="text"
                   value={schedFrequency}
                   onChange={(e) => setSchedFrequency(e.target.value)}
-                  placeholder="For example: Every Monday 07:00, 1st of each month 08:00"
+                  placeholder="e.g. Every Monday 07:00, 1st of each month 08:00"
                   className="w-full py-2 px-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[#17271D]"
                   required
                 />
@@ -2032,13 +2015,13 @@ export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
       {/* ========================================================================= */}
       {sendReportTarget && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div ref={sendDialogRef} role="dialog" aria-modal="true" aria-label="Send report" className="bg-[#FBFCF8] rounded-[20px] max-w-md w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-4">
+          <div className="bg-[#FBFCF8] rounded-[20px] max-w-md w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
               <div>
                 <h3 className="text-[17px] font-semibold text-[#17271D]">Send report</h3>
                 <p className="text-[12px] text-[#5B665E] truncate max-w-xs">{sendReportTarget.title}</p>
               </div>
-              <button aria-label="Close"
+              <button
                 type="button"
                 onClick={() => setSendReportTarget(null)}
                 className="w-7 h-7 rounded-full bg-[#F4F6EF] hover:bg-[#E4ECDB] flex items-center justify-center transition-colors cursor-pointer"

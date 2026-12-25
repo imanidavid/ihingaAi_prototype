@@ -3,7 +3,6 @@ import { CloudRain, FileSpreadsheet, Lock, Thermometer } from 'lucide-react';
 import { DataSourceStatus, PermissionId, SectorRainForecast, StationReading } from '../types';
 import { parseRainGaugeCsv, sourceCompleteness, stampSortKey } from '../data/musanzeData';
 import { CARD_CLASS, EmptyState, IconCircle, NeutralChip, PageHeader } from './coop/CoopUi';
-import { OFFICER_HELP } from './officer/officerHelp';
 import { ForecastUploadCard, ManualUploadCard } from './officer/WeatherUploadCards';
 
 const LATEST_READINGS_SHOWN = 10;
@@ -44,7 +43,7 @@ export const OfficerWeatherDataView: React.FC<OfficerWeatherDataViewProps> = ({
       <div className="space-y-6">
         <PageHeader title="Weather data" subtitle="Station readings and rain forecasts" />
         <div className={CARD_CLASS}>
-          <EmptyState icon={Lock} text="You cannot add weather data right now. Ask the administrator to turn on “Upload weather data” for your role." />
+          <EmptyState icon={Lock} text="Your role no longer has the “Upload weather data” permission. Ask the administrator." />
         </div>
       </div>
     );
@@ -54,8 +53,7 @@ export const OfficerWeatherDataView: React.FC<OfficerWeatherDataViewProps> = ({
     <div className="space-y-6">
       <PageHeader
         title="Weather data"
-        subtitle="Add readings from rain gauges and stations, or change forecast days. Farmer weather and sector risk update at once."
-        help={OFFICER_HELP.weather_data}
+        subtitle="Upload station readings and rain forecasts. They update farmer weather and sector risk at once."
       />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -63,12 +61,12 @@ export const OfficerWeatherDataView: React.FC<OfficerWeatherDataViewProps> = ({
           <div key={d.id} className={`${CARD_CLASS} p-5 flex items-center gap-4`}>
             <IconCircle icon={FileSpreadsheet} />
             <div className="min-w-0">
-              <span className="block text-[12.5px] text-[#5B665E]">{d.name}: readings in today</span>
+              <span className="block text-[12px] text-[#5B665E]">{d.name} · readings received</span>
               <span className="block text-[22px] font-semibold text-[#17271D] tabular-nums leading-tight">
                 {d.recordsToday} of {d.expectedToday}
               </span>
               <span className="block text-[12px] text-[#5B665E] tabular-nums">
-                {sourceCompleteness(d)}% of expected · last added {d.lastSync}
+                {sourceCompleteness(d)}% · last upload {d.lastSync}
               </span>
             </div>
           </div>
@@ -98,7 +96,7 @@ export const OfficerWeatherDataView: React.FC<OfficerWeatherDataViewProps> = ({
 
       <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
         <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <h2 className="text-[16px] font-semibold text-[#17271D]">Latest station readings</h2>
+          <h3 className="text-[16px] font-semibold text-[#17271D]">Latest station readings</h3>
           <p className="text-[12px] text-[#5B665E]">Newest first. The newest reading for a sector is the weather farmers there see.</p>
         </div>
         {latest.length === 0 ? (

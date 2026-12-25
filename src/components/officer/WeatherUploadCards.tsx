@@ -4,54 +4,7 @@ import { SectorRainForecast } from '../../types';
 import { SAMPLE_FORECAST_CSV, SAMPLE_RAIN_GAUGE_CSV, parseForecastCsv, parseRainGaugeCsv } from '../../data/musanzeData';
 import { CARD_CLASS, EmptyState, NeutralChip, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../coop/CoopUi';
 
-/**
- * Officer weather-data uploads: station readings and rain forecast days (CSV, checked row by row).
- * W3C COGA: the three steps are named on the card, the file columns are listed one per line, the
- * check says how many rows are ready and why others are not, and a chosen file can be cleared.
- */
-
-const StepsLine: React.FC<{ action: string }> = ({ action }) => (
-  <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#17271D]">
-    {['Choose a file', 'Check the rows below', action].map((t, i) => (
-      <li key={t} className="flex items-center gap-1.5">
-        <span className="w-5 h-5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] text-[#1F4A34] text-[11px] font-semibold flex items-center justify-center tabular-nums">
-          {i + 1}
-        </span>
-        {t}
-      </li>
-    ))}
-  </ol>
-);
-
-const ColumnsList: React.FC<{ columns: { name: string; meaning: string; optional?: boolean }[] }> = ({ columns }) => (
-  <details className="text-[12.5px] text-[#17271D]">
-    <summary className="cursor-pointer font-semibold text-[#1F4A34] w-fit">What the file needs</summary>
-    <p className="mt-1.5 text-[#5B665E]">One row per line. Columns in this order, split by commas:</p>
-    <ul className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5">
-      {columns.map((c) => (
-        <li key={c.name}>
-          <span className="font-semibold">{c.name}</span> — {c.meaning}
-          {c.optional ? ' (can be empty)' : ''}
-        </li>
-      ))}
-    </ul>
-  </details>
-);
-
-const CheckSummary: React.FC<{ ready: number; total: number; onClear: () => void }> = ({ ready, total, onClear }) => (
-  <div role="status" className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] text-[13px] text-[#17271D]">
-    <span>
-      <span className="font-semibold tabular-nums">
-        {ready} of {total} rows ready.
-      </span>{' '}
-      {ready < total ? 'Rows that need fixing are left out. Fix them in the file and choose it again.' : 'All rows can be added.'}
-    </span>
-    <button type="button" onClick={onClear} className="text-[13px] font-semibold text-[#1F4A34] hover:underline cursor-pointer">
-      Clear file
-    </button>
-  </div>
-);
-
+/** Officer weather-data uploads: station readings and rain forecast days (CSV, checked row by row). */
 
 // ---------------------------------------------------------------------------
 export const ManualUploadCard: React.FC<{ onUpload: (rows: ReturnType<typeof parseRainGaugeCsv>['rows']) => void }> = ({ onUpload }) => {
@@ -64,8 +17,8 @@ export const ManualUploadCard: React.FC<{ onUpload: (rows: ReturnType<typeof par
     <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[rgba(31,74,52,0.08)]">
         <div>
-          <h2 className="text-[16px] font-semibold text-[#17271D]">Add station readings</h2>
-          <p className="text-[13px] text-[#5B665E] max-w-2xl">The newest reading for a sector is the weather farmers there see on their home page.</p>
+          <h3 className="text-[16px] font-semibold text-[#17271D]">Manual upload</h3>
+          <p className="text-[12px] text-[#5B665E]">Station readings as CSV: station, date (DD/MM/YYYY), time (HH:MM), rain_mm, temp_c, humidity_pct, and optional wind_kmh. The newest reading for a farmer's sector is the weather on their dashboard.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input
@@ -80,7 +33,7 @@ export const ManualUploadCard: React.FC<{ onUpload: (rows: ReturnType<typeof par
           />
           <button type="button" onClick={() => fileRef.current?.click()} className={SECONDARY_BUTTON}>
             <Upload className="w-3.5 h-3.5" />
-            <span>Choose CSV file</span>
+            <span>Upload CSV</span>
           </button>
           <button type="button" onClick={() => setCsv(SAMPLE_RAIN_GAUGE_CSV)} className={SECONDARY_BUTTON}>
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -96,32 +49,15 @@ export const ManualUploadCard: React.FC<{ onUpload: (rows: ReturnType<typeof par
             className={PRIMARY_BUTTON}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>{valid.length === 0 ? 'Add readings' : `Add ${valid.length} ${valid.length === 1 ? 'reading' : 'readings'}`}</span>
+            <span>{valid.length === 0 ? 'Import valid rows' : `Import ${valid.length} valid rows`}</span>
           </button>
         </div>
       </div>
-      <StepsLine action="Press “Add readings”" />
-      <ColumnsList
-        columns={[
-          { name: 'station', meaning: 'station name' },
-          { name: 'date', meaning: 'DD/MM/YYYY' },
-          { name: 'time', meaning: 'HH:MM, 24-hour clock' },
-          { name: 'rain_mm', meaning: 'rain in millimetres' },
-          { name: 'temp_c', meaning: 'temperature in °C' },
-          { name: 'humidity_pct', meaning: 'humidity in %' },
-          { name: 'wind_kmh', meaning: 'wind in km/h', optional: true },
-        ]}
-      />
       {!parsed ? (
-        <EmptyState icon={FileSpreadsheet} text="No file chosen yet. Press “Choose CSV file” or try the sample file." />
+        <EmptyState icon={FileSpreadsheet} text="No file chosen yet." />
       ) : parsed.headerError ? (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#17271D]">
-          <span className="flex items-start gap-1.5"><AlertCircle className="w-4 h-4 mt-0.5 text-[#1F4A34]" strokeWidth={1.5} />{parsed.headerError}</span>
-          <button type="button" onClick={() => setCsv(null)} className="text-[13px] font-semibold text-[#1F4A34] hover:underline cursor-pointer">Clear file</button>
-        </div>
+        <p role="alert" className="text-[12.5px] text-[#17271D]">{parsed.headerError}</p>
       ) : (
-        <>
-        <CheckSummary ready={valid.length} total={parsed.rows.length} onClear={() => setCsv(null)} />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
             <thead>
@@ -166,7 +102,6 @@ export const ManualUploadCard: React.FC<{ onUpload: (rows: ReturnType<typeof par
             </tbody>
           </table>
         </div>
-        </>
       )}
     </div>
   );
@@ -188,11 +123,11 @@ export const ForecastUploadCard: React.FC<{
     <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[rgba(31,74,52,0.08)]">
         <div>
-          <h2 className="text-[16px] font-semibold text-[#17271D]">Change rain forecast days</h2>
-          <p className="text-[13px] text-[#5B665E] max-w-2xl">
-            Replaces those days in the 30-day forecast. Sector risk and suggested warnings update at once.
+          <h3 className="text-[16px] font-semibold text-[#17271D]">Rain forecast upload</h3>
+          <p className="text-[12px] text-[#5B665E]">
+            CSV: sector, date (DD/MM/YYYY), rain_mm, and optional temp_max_c, temp_min_c. Replaces those days in the 30-day forecast; sector risk updates at once.
           </p>
-          <p className="text-[12.5px] text-[#5B665E]">Forecast in use now: {sources.join(' · ')}</p>
+          <p className="text-[12px] text-[#5B665E]">Current forecast: {sources.join(' · ')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input
@@ -207,7 +142,7 @@ export const ForecastUploadCard: React.FC<{
           />
           <button type="button" onClick={() => fileRef.current?.click()} className={SECONDARY_BUTTON}>
             <Upload className="w-3.5 h-3.5" />
-            <span>Choose CSV file</span>
+            <span>Upload CSV</span>
           </button>
           <button type="button" onClick={() => setCsv(SAMPLE_FORECAST_CSV)} className={SECONDARY_BUTTON}>
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -225,30 +160,15 @@ export const ForecastUploadCard: React.FC<{
             className={PRIMARY_BUTTON}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>{valid.length === 0 ? 'Replace forecast days' : `Replace ${valid.length} forecast ${valid.length === 1 ? 'day' : 'days'}`}</span>
+            <span>{valid.length === 0 ? 'Replace forecast days' : `Replace ${valid.length} forecast days`}</span>
           </button>
         </div>
       </div>
-      <StepsLine action="Press “Replace forecast days”" />
-      <ColumnsList
-        columns={[
-          { name: 'sector', meaning: 'one of the 15 Musanze sectors' },
-          { name: 'date', meaning: 'DD/MM/YYYY' },
-          { name: 'rain_mm', meaning: 'rain in millimetres' },
-          { name: 'temp_max_c', meaning: 'highest temperature in °C', optional: true },
-          { name: 'temp_min_c', meaning: 'lowest temperature in °C', optional: true },
-        ]}
-      />
       {!parsed ? (
-        <EmptyState icon={CloudRain} text="No file chosen yet. Press “Choose CSV file” or try the sample file." />
+        <EmptyState icon={CloudRain} text="No file chosen yet." />
       ) : parsed.headerError ? (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#17271D]">
-          <span className="flex items-start gap-1.5"><AlertCircle className="w-4 h-4 mt-0.5 text-[#1F4A34]" strokeWidth={1.5} />{parsed.headerError}</span>
-          <button type="button" onClick={() => setCsv(null)} className="text-[13px] font-semibold text-[#1F4A34] hover:underline cursor-pointer">Clear file</button>
-        </div>
+        <p role="alert" className="text-[12.5px] text-[#17271D]">{parsed.headerError}</p>
       ) : (
-        <>
-        <CheckSummary ready={valid.length} total={parsed.rows.length} onClear={() => setCsv(null)} />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
             <thead>
@@ -295,7 +215,6 @@ export const ForecastUploadCard: React.FC<{
             </tbody>
           </table>
         </div>
-        </>
       )}
     </div>
   );

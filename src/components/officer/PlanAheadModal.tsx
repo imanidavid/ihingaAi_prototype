@@ -129,12 +129,12 @@ export const PlanAheadModal: React.FC<{
             {words}/{MAX_TITLE_WORDS} words
           </span>
         </span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: Order clean seed for next season" className={TEXT_INPUT} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Order clean seed for next season" className={TEXT_INPUT} />
       </label>
 
       <label className="block">
         <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Why (one line)</span>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: Clean seed carries less disease." className={TEXT_INPUT} />
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Clean seed carries less disease." className={TEXT_INPUT} />
       </label>
 
       <div className="space-y-2">

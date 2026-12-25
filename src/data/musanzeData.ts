@@ -2684,14 +2684,6 @@ export const FARMER_RISK_WORD: Record<RiskLevel, string> = {
   Critical: 'Act today',
 };
 
-/** What each level means, in one plain sentence (staff forms, page help and glossary). */
-export const RISK_LEVEL_MEANING: Record<RiskLevel, string> = {
-  Low: 'Nothing unusual. No warning needed.',
-  Watch: 'It may happen. Farmers get ready.',
-  High: 'It is likely. Farmers act today.',
-  Critical: 'It is happening or very close. Farmers protect lives and crops now.',
-};
-
 export function farmerRiskWord(level: RiskLevel): string {
   return FARMER_RISK_WORD[level] ?? 'Be careful';
 }

@@ -27,8 +27,6 @@ import {
   totalRegisteredFarmers,
   reportTypeLabel,
 } from '../data/musanzeData';
-import { PageHelp, useDialog } from './a11y';
-import { OFFICER_HELP } from './officer/officerHelp';
 
 interface OfficerDashboardViewProps {
   /** Active warnings with delivery totals computed from `warningDeliveries`. */
@@ -39,8 +37,6 @@ interface OfficerDashboardViewProps {
   firstName: string;
   onNavigateView: (view: NavView) => void;
   onShowToast: (message: string) => void;
-  /** Open one report on Observations → To review (so the officer does not have to find it again). */
-  onOpenReport?: (reportId: string) => void;
   /** Each sector's forecast risk (forecast series + threshold rules). */
   forecastRisk: Record<string, RiskLevel>;
 }
@@ -55,10 +51,8 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
   onNavigateView,
   onShowToast,
   forecastRisk,
-  onOpenReport,
 }) => {
   const [selectedSectorName, setSelectedSectorName] = useState<string | null>(null);
-  const sectorDialogRef = useDialog<HTMLDivElement>(!!selectedSectorName, () => setSelectedSectorName(null));
 
   // Every number on this page is computed from the store: warnings + delivery records, reports,
   // the sector register and the forecast risk.
@@ -116,12 +110,12 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
       case 'Rainfall':
         return <CloudRain className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
       case 'Flood / damage':
-        return <AlertTriangle className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
+        return <AlertTriangle className="w-4 h-4 text-[#D9A032]" strokeWidth={1.5} />;
       case 'Crop condition':
-        return <Eye className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
+        return <Eye className="w-4 h-4 text-[#3E8E55]" strokeWidth={1.5} />;
       case 'Pest / disease':
       default:
-        return <AlertTriangle className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
+        return <AlertTriangle className="w-4 h-4 text-[#D9772F]" strokeWidth={1.5} />;
     }
   };
 
@@ -189,7 +183,6 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
               Risk forecast
             </button>
           </div>
-          <PageHelp help={OFFICER_HELP.dashboard} tone="dark" />
         </div>
       </div>
 
@@ -199,7 +192,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
           <div>
             <h2 className="text-[19px] font-semibold text-[#17271D]">Who has seen the warnings</h2>
             <p className="text-[13.5px] text-[#5B665E]">
-              Farmers who pressed “I have seen it”, by sector. Under {LOW_RESPONSE_PCT}% needs a reminder.
+              Farmers who confirmed each warning, by sector. Under {LOW_RESPONSE_PCT}% needs a reminder.
             </p>
           </div>
           {activeWarnings.length === 0 && (
@@ -308,7 +301,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                   <button
                     key={rep.id}
                     type="button"
-                    onClick={() => (onOpenReport ? onOpenReport(rep.id) : onNavigateView('observations'))}
+                    onClick={() => onNavigateView('observations')}
                     className="w-full py-3 flex items-start gap-3 text-left hover:bg-[#F4F6EF]/60 -mx-2 px-2 rounded-xl transition-colors cursor-pointer group"
                   >
                     <span className="w-9 h-9 rounded-full bg-[#E4ECDB] flex items-center justify-center flex-shrink-0">
@@ -357,7 +350,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
           <div>
             <h2 className="text-[19px] font-semibold text-[#17271D]">Sectors</h2>
             <p className="text-[13.5px] text-[#5B665E]">
-              {showAllSectors ? `All ${sectors.length} sectors, highest risk first.` : `The ${watchedSectors.length} sectors at Watch or above, or under a warning.`} Press a sector for its warnings and reports.
+              {showAllSectors ? `All ${sectors.length} sectors, highest risk first.` : `The ${watchedSectors.length} sectors at Watch or above, or under a warning.`} Click a sector for its reports.
             </p>
           </div>
           <span className="text-[12.5px] font-medium text-[#1F4A34] bg-[#E4ECDB] px-3 py-1 rounded-full">{riskCountLine}</span>
@@ -370,26 +363,17 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                 <th className="pb-2.5">Climate risk</th>
                 <th className="pb-2.5">Active warnings</th>
                 <th className="pb-2.5 text-right">Farmers</th>
-                <th className="pb-2.5 pr-2 text-right">Reports, last {FIELD_REPORT_WINDOW_DAYS} days</th>
+                <th className="pb-2.5 pr-2 text-right">Reports ({FIELD_REPORT_WINDOW_DAYS} d)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(31,74,52,0.06)] text-[13.5px]">
               {shownSectors.map((sec) => (
                 <tr key={sec.name} onClick={() => setSelectedSectorName(sec.name)} className="hover:bg-[#F4F6EF]/70 transition-colors cursor-pointer group">
                   <td className="py-3 pl-2 font-semibold text-[#17271D]">
-                    {/* The name is the real button, so the row also works with the keyboard */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedSectorName(sec.name);
-                      }}
-                      aria-label={`${sec.name}: open its warnings and reports`}
-                      className="inline-flex items-center gap-1 group-hover:text-[#1F4A34] cursor-pointer rounded-full"
-                    >
+                    <span className="inline-flex items-center gap-1 group-hover:text-[#1F4A34]">
                       {sec.name}
-                      <ChevronRight className="w-3.5 h-3.5 text-[#5B665E]" />
-                    </button>
+                      <ChevronRight className="w-3.5 h-3.5 text-[#5B665E]/60 opacity-0 group-hover:opacity-100" />
+                    </span>
                   </td>
                   <td className="py-3">{getRiskChip(sec.risk)}</td>
                   <td className="py-3 text-[#17271D]">
@@ -430,14 +414,12 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
       {/* ========================================================================= */}
       {selectedSector && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in"
           onClick={() => setSelectedSectorName(null)}
         >
           <div
-            ref={sectorDialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${selectedSector.name} sector`}
             className="w-full max-w-md bg-[#FBFCF8] h-full shadow-2xl p-6 flex flex-col justify-between overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
@@ -452,12 +434,10 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                     {getRiskChip(selectedSector.risk)}
                   </div>
                   <p className="text-[12px] text-[#5B665E] mt-0.5">
-                    Musanze District · warnings and farmer reports
+                    Musanze District · Agricultural overview
                   </p>
                 </div>
                 <button
-                  type="button"
-                  aria-label="Close"
                   onClick={() => setSelectedSectorName(null)}
                   className="w-8 h-8 rounded-full bg-[#F4F6EF] flex items-center justify-center text-[#5B665E] hover:text-[#17271D] hover:bg-[#E4ECDB] transition-colors cursor-pointer"
                 >
@@ -468,19 +448,19 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
               {/* Stats Summary */}
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="p-3 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.06)] text-center">
-                  <span className="block text-[12px] text-[#5B665E]">Farmers</span>
+                  <span className="block text-[11px] text-[#5B665E]">Farmers</span>
                   <span className="text-[16px] font-semibold text-[#17271D]">
                     {selectedSector.farmersCount.toLocaleString()}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.06)] text-center">
-                  <span className="block text-[12px] text-[#5B665E]">Active warnings</span>
+                  <span className="block text-[11px] text-[#5B665E]">Active warnings</span>
                   <span className="text-[16px] font-semibold text-[#17271D]">
                     {selectedSector.warnings.length}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.06)] text-center">
-                  <span className="block text-[12px] text-[#5B665E]">Confirmed</span>
+                  <span className="block text-[11px] text-[#5B665E]">Acknowledged</span>
                   <span className="text-[14px] font-semibold text-[#17271D]">
                     {selectedSector.acknowledgement.length > 0
                       ? selectedSector.acknowledgement.map((a) => `${a.pct}%`).join(' / ')
@@ -505,7 +485,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                             <span className="font-medium block">{w.title}</span>
                             {ack && (
                               <span className="text-[11.5px] text-[#5B665E] tabular-nums">
-                                {ack.acknowledged.toLocaleString()} of {ack.sent.toLocaleString()} confirmed ({ack.pct}%)
+                                {ack.acknowledged.toLocaleString()} of {ack.sent.toLocaleString()} acknowledged ({ack.pct}%)
                               </span>
                             )}
                           </div>
@@ -551,7 +531,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                     ))
                   ) : (
                     <div className="p-4 text-center text-[12px] text-[#5B665E]">
-                      No reports in the last {FIELD_REPORT_WINDOW_DAYS} days.
+                      No reports in the last 7 days.
                     </div>
                   )}
                 </div>

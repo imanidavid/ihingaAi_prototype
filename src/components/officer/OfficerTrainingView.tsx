@@ -3,7 +3,6 @@ import { BookOpen, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { CoopAudience, CoopGroupRecord, TrainingMaterial, TrainingShare } from '../../types';
 import { TRAINING_FORMATS, formatDayShort } from '../../data/musanzeData';
 import { FORMAT_ICON, LessonModal } from '../TrainingUi';
-import { OFFICER_HELP } from './officerHelp';
 import { PillSelect } from '../PillSelect';
 import {
   CARD_CLASS,
@@ -47,8 +46,7 @@ export const OfficerTrainingView: React.FC<{
     <div className="space-y-6">
       <PageHeader
         title="Training"
-        subtitle="Short lessons for farmers. Cooperative leaders send them to their groups; farmers open them from Advice or the bell."
-        help={OFFICER_HELP.training}
+        subtitle="Short lessons for farmers, opened from Recommendations or the bell."
         actions={
           <button type="button" onClick={() => setEditing('new')} className={PRIMARY_BUTTON}>
             <Plus className="w-3.5 h-3.5" />
@@ -59,7 +57,7 @@ export const OfficerTrainingView: React.FC<{
 
       <div className={`${CARD_CLASS} divide-y divide-[rgba(31,74,52,0.06)] overflow-hidden`}>
         {materials.length === 0 ? (
-          <EmptyState icon={BookOpen} text="No lessons yet. Press “Add lesson” to write the first one." />
+          <EmptyState icon={BookOpen} text="No lessons yet." />
         ) : (
           materials.map((m) => {
             const Icon = FORMAT_ICON[m.format];
@@ -226,15 +224,6 @@ const LessonEditor: React.FC<{
   const words = wordCount(title);
   const canSave = words > 0 && words <= MAX_TITLE_WORDS && summary.trim() !== '' && content.trim() !== '' && length.trim() !== '';
 
-  // Why Save is off, next to the button (W3C COGA: say how to fix it)
-  const missing = [
-    ...(words === 0 ? ['a title'] : []),
-    ...(length.trim() === '' ? ['a length'] : []),
-    ...(summary.trim() === '' ? ['a one-line summary'] : []),
-    ...(content.trim() === '' ? ['the steps'] : []),
-  ];
-  const tooLong = words > MAX_TITLE_WORDS;
-
   return (
     <CoopModal
       isOpen
@@ -244,11 +233,6 @@ const LessonEditor: React.FC<{
       icon={BookOpen}
       footer={
         <>
-          {!canSave && (
-            <span role="status" className="mr-auto text-[12.5px] text-[#17271D]">
-              {tooLong ? `Make the title ${MAX_TITLE_WORDS} words or fewer.` : `To save, add ${missing.join(', ')}.`}
-            </span>
-          )}
           <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
             Cancel
           </button>
@@ -282,7 +266,7 @@ const LessonEditor: React.FC<{
             {words}/{MAX_TITLE_WORDS} words
           </span>
         </span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: Storing seed potatoes" className={TEXT_INPUT} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Storing seed potatoes" className={TEXT_INPUT} />
       </label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -308,11 +292,11 @@ const LessonEditor: React.FC<{
       </div>
       <label className="block">
         <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Length</span>
-        <input value={length} onChange={(e) => setLength(e.target.value)} placeholder={format === 'Guide' ? 'For example: 2 pages' : 'For example: 4 min'} className={TEXT_INPUT} />
+        <input value={length} onChange={(e) => setLength(e.target.value)} placeholder={format === 'Guide' ? 'e.g. 2 pages' : 'e.g. 4 min'} className={TEXT_INPUT} />
       </label>
       <label className="block">
         <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">What farmers learn (one line)</span>
-        <input value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="For example: Keep seed dry and dark so it sprouts well." className={TEXT_INPUT} />
+        <input value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Keep seed dry and dark so it sprouts well." className={TEXT_INPUT} />
       </label>
       <label className="block">
         <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">

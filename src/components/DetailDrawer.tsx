@@ -27,8 +27,7 @@ import {
   CoopGroup,
   CoopMessage,
 } from '../types';
-import { useDialog } from './a11y';
-import { COOPERATIVE_DATA, RISK_LEVEL_COLORS, farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
+import { RISK_LEVEL_COLORS, farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
 
 export type DrawerContent =
   | { type: 'alert'; data: AlertItem }
@@ -62,7 +61,6 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   const [shareToast, setShareToast] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
 
-  const panelRef = useDialog<HTMLDivElement>(!!content, onClose);
   if (!content) return null;
 
   const isAlert = content.type === 'alert';
@@ -165,17 +163,11 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
       {/* Slide-over panel */}
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="detail-drawer-title"
-          className="w-screen max-w-md bg-[#FBFCF8] shadow-2xl flex flex-col border-l border-[rgba(31,74,52,0.12)]"
-        >
+        <div className="w-screen max-w-md bg-[#FBFCF8] shadow-2xl flex flex-col border-l border-[rgba(31,74,52,0.12)]">
           {/* Header (sentence case) */}
           <div className="p-5 border-b border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/70 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span id="detail-drawer-title" className="text-[13px] font-semibold text-[#1F4A34]">
+              <span className="text-[13px] font-semibold text-[#1F4A34]">
                 {isAlert
                   ? 'Early warning detail'
                   : isObservation
@@ -184,12 +176,11 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   ? 'Group risk & members'
                   : isCoopMessage
                   ? 'Sector broadcast'
-                  : 'Crop advice'}
+                  : 'Agronomic advisory'}
               </span>
             </div>
             <button
               onClick={onClose}
-              aria-label="Close"
               className="w-8 h-8 rounded-full bg-[#FBFCF8] border border-[rgba(31,74,52,0.12)] flex items-center justify-center text-[#5B665E] hover:text-[#17271D] hover:bg-[#E4ECDB] transition-all cursor-pointer"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
@@ -199,7 +190,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           {/* Share Toast Notification */}
           {shareToast && (
             <div className="bg-[#1F4A34] text-white text-[12px] px-4 py-2 mx-4 mt-3 rounded-lg flex items-center justify-between shadow-md">
-              <span>Shared with {COOPERATIVE_DATA.cooperativeName}</span>
+              <span>Shared with Musanze Potato & Bean Cooperative!</span>
               <Check className="w-4 h-4 text-[#E4ECDB]" />
             </div>
           )}

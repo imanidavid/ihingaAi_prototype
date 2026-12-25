@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Eye,
   Check,
@@ -18,13 +18,10 @@ import {
   TrendingUp,
   MessageSquare,
   HelpCircle,
-  Info,
   Sparkles,
 } from 'lucide-react';
 import { DistrictFieldReportItem, ObservationStatus } from '../types';
 import { REPORT_TYPES, reportTypeLabel } from '../data/musanzeData';
-import { PageHelp, clickableProps } from './a11y';
-import { OFFICER_HELP } from './officer/officerHelp';
 
 interface OfficerObservationsViewProps {
   reports: DistrictFieldReportItem[];
@@ -39,9 +36,9 @@ interface OfficerObservationsViewProps {
 }
 
 const QUICK_FEEDBACK_TEMPLATES = [
-  'Thank you. Your report matches the forecast.',
-  'Please add a photo of the affected plants.',
-  'Thank you. We already have a warning for this.',
+  'Confirmed. Report matches district forecast.',
+  'Please add a photo showing the affected rows.',
+  'Duplicate report; conditions already captured in active warning.',
 ];
 
 export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = ({
@@ -61,8 +58,6 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
     initialReportId && toReviewReports.some((r) => r.id === initialReportId) ? initialReportId : toReviewReports[0]?.id || ''
   );
   const [feedbackText, setFeedbackText] = useState('');
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const feedbackRef = useRef<HTMLTextAreaElement>(null);
   const [useForForecastAccuracy, setUseForForecastAccuracy] = useState(true);
 
   // If selectedReportId is not in queue (e.g. after action), auto-select first available
@@ -107,11 +102,11 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
       case 'Rainfall':
         return <CloudRain className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
       case 'Flood / damage':
-        return <AlertTriangle className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
+        return <AlertTriangle className="w-4 h-4 text-[#D9A032]" strokeWidth={1.5} />;
       case 'Crop condition':
-        return <Sprout className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
+        return <Sprout className="w-4 h-4 text-[#3E8E55]" strokeWidth={1.5} />;
       case 'Pest / disease':
-        return <Bug className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
+        return <Bug className="w-4 h-4 text-[#D9772F]" strokeWidth={1.5} />;
       default:
         return <FileText className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />;
     }
@@ -153,35 +148,32 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
 
   const handleActionVerify = () => {
     if (!activeReviewReport) return;
-    const msg = feedbackText.trim() || 'Thank you. Your report matches what our weather stations measured.';
+    const msg = feedbackText.trim() || 'Confirmed. Report verified against ground telemetry.';
     onVerifyReport(activeReviewReport.id, msg, useForForecastAccuracy);
+    onShowToast(`Report from ${activeReviewReport.farmer} verified`);
     setFeedbackText('');
-    setFeedbackError(null);
   };
 
   const handleActionAskMoreInfo = () => {
     if (!activeReviewReport) return;
     if (!feedbackText.trim()) {
-      // Say what is missing next to the box, and put the cursor there (W3C COGA: help fix mistakes)
-      setFeedbackError('Write what you need to know, then press "Ask for more info" again.');
-      feedbackRef.current?.focus();
+      onShowToast('Please provide a message explaining what info is needed');
       return;
     }
     onAskMoreInfo(activeReviewReport.id, feedbackText.trim());
+    onShowToast(`Requested more info from ${activeReviewReport.farmer}`);
     setFeedbackText('');
-    setFeedbackError(null);
   };
 
   const handleActionReject = () => {
     if (!activeReviewReport) return;
     if (!feedbackText.trim()) {
-      setFeedbackError('Write the reason for the farmer, then press "Reject" again.');
-      feedbackRef.current?.focus();
+      onShowToast('Please provide a reason for rejection');
       return;
     }
     onRejectReport(activeReviewReport.id, feedbackText.trim());
+    onShowToast(`Report rejected with feedback`);
     setFeedbackText('');
-    setFeedbackError(null);
   };
 
   // Insights computations
@@ -201,24 +193,19 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
   return (
     <div className="space-y-6 pb-20">
       {/* Header */}
-      <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-[26px] md:text-[28px] font-semibold text-[#17271D]">
-            {toReviewReports.length === 0
-              ? 'No farmer reports to check.'
-              : `${toReviewReports.length} farmer ${toReviewReports.length === 1 ? 'report' : 'reports'} to check.`}
+            Observations
           </h1>
-          <p className="text-[14px] text-[#5B665E] mt-0.5 max-w-2xl">
-            Farmers tell us what they see in their fields. Check each report, then verify it, ask for more, or reject it.
+          <p className="text-[13px] text-[#5B665E] mt-0.5">
+            Field reports from farmers in Musanze
           </p>
         </div>
 
         {/* Segmented Control */}
-        <div role="tablist" aria-label="Observations pages" className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)] self-start sm:self-auto">
+        <div className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)] self-start sm:self-auto">
           <button
-            role="tab"
-            aria-selected={activeTab === 'review'}
             onClick={() => setActiveTab('review')}
             className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'review'
@@ -238,8 +225,6 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
             </span>
           </button>
           <button
-            role="tab"
-            aria-selected={activeTab === 'all'}
             onClick={() => setActiveTab('all')}
             className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
               activeTab === 'all'
@@ -250,8 +235,6 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
             All reports ({reports.length})
           </button>
           <button
-            role="tab"
-            aria-selected={activeTab === 'insights'}
             onClick={() => setActiveTab('insights')}
             className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
               activeTab === 'insights'
@@ -262,8 +245,6 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
             Insights
           </button>
         </div>
-      </div>
-      <PageHelp help={OFFICER_HELP.observations} />
       </div>
 
       {/* ========================================================================= */}
@@ -277,10 +258,10 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                 <Check className="w-6 h-6" strokeWidth={2.5} />
               </div>
               <h3 className="text-[17px] font-semibold text-[#17271D]">
-                All caught up. No reports are waiting.
+                All caught up — no reports waiting.
               </h3>
               <p className="text-[13px] text-[#5B665E] max-w-md mx-auto">
-                You have checked every report. New ones show here when farmers send them.
+                All submitted farmer observations have been reviewed. New field reports will appear here as farmers submit them.
               </p>
             </div>
           ) : (
@@ -288,11 +269,11 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
               {/* Left 2/3: The waiting reports list */}
               <div className="lg:col-span-8 space-y-3">
                 <div className="flex items-center justify-between pb-1">
-                  <h2 className="text-[13px] font-semibold text-[#17271D]">
-                    Waiting for you ({toReviewReports.length})
-                  </h2>
-                  <span className="text-[12.5px] text-[#5B665E]">
-                    Pick a report. Its details open on the right.
+                  <span className="text-[12.5px] font-semibold text-[#5B665E]">
+                    Reports awaiting review ({toReviewReports.length})
+                  </span>
+                  <span className="text-[11.5px] text-[#5B665E]">
+                    Click a report to inspect and verify
                   </span>
                 </div>
 
@@ -302,13 +283,11 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                     return (
                       <div
                         key={rep.id}
-                        {...clickableProps(() => {
+                        onClick={() => {
                           setSelectedReportId(rep.id);
                           setFeedbackText('');
-                          setFeedbackError(null);
                           onOpenReport?.(rep);
-                        }, `${rep.title}, from ${rep.farmer}, ${rep.sector}`)}
-                        aria-pressed={isSelected}
+                        }}
                         className={`p-4 md:p-5 rounded-[16px] border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-[#E4ECDB]/45 border-[#1F4A34] shadow-xs'
@@ -321,7 +300,7 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                               <span className="p-1 rounded-md bg-[#E4ECDB] flex-shrink-0">
                                 {getTypeIcon(rep.type)}
                               </span>
-                              <h3 className="text-[15px] font-semibold text-[#17271D]">
+                              <h3 className="text-[15px] font-semibold text-[#17271D] truncate">
                                 {rep.title}
                               </h3>
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-white text-[#17271D] border border-[rgba(31,74,52,0.15)]">
@@ -368,8 +347,8 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                   {/* Scrollable content container */}
                   <div className="p-5 md:p-6 overflow-y-auto space-y-4 flex-1">
                     <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-                      <span className="text-[12px] font-semibold text-[#5B665E] block">
-                        Checking this report
+                      <span className="text-[11px] font-semibold text-[#5B665E] block">
+                        Reviewing report
                       </span>
                       <h2 className="text-[17px] font-semibold text-[#17271D] mt-0.5 leading-snug">
                         {activeReviewReport.title}
@@ -388,7 +367,7 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                     )}
 
                     {/* Context Metadata */}
-                    <div className="p-3 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.06)] text-[13px] space-y-1.5">
+                    <div className="p-3 rounded-xl bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.06)] text-[12px] space-y-1.5">
                       <div className="flex justify-between">
                         <span className="text-[#5B665E]">Farmer:</span>
                         <span className="font-semibold text-[#17271D]">
@@ -417,10 +396,10 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
 
                     {/* Full Description */}
                     <div className="space-y-1">
-                      <h3 className="text-[12.5px] font-semibold text-[#17271D] block">
-                        What the farmer wrote
-                      </h3>
-                      <p className="text-[13px] text-[#17271D] leading-relaxed p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.08)]">
+                      <label className="text-[11.5px] font-semibold text-[#5B665E] block">
+                        Farmer description
+                      </label>
+                      <p className="text-[12.5px] text-[#17271D] leading-relaxed p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.08)]">
                         {activeReviewReport.description}
                       </p>
                     </div>
@@ -430,60 +409,39 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                       <CheckCircle2 className="w-4 h-4 text-[#1F4A34] flex-shrink-0 mt-0.5" />
                       <div>
                         <span className="font-semibold text-[#1F4A34] block">
-                          Does it match our weather data?
+                          Forecast check:
                         </span>
                         <span className="text-[#17271D]">
-                          {activeReviewReport.forecastCheck || 'No weather check for this report yet.'}
+                          {activeReviewReport.forecastCheck || 'Consistent with localized station telemetry.'}
                         </span>
                       </div>
                     </div>
 
                     {/* Feedback Message Box with 3 Quick Templates */}
                     <div className="space-y-2">
-                      <label htmlFor="report-feedback" className="block text-[12.5px] font-semibold text-[#17271D]">
-                        Message to the farmer
+                      <label className="block text-[11.5px] font-semibold text-[#5B665E]">
+                        Feedback message to farmer
                       </label>
-                      <p id="report-feedback-hint" className="text-[12px] text-[#5B665E]">
-                        Needed to ask for more or to reject. Optional when you verify.
-                      </p>
                       <textarea
-                        id="report-feedback"
-                        ref={feedbackRef}
                         rows={3}
                         value={feedbackText}
-                        onChange={(e) => {
-                          setFeedbackText(e.target.value);
-                          if (e.target.value.trim()) setFeedbackError(null);
-                        }}
-                        aria-describedby={feedbackError ? 'report-feedback-error report-feedback-hint' : 'report-feedback-hint'}
-                        aria-invalid={!!feedbackError}
-                        placeholder="Write a message, or pick a ready one below"
-                        className={`w-full p-2.5 rounded-xl bg-white border text-[13px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-y ${
-                          feedbackError ? 'border-[#1F4A34] border-2' : 'border-[rgba(31,74,52,0.18)]'
-                        }`}
+                        onChange={(e) => setFeedbackText(e.target.value)}
+                        placeholder="Type a message or tap a quick template below..."
+                        className="w-full p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[12px] text-[#17271D] focus:outline-hidden focus:ring-1 focus:ring-[#1F4A34] resize-none"
                       />
-                      {feedbackError && (
-                        <p id="report-feedback-error" role="alert" className="text-[12.5px] font-semibold text-[#17271D] flex items-start gap-1.5">
-                          <Info className="w-4 h-4 text-[#1F4A34] flex-shrink-0 mt-0.5" />
-                          {feedbackError}
-                        </p>
-                      )}
 
                       {/* 3 Quick Templates */}
                       <div className="space-y-1.5">
-                        <span className="text-[12px] font-medium text-[#5B665E]">
-                          Ready messages (tap to use):
+                        <span className="text-[10.5px] font-medium text-[#5B665E]">
+                          Quick templates:
                         </span>
                         <div className="flex flex-col gap-1">
                           {QUICK_FEEDBACK_TEMPLATES.map((tmpl, idx) => (
                             <button
                               key={idx}
                               type="button"
-                              onClick={() => {
-                                setFeedbackText(tmpl);
-                                setFeedbackError(null);
-                              }}
-                              className="text-left text-[12.5px] p-1.5 px-2.5 rounded-lg bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] transition-colors border border-[rgba(31,74,52,0.08)] cursor-pointer"
+                              onClick={() => setFeedbackText(tmpl)}
+                              className="text-left text-[11px] p-1.5 px-2.5 rounded-lg bg-[#F4F6EF] text-[#17271D] hover:bg-[#E4ECDB] transition-colors border border-[rgba(31,74,52,0.08)] truncate cursor-pointer"
                             >
                               "{tmpl}"
                             </button>
@@ -493,14 +451,14 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                     </div>
 
                     {/* Checkbox: Use this report to check forecast accuracy */}
-                    <label className="flex items-start gap-2 pt-1 text-[13px] text-[#17271D] cursor-pointer">
+                    <label className="flex items-start gap-2 pt-1 text-[12px] text-[#17271D] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={useForForecastAccuracy}
                         onChange={(e) => setUseForForecastAccuracy(e.target.checked)}
                         className="rounded-sm text-[#1F4A34] focus:ring-[#1F4A34] mt-0.5"
                       />
-                      <span>Use this report to check how right the forecast was</span>
+                      <span>Use this report to check forecast accuracy</span>
                     </label>
                   </div>
 
@@ -509,17 +467,18 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                     <button
                       type="button"
                       onClick={handleActionVerify}
-                      className="w-full py-2.5 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5 active:scale-98"
+                      className="w-full py-2.5 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-medium hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5 active:scale-98"
                     >
                       <Check className="w-4 h-4" />
-                      <span>Verify: the report is right</span>
+                      <span>Verify</span>
                     </button>
 
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={handleActionAskMoreInfo}
-                        className="py-2 px-3 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] hover:bg-[#F4F6EF] text-[12.5px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
+                        className="py-2 px-3 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] hover:bg-[#F4F6EF] text-[11.5px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
+                        title={!feedbackText ? 'Enter a feedback message first' : undefined}
                       >
                         <HelpCircle className="w-3.5 h-3.5 text-[#5B665E]" />
                         <span>Ask for more info</span>
@@ -528,13 +487,13 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
                       <button
                         type="button"
                         onClick={handleActionReject}
-                        className="py-2 px-3 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.22)] hover:bg-[#F4F6EF] text-[12.5px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
+                        className="py-2 px-3 rounded-full bg-white text-[#C93B3B] border border-[#C93B3B]/30 hover:bg-[#C93B3B]/10 text-[11.5px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
+                        title={!feedbackText ? 'Enter a reason in the feedback box' : undefined}
                       >
-                        <X className="w-3.5 h-3.5 text-[#5B665E]" />
+                        <X className="w-3.5 h-3.5 text-[#C93B3B]" />
                         <span>Reject</span>
                       </button>
                     </div>
-                    <p className="text-[12px] text-[#5B665E] text-center">You can undo for a few seconds after each choice.</p>
                   </div>
                 </div>
               )}
