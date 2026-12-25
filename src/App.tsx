@@ -1990,6 +1990,7 @@ export default function App() {
                 dataSources={dataSources}
                 stationReadings={stationReadings}
                 rainForecasts={rainForecasts}
+                thresholdRules={thresholdRules}
                 onUploadReadings={handleUploadReadings}
                 onUploadForecast={handleUploadForecast}
               />

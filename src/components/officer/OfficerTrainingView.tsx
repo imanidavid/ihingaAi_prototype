@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { BookOpen, Eye, GraduationCap, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { CoopAudience, CoopGroupRecord, TrainingMaterial, TrainingShare } from '../../types';
-import { TRAINING_FORMATS, formatDayShort } from '../../data/musanzeData';
-import { FORMAT_ICON, LessonModal } from '../TrainingUi';
+import { OFFICER_DATA, TRAINING_FORMATS, formatDayShort } from '../../data/musanzeData';
+import { FORMAT_ICON, LessonBody, LessonModal, MaterialThumb } from '../TrainingUi';
 import { PillSelect } from '../PillSelect';
 import {
   CARD_CLASS,
@@ -10,7 +10,6 @@ import {
   CoopModal,
   EmptyState,
   NeutralChip,
-  PageHeader,
   PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   TEXT_INPUT,
@@ -42,79 +41,127 @@ export const OfficerTrainingView: React.FC<{
   const [shareFor, setShareFor] = useState<TrainingMaterial | null>(null);
   const [shareSector, setShareSector] = useState('All farmers');
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Training"
-        subtitle="Short lessons for farmers, opened from Recommendations or the bell."
-        actions={
-          <button type="button" onClick={() => setEditing('new')} className={PRIMARY_BUTTON}>
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add lesson</span>
-          </button>
-        }
-      />
+  // Who got each lesson, in words: "All farmers" or the group names
+  const audienceText = (aud: CoopAudience) =>
+    aud === 'all' ? 'all farmers' : aud.map((id) => groupRecords.find((g) => g.id === id)?.name ?? id).join(', ');
+  const sharesOf = (id: string) => shares.filter((s) => s.materialId === id);
+  const neverShared = materials.filter((m) => sharesOf(m.id).length === 0);
+  // Not shared yet first, so the lessons that need a step are on top
+  const ordered = [...neverShared, ...materials.filter((m) => sharesOf(m.id).length > 0)];
 
-      <div className={`${CARD_CLASS} divide-y divide-[rgba(31,74,52,0.06)] overflow-hidden`}>
-        {materials.length === 0 ? (
-          <EmptyState icon={BookOpen} text="No lessons yet." />
-        ) : (
-          materials.map((m) => {
+  return (
+    <div className="space-y-6 pb-16">
+      {/* Hero: the answer first */}
+      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
+          <img src={OFFICER_DATA.heroPhoto} alt="Musanze farms from above" className="w-full h-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
+          <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
+        </div>
+        <div className="relative z-10 p-6 md:p-8 text-white">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
+            <GraduationCap className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
+            <span>Training · Musanze</span>
+          </div>
+          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-3xl">
+            {materials.length === 0
+              ? 'No lessons yet.'
+              : `${materials.length} ${materials.length === 1 ? 'lesson' : 'lessons'}. ${
+                  neverShared.length === 0 ? 'Every one has reached farmers.' : `${neverShared.length} not shared with farmers yet.`
+                }`}
+          </h1>
+          <p className="mt-2 text-[15px] text-white/90 max-w-3xl">
+            Write short lessons farmers open on their phone. Publish one to a sector and those farmers get it in their bell and under Advice.
+          </p>
+          <button
+            type="button"
+            onClick={() => setEditing('new')}
+            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
+            Add a lesson
+          </button>
+        </div>
+      </div>
+
+      {materials.length === 0 ? (
+        <div className={CARD_CLASS}>
+          <EmptyState icon={BookOpen} text="No lessons yet. Use “Add a lesson” to write the first one." />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {ordered.map((m) => {
             const Icon = FORMAT_ICON[m.format];
-            const timesShared = shares.filter((s) => s.materialId === m.id).length;
+            const mine = sharesOf(m.id);
+            const stepCount = m.content.split('\n').filter((x) => x.trim()).length;
             return (
-              <div key={m.id} className="p-4 flex flex-wrap items-start justify-between gap-3">
-                <button type="button" onClick={() => setReading(m)} className="min-w-0 flex-1 text-left space-y-1 cursor-pointer">
-                  <div className="flex flex-wrap items-center gap-1.5">
+              <div key={m.id} className={`${CARD_CLASS} overflow-hidden flex flex-col`}>
+                <button type="button" onClick={() => setReading(m)} className="relative block cursor-pointer" aria-label={`Preview ${m.title}`}>
+                  <MaterialThumb material={m} />
+                  <span className="absolute top-3 left-3">
                     <NeutralChip>
-                      <Icon className="w-3 h-3" strokeWidth={1.5} />
-                      {m.format}
+                      <Icon className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      {m.format} · {m.length}
                     </NeutralChip>
-                    <span className="text-[12px] text-[#5B665E]">
-                      {m.language} · {m.length}
-                    </span>
-                  </div>
-                  <h4 className="text-[14px] font-semibold text-[#17271D] hover:text-[#1F4A34]">{m.title}</h4>
-                  <p className="text-[12.5px] text-[#5B665E]">{m.summary}</p>
-                  <p className="text-[11.5px] text-[#5B665E]">
-                    {timesShared === 0 ? 'Not shared yet' : `Shared ${timesShared} ${timesShared === 1 ? 'time' : 'times'}`}
-                    {m.authorName ? ` · by ${m.authorName}` : ''}
-                  </p>
+                  </span>
                 </button>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShareFor(m);
-                      setShareSector('All farmers');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    Publish
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditing(m)}
-                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-white border border-[rgba(31,74,52,0.18)] text-[12px] font-medium text-[#1F4A34] hover:bg-[#E4ECDB] cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setToRemove(m)}
-                    aria-label={`Remove ${m.title}`}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-[#5B665E] hover:text-[#17271D] hover:bg-[#E4ECDB] cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  </button>
+                <div className="p-4 flex flex-col gap-2 flex-1">
+                  <span className="text-[12.5px] text-[#5B665E]">
+                    {m.language} · {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+                  </span>
+                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">{m.title}</h3>
+                  <p className="text-[13.5px] text-[#5B665E] leading-snug flex-1">{m.summary}</p>
+                  {mine.length === 0 ? (
+                    <span className="text-[13px] font-semibold text-[#17271D]">Not shared with farmers yet</span>
+                  ) : (
+                    <span className="text-[13px] text-[#1F4A34]">
+                      <span className="font-semibold">Shared</span> with {audienceText(mine[0].audience)} on {formatDayShort(mine[0].sharedOn)}
+                      {mine.length > 1 ? ` (+${mine.length - 1} more)` : ''}
+                    </span>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShareFor(m);
+                        setShareSector('All farmers');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      {mine.length === 0 ? 'Publish' : 'Publish again'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReading(m)}
+                      className="inline-flex items-center gap-1.5 px-3 h-9 rounded-full bg-white border border-[rgba(31,74,52,0.18)] text-[13px] font-medium text-[#1F4A34] hover:bg-[#E4ECDB] cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(m)}
+                      aria-label={`Edit ${m.title}`}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#1F4A34] border border-[rgba(31,74,52,0.18)] hover:bg-[#E4ECDB] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setToRemove(m)}
+                      aria-label={`Remove ${m.title}`}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#5B665E] hover:text-[#17271D] hover:bg-[#E4ECDB] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
                 </div>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
 
       <LessonEditor
         item={editing}
@@ -129,8 +176,8 @@ export const OfficerTrainingView: React.FC<{
       <CoopModal
         isOpen={!!shareFor}
         onClose={() => setShareFor(null)}
-        title="Publish lesson"
-        subtitle="Farmers see it in their bell and under Recommendations → Learn."
+        title={shareFor ? `Publish “${shareFor.title}”` : 'Publish lesson'}
+        subtitle="Farmers see it in their bell and under Advice → Listen and learn."
         icon={Send}
         footer={
           <>
@@ -228,8 +275,8 @@ const LessonEditor: React.FC<{
     <CoopModal
       isOpen
       onClose={onClose}
-      title={isEdit ? 'Edit lesson' : 'Add lesson'}
-      subtitle="Short and plain: farmers read it on a phone"
+      title={isEdit ? 'Edit lesson' : 'Add a lesson'}
+      subtitle="Short and plain: farmers read or hear it on a phone"
       icon={BookOpen}
       footer={
         <>
@@ -310,6 +357,24 @@ const LessonEditor: React.FC<{
           className="w-full px-4 py-3 rounded-[16px] bg-white border border-[rgba(31,74,52,0.18)] text-[13px] text-[#17271D] placeholder:text-[#5B665E] focus:outline-none focus:border-[#1F4A34]"
         />
       </label>
+      {/* How it looks to farmers, as you write */}
+      <div className="space-y-1.5">
+        <span className="block text-[12px] font-semibold text-[#17271D]">What farmers will see</span>
+        <div className="p-3.5 rounded-[14px] bg-[#F4F6EF] border border-[rgba(31,74,52,0.10)] space-y-2">
+          <span className="block text-[15px] font-semibold text-[#17271D]">{title.trim() || 'Lesson title'}</span>
+          <LessonBody
+            material={{
+              id: 'preview',
+              title: title.trim() || 'Lesson title',
+              format,
+              language,
+              length: length.trim(),
+              summary: summary.trim() || 'What farmers learn, in one line.',
+              content: content.trim() || 'Your steps appear here, one per line.',
+            }}
+          />
+        </div>
+      </div>
     </CoopModal>
   );
 };
