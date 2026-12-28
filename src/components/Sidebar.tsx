@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Eye,
   Settings,
-  Leaf,
   FileText,
   Users,
   MessageSquare,
@@ -138,25 +137,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside className="w-[220px] flex-shrink-0 h-screen sticky top-0 bg-[#F4F6EF] border-r border-[rgba(31,74,52,0.08)] flex flex-col justify-between p-3.5 select-none overflow-hidden">
       {/* Top Section */}
       <div className="flex flex-col min-h-0 flex-1">
-        {/* Brand Header */}
-        <div className="flex items-center gap-2.5 px-2.5 py-2 mb-3 flex-shrink-0">
-          <div className="w-8 h-8 rounded-full bg-[#1F4A34] flex items-center justify-center text-white shadow-xs">
-            <Leaf className="w-4 h-4 text-[#E4ECDB]" strokeWidth={2} />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-[14px] font-semibold text-[#17271D]">IHINGA AI</span>
-            <span className="text-[10px] text-[#5B665E] font-medium tracking-normal -mt-0.5">
-              {isOfficer
-                ? 'Musanze Officer Desk'
-                : isCoop
-                ? 'Cooperative Desk'
-                : isAdmin
-                ? 'Admin console'
-                : isResearcher
-                ? 'Research desk'
-                : 'Rwanda Farmer Desk'}
-            </span>
-          </div>
+        {/* Brand: the same wordmark as the landing and sign-in pages */}
+        <div className="px-2.5 py-2 mb-3 flex-shrink-0">
+          <span className="text-xl font-semibold tracking-tight text-[#17271D]">IHINGA AI</span>
         </div>
 
         {/* Navigation Items (Scrolls if needed so bottom card is always completely visible at 768px height) */}

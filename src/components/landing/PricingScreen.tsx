@@ -160,9 +160,6 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
       <div className="relative z-10 max-w-7xl mx-auto flex flex-col justify-between h-full">
         {/* Header Block */}
         <div className="max-w-3xl mb-12 sm:mb-16">
-          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-white/70 font-semibold mb-3 block">
-            PRICING
-          </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-serif text-white tracking-tight leading-[1.12] mb-4">
             Simple plans that scale with your reach
           </h2>
@@ -194,7 +191,7 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
             >
               <span>Seasonal</span>
               <span
-                className={`text-[10px] uppercase font-mono px-1.5 py-0.5 rounded-full font-bold ${
+                className={`text-[10px] uppercase font-sans tabular-nums px-1.5 py-0.5 rounded-full font-bold ${
                   billingCycle === 'seasonal'
                     ? 'bg-black/10 text-black'
                     : 'bg-white/10 text-white'
@@ -204,9 +201,6 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
               </span>
             </button>
           </div>
-          <span className="text-xs text-white/40 hidden sm:inline font-mono">
-            *Illustrative prices only
-          </span>
         </div>
 
         {/* 4-Tier Cards Grid with Sequential 1-by-1 Bottom Reveal */}
@@ -234,7 +228,7 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
                 {/* Most Popular Badge */}
                 {tier.badge && (
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white text-black shadow-md">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-sans tabular-nums font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white text-black shadow-md">
                       <Sparkles className="w-3 h-3" />
                       {tier.badge}
                     </span>
@@ -246,7 +240,7 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
                   <h3 className="text-xl font-semibold text-white mb-2 tracking-tight font-sans">
                     {tier.name}
                   </h3>
-                  <p className="text-xs text-white/70 leading-relaxed mb-6 min-h-[36px] font-sans">
+                  <p className="text-sm font-light text-white/80 leading-relaxed mb-6 min-h-[36px] font-sans">
                     {tier.description}
                   </p>
 
@@ -257,12 +251,12 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
                         {price}
                       </span>
                       {price !== 'Free' && price !== 'Custom' && (
-                        <span className="text-xs text-white/50 font-mono">
+                        <span className="text-xs font-light text-white/60 font-sans tabular-nums">
                           /{billingCycle === 'seasonal' ? 'season' : 'mo'}
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-white/70 font-mono block mt-1">
+                    <span className="text-xs font-light text-white/80 font-sans tabular-nums block mt-1">
                       {tier.periodLabel}
                     </span>
                   </div>
@@ -270,7 +264,7 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
                   {/* Features List */}
                   <ul className="space-y-3 mb-8">
                     {tier.features.map((feature, fIdx) => (
-                      <li key={fIdx} className="flex items-start gap-2.5 text-xs text-white/80 leading-relaxed font-sans">
+                      <li key={fIdx} className="flex items-start gap-2.5 text-sm font-light text-white/80 leading-relaxed font-sans">
                         <Check className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
                         <span>{feature}</span>
                       </li>
@@ -281,7 +275,7 @@ export function PricingScreen({ onSelectTier }: PricingScreenProps) {
                 {/* CTA Button matching Hero buttons */}
                 <button
                   onClick={() => onSelectTier(tier.ctaAction)}
-                  className={`w-full py-3.5 px-4 rounded-full text-xs font-semibold uppercase tracking-wider transition-all duration-200 cursor-pointer shadow-sm ${
+                  className={`w-full py-3.5 px-4 rounded-full text-sm font-semibold transition-all duration-200 cursor-pointer shadow-sm ${
                     isHigh
                       ? 'bg-white hover:bg-neutral-200 text-black shadow-lg shadow-white/5 hover:scale-[1.02] active:scale-[0.98]'
                       : 'border border-white/40 backdrop-blur-sm hover:bg-white/10 text-white active:scale-[0.98]'

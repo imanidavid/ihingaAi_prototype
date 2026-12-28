@@ -81,12 +81,14 @@ import { CooperativeTrainingView } from './components/CooperativeTrainingView';
 import { ScheduleMeetingModal } from './components/coop/ScheduleMeetingModal';
 import { MessageComposerModal } from './components/MessageComposerModal';
 import { LandingPage } from './components/landing/LandingPage';
+import { FaqPage } from './components/landing/FaqPage';
 import { SignInView } from './components/SignInView';
 import { INITIAL_GENERATED_REPORTS } from './data/reportsModuleData';
 import {
   INITIAL_USER_ACCOUNTS,
   INITIAL_ACCESS_REQUESTS,
   DEMO_ACCOUNT_ID_BY_ROLE,
+  SOCIAL_SIGN_UP_PROVIDERS,
 } from './data/rwandaAdminData';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AdminUsersView } from './components/AdminUsersView';
@@ -252,6 +254,13 @@ export default function App() {
 
   const handleAddNewAccount = (newAcc: UserAccount) => {
     setAccounts((prev) => [newAcc, ...prev.filter((a) => a.id !== newAcc.id)]);
+    if (newAcc.role === 'farmer') {
+      const provider = SOCIAL_SIGN_UP_PROVIDERS.find((p) => p.id === newAcc.signedUpWith);
+      logAudit('Signed up', provider ? `Farmer account · with ${provider.name} (simulated)` : 'Farmer account · with phone', {
+        name: newAcc.fullName,
+        role: 'farmer',
+      });
+    }
     if (newAcc.role === 'farmer' && newAcc.farmerDetails?.cooperative) {
       requestToJoinCooperative({
         accountId: newAcc.id,
@@ -284,10 +293,14 @@ export default function App() {
   };
 
   // Before sign-in: the landing page first, then sign-in or sign-up
-  const [landingScreen, setLandingScreen] = useState<'landing' | 'sign_in' | 'sign_up'>('landing');
+  const [landingScreen, setLandingScreen] = useState<'landing' | 'sign_in' | 'sign_up' | 'faq'>('landing');
+  // The FAQ page opens at this topic or question; the landing page opens at this section.
+  const [faqFocusId, setFaqFocusId] = useState<string | null>(null);
+  const [landingSection, setLandingSection] = useState<string | null>(null);
 
   const handleSignOut = () => {
     setIsAuthenticated(false);
+    setLandingSection(null);
     setLandingScreen('landing');
     setIsTimeoutModalOpen(false);
     setDrawerContent(null);
@@ -1229,6 +1242,29 @@ export default function App() {
       });
     }
     setUserSettings(newSettings);
+    // The farm lives on the account too (one record): officers, the cooperative and the admin read it there.
+    if (newSettings.sector && newSettings.cell) {
+      setAccounts((prev) =>
+        prev.map((a) =>
+          a.id === currentAccountId
+            ? {
+                ...a,
+                fullName: newSettings.fullName,
+                phone: newSettings.phone,
+                email: newSettings.email || a.email,
+                preferredLanguage: newSettings.preferredLanguage === 'English' ? 'en' : 'rw',
+                farmerDetails: {
+                  sector: newSettings.sector,
+                  cell: newSettings.cell,
+                  farmSizeHa: newSettings.farmSizeHa,
+                  cropsGrown: newSettings.cropsGrown,
+                  cooperative: newSettings.cooperative !== 'None / Individual' ? newSettings.cooperative : undefined,
+                },
+              }
+            : a
+        )
+      );
+    }
     setHasUnsavedSettings(false);
   };
 
@@ -1804,11 +1840,37 @@ export default function App() {
     return (
       <>
         <LandingPage
-          onSignIn={() => setLandingScreen('sign_in')}
-          onCreateAccount={() => setLandingScreen('sign_up')}
+          onSignIn={() => {
+            setLandingSection(null);
+            setLandingScreen('sign_in');
+          }}
+          onCreateAccount={() => {
+            setLandingSection(null);
+            setLandingScreen('sign_up');
+          }}
+          initialSection={landingSection}
+          onOpenFaq={(focusId) => {
+            setLandingSection(null);
+            setFaqFocusId(focusId ?? null);
+            setLandingScreen('faq');
+          }}
         />
 
       </>
+    );
+  }
+
+  if (!isAuthenticated && landingScreen === 'faq') {
+    return (
+      <FaqPage
+        focusId={faqFocusId}
+        onBackToHome={(section) => {
+          setLandingSection(section ?? null);
+          setLandingScreen('landing');
+        }}
+        onSignIn={() => setLandingScreen('sign_in')}
+        onCreateAccount={() => setLandingScreen('sign_up')}
+      />
     );
   }
 
@@ -2087,6 +2149,30 @@ export default function App() {
                 />
               ) : (
                 <div className="space-y-6">
+                  {/* A farmer who signed up with Google etc. has no farm yet: ask for it first */}
+                  {!userSettings.sector && (
+                    <section
+                      aria-labelledby="add-farm-title"
+                      className="bg-white rounded-[20px] border border-[rgba(31,74,52,0.14)] shadow-[0_4px_24px_rgba(31,74,52,0.06)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4"
+                    >
+                      <div className="flex-1">
+                        <h2 id="add-farm-title" className="text-[19px] font-semibold text-[#17271D] leading-tight">
+                          Add your farm to get your own warnings
+                        </h2>
+                        <p className="mt-1 text-[15px] text-[#5B665E] leading-relaxed">
+                          Tell us your sector, cell and crops. Until then you see {farmerSector} and every crop, as an example.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentView('settings')}
+                        className="h-12 px-6 rounded-full bg-[#1F4A34] text-white text-[15px] font-semibold hover:bg-[#2C6343] cursor-pointer shrink-0"
+                      >
+                        Add my farm
+                      </button>
+                    </section>
+                  )}
+
                   {/* The home screen: the hero summary first */}
                   <HeroBanner
                     riskLevel={farmerClimateRisk}

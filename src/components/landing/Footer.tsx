@@ -36,10 +36,6 @@ export function Footer({
       const el = document.getElementById('pricing-screen');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
       else onOpenSection(item);
-    } else if (item === 'FAQ') {
-      const el = document.getElementById('faq-screen');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      else onOpenSection(item);
     } else if (item === 'Contact Sales') {
       onOpenContact();
     } else {
@@ -52,10 +48,6 @@ export function Footer({
       onOpenPortal();
     } else if (item === 'Sign up') {
       onOpenJoin();
-    } else if (item === 'Data & Security' || item === 'Compliance') {
-      const el = document.getElementById('faq-screen');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      else onOpenSection(item);
     } else {
       onOpenSection(item);
     }
@@ -131,7 +123,7 @@ export function Footer({
           {/* Columns */}
           {/* 1. Platform */}
           <div className="md:col-span-2 space-y-4">
-            <h4 className="text-xs font-mono uppercase tracking-[0.2em] text-white font-semibold">
+            <h4 className="text-xs font-sans tabular-nums uppercase tracking-[0.2em] text-white font-semibold">
               Platform
             </h4>
             <ul className="space-y-2.5 text-xs text-white/60">
@@ -152,7 +144,7 @@ export function Footer({
 
           {/* 2. Company */}
           <div className="md:col-span-2 space-y-4">
-            <h4 className="text-xs font-mono uppercase tracking-[0.2em] text-white font-semibold">
+            <h4 className="text-xs font-sans tabular-nums uppercase tracking-[0.2em] text-white font-semibold">
               Company
             </h4>
             <ul className="space-y-2.5 text-xs text-white/60">
@@ -171,7 +163,7 @@ export function Footer({
 
           {/* 3. Trust */}
           <div className="md:col-span-3 space-y-4">
-            <h4 className="text-xs font-mono uppercase tracking-[0.2em] text-white font-semibold">
+            <h4 className="text-xs font-sans tabular-nums uppercase tracking-[0.2em] text-white font-semibold">
               Trust
             </h4>
             <ul className="space-y-2.5 text-xs text-white/60">

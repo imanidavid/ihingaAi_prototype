@@ -127,10 +127,6 @@ export function ResultsScreen() {
       </div>
 
       <div className="relative z-10 max-w-5xl w-full mx-auto flex flex-col items-center">
-        {/* Eyebrow & Headline */}
-        <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-white/70 font-semibold mb-3 block">
-          IN THE PROTOTYPE
-        </span>
         <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-serif text-white tracking-tight leading-[1.12] max-w-3xl mb-12 sm:mb-14 md:mb-16">
           What ihingaAI covers today
         </h2>
@@ -143,7 +139,7 @@ export function ResultsScreen() {
               <AnimatedCounter config={stat} hasTriggered={hasAnimated} />
 
               {/* Monospace Muted Label Below */}
-              <div className="text-xs sm:text-sm font-sans text-white/70 group-hover:text-white transition-colors leading-relaxed max-w-[170px] sm:max-w-[190px]">
+              <div className="text-sm sm:text-base font-sans font-light text-white/80 group-hover:text-white transition-colors leading-relaxed max-w-[170px] sm:max-w-[190px]">
                 {stat.label}
               </div>
             </div>

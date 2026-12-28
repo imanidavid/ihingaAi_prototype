@@ -269,31 +269,17 @@ export const SignInView: React.FC<SignInViewProps> = ({
   };
 
   // Logo + name. Shown as a link to the landing page on the sign-in hero.
-  const brandMark = (
-    <>
-      <div className="w-10 h-10 rounded-full bg-[#E4ECDB] flex items-center justify-center shadow-xs flex-shrink-0">
-        <Sprout className="w-5 h-5 text-[#1F4A34]" strokeWidth={2.25} />
-      </div>
-      <div className="flex flex-col">
-        <span className="text-[17px] font-bold tracking-tight text-white leading-tight">
-          IHINGA AI
-        </span>
-        <span className="text-[11px] text-[#E4ECDB] font-medium">
-          Musanze District
-        </span>
-      </div>
-    </>
-  );
+  // The same wordmark as the landing page's top bar.
+  const brandMark = <span className="text-white text-xl font-semibold tracking-tight">IHINGA AI</span>;
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F4F6EF] text-[#17271D]">
       {/* ========================================================================= */}
-      {/* LEFT 45% PANEL: Forest Green Hero Banner Style */}
+      {/* LEFT 45% PANEL: the landing video. On wide screens it stays still while the form scrolls. */}
       {/* ========================================================================= */}
-      <div className="lg:w-[45%] bg-[#1F4A34] text-white flex flex-col justify-between p-8 md:p-12 lg:p-16 relative overflow-hidden flex-shrink-0">
-        {/* Background photo of Musanze volcanic terraces fading into rich green */}
+      <div className="lg:w-[45%] lg:sticky lg:top-0 lg:h-screen lg:self-start bg-[#05090f] text-white flex flex-col justify-between p-8 md:p-12 lg:p-16 relative overflow-hidden flex-shrink-0">
         <div className="absolute inset-0 z-0">
-          {/* The landing page's hero video, with a forest-green accent matching the dashboards */}
+          {/* The landing page's hero video, untinted; a soft dark fade keeps the white text readable */}
           <video
             src={VIDEO_URL}
             poster={heroImg}
@@ -304,8 +290,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
             aria-hidden="true"
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-[#1F4A34]/45 mix-blend-multiply" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1F4A34] via-[#1F4A34]/55 to-[#1F4A34]/35" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/25" />
         </div>
 
         {/* Brand Header — clicking it returns to the landing page */}
@@ -316,7 +301,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
               onClick={onBackToHome}
               aria-label="Back to home"
               title="Back to home"
-              className="flex items-center gap-3 text-left cursor-pointer rounded-full transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E4ECDB]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F4A34]"
+              className="flex items-center gap-3 text-left cursor-pointer rounded-full transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E4ECDB]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
             >
               {brandMark}
             </button>
@@ -327,16 +312,16 @@ export const SignInView: React.FC<SignInViewProps> = ({
 
         {/* Hero Heading and Subheading */}
         <div className="relative z-10 space-y-4 my-auto py-12 lg:py-0">
-          <h1 className="text-[30px] md:text-[36px] font-bold tracking-tight text-white leading-tight max-w-md">
+          <h1 className="text-3xl md:text-4xl font-sans font-medium tracking-tight text-white leading-tight max-w-md">
             {t.heroHeading}
           </h1>
-          <p className="text-[14px] text-[#E4ECDB] leading-relaxed max-w-sm font-normal">
+          <p className="text-base font-light text-white/80 leading-relaxed max-w-sm">
             {t.heroSubheading}
           </p>
         </div>
 
         {/* Footer Meta */}
-        <div className="relative z-10 pt-6 border-t border-white/15 flex items-center justify-between text-[11px] text-[#E4ECDB]/80">
+        <div className="relative z-10 pt-6 border-t border-white/15 flex items-center justify-between text-xs font-light text-white/70">
           <span>Prototype · Season 2026/27 A</span>
           <span>Northern Province</span>
         </div>
@@ -390,10 +375,10 @@ export const SignInView: React.FC<SignInViewProps> = ({
             )}
             <div className="bg-[#FBFCF8] rounded-[20px] p-7 md:p-8 border border-[rgba(31,74,52,0.12)] shadow-[0_4px_24px_rgba(31,74,52,0.06)] space-y-6">
               <div>
-                <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
+                <h2 className="text-[22px] font-medium text-[#17271D] tracking-tight">
                   {t.signInButton}
                 </h2>
-                <p className="text-[12.5px] text-[#5B665E] mt-1">
+                <p className="text-[12.5px] font-light text-[#5B665E] mt-1">
                   Access your climate risk dashboard and farm records
                 </p>
               </div>
@@ -409,7 +394,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
               <form onSubmit={handleSubmitSignIn} className="space-y-4 text-[12.5px]">
                 {/* Phone or Email */}
                 <div className="space-y-1.5">
-                  <label className="font-semibold text-[#17271D] block">
+                  <label className="font-medium text-[#17271D] block">
                     {t.phoneOrEmailLabel}
                   </label>
                   <input
@@ -426,7 +411,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                 {/* Password with Eye Toggle */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="font-semibold text-[#17271D]">
+                    <label className="font-medium text-[#17271D]">
                       {t.passwordLabel}
                     </label>
                     <button
@@ -490,7 +475,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsDemoPanelOpen(!isDemoPanelOpen)}
-                className="w-full flex items-center justify-between text-left text-[12px] font-semibold text-[#17271D] cursor-pointer"
+                className="w-full flex items-center justify-between text-left text-[12px] font-medium text-[#17271D] cursor-pointer"
               >
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.75} />
@@ -515,7 +500,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         <Sprout className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <div className="font-semibold text-[#17271D] group-hover:text-[#1F4A34]">
+                        <div className="font-medium text-[#17271D] group-hover:text-[#1F4A34]">
                           {t.farmerRole} — {t.farmerName}
                         </div>
                         <div className="text-[10.5px] text-[#5B665E]">
@@ -538,7 +523,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         <ShieldCheck className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <div className="font-semibold text-[#17271D] group-hover:text-[#1F4A34]">
+                        <div className="font-medium text-[#17271D] group-hover:text-[#1F4A34]">
                           {t.officerRole} — {t.officerName}
                         </div>
                         <div className="text-[10.5px] text-[#5B665E]">
@@ -561,7 +546,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         <Users className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <div className="font-semibold text-[#17271D] group-hover:text-[#1F4A34]">
+                        <div className="font-medium text-[#17271D] group-hover:text-[#1F4A34]">
                           {t.coopRole} — {t.coopLeaderName || 'Aline Uwimana'}
                         </div>
                         <div className="text-[10.5px] text-[#5B665E]">
@@ -584,7 +569,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         <KeyRound className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <div className="font-semibold text-[#17271D] group-hover:text-[#1F4A34]">
+                        <div className="font-medium text-[#17271D] group-hover:text-[#1F4A34]">
                           {t.adminRole} — {t.adminName}
                         </div>
                         <div className="text-[10.5px] text-[#5B665E]">
@@ -607,7 +592,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         <FlaskConical className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <div className="font-semibold text-[#17271D] group-hover:text-[#1F4A34]">
+                        <div className="font-medium text-[#17271D] group-hover:text-[#1F4A34]">
                           {t.researcherRole} — {t.researcherName}
                         </div>
                         <div className="text-[10.5px] text-[#5B665E]">
@@ -635,10 +620,10 @@ export const SignInView: React.FC<SignInViewProps> = ({
                 <div className="w-10 h-10 rounded-full bg-[#E4ECDB] flex items-center justify-center text-[#1F4A34] mb-3">
                   <KeyRound className="w-5 h-5" strokeWidth={2} />
                 </div>
-                <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+                <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                   {t.twoStepHeading}
                 </h2>
-                <p className="text-[12.5px] text-[#5B665E]">
+                <p className="text-[12.5px] font-light text-[#5B665E]">
                   {t.twoStepSubtitle}
                 </p>
               </div>
@@ -675,6 +660,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
           <SignUpWizard
             lang={lang}
             onBackToSignIn={() => setAuthMode('sign_in')}
+            existingAccounts={accounts}
             onSignUpFarmerSuccess={(account) => {
               onAddNewAccount(account);
               onSignInSuccess('farmer', account);
@@ -709,16 +695,16 @@ export const SignInView: React.FC<SignInViewProps> = ({
           <div className="max-w-[420px] w-full mx-auto my-auto space-y-6">
             <div className="bg-[#FBFCF8] rounded-[20px] p-7 md:p-8 border border-[rgba(31,74,52,0.12)] shadow-[0_4px_24px_rgba(31,74,52,0.06)] space-y-5">
               <div>
-                <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
+                <h2 className="text-[22px] font-medium text-[#17271D] tracking-tight">
                   Welcome, {invitedAccount.fullName.split(' ')[0]}
                 </h2>
-                <p className="text-[12.5px] text-[#5B665E] mt-1 leading-relaxed">
+                <p className="text-[12.5px] font-light text-[#5B665E] mt-1 leading-relaxed">
                   The administrator created your {ROLE_LABELS[invitedAccount.role].toLowerCase()} account and sent an
                   invitation to {invitedAccount.email}. Set a password to finish.
                 </p>
               </div>
               <label className="block">
-                <span className="block text-[12.5px] font-semibold text-[#17271D] mb-1.5">New password</span>
+                <span className="block text-[12.5px] font-medium text-[#17271D] mb-1.5">New password</span>
                 <input
                   type="password"
                   value={invitePassword}
@@ -728,7 +714,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                 <span className="block text-[11.5px] text-[#5B665E] mt-1">At least 8 characters</span>
               </label>
               <label className="block">
-                <span className="block text-[12.5px] font-semibold text-[#17271D] mb-1.5">Confirm password</span>
+                <span className="block text-[12.5px] font-medium text-[#17271D] mb-1.5">Confirm password</span>
                 <input
                   type="password"
                   value={inviteConfirm}
@@ -766,10 +752,10 @@ export const SignInView: React.FC<SignInViewProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
+                <h2 className="text-[22px] font-medium text-[#17271D] tracking-tight">
                   {t.waitingApprovalTitle}
                 </h2>
-                <p className="text-[12.5px] text-[#5B665E] max-w-sm mx-auto leading-relaxed">
+                <p className="text-[12.5px] font-light text-[#5B665E] max-w-sm mx-auto leading-relaxed">
                   {t.waitingApprovalBody}
                 </p>
               </div>
@@ -778,17 +764,17 @@ export const SignInView: React.FC<SignInViewProps> = ({
                 <div className="p-4 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] text-left text-[12px] space-y-2">
                   <div className="flex justify-between">
                     <span className="text-[#5B665E]">Applicant:</span>
-                    <span className="font-semibold text-[#17271D]">{pendingApplicant.fullName}</span>
+                    <span className="font-medium text-[#17271D]">{pendingApplicant.fullName}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#5B665E]">Role:</span>
-                    <span className="font-semibold text-[#17271D] capitalize">
+                    <span className="font-medium text-[#17271D] capitalize">
                       {pendingApplicant.role.replace('_', ' ')}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#5B665E]">Contact:</span>
-                    <span className="font-semibold text-[#17271D]">{pendingApplicant.contact}</span>
+                    <span className="font-medium text-[#17271D]">{pendingApplicant.contact}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#5B665E]">Status:</span>

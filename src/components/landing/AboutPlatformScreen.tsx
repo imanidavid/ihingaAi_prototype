@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useMotionValueEvent, MotionValue } from 'motion/react';
-import { Activity, Bot, ShieldCheck, Sparkles, ChevronLeft, ChevronRight, Layers } from 'lucide-react';
+import { CloudRain, BellRing, Sprout, Users, ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
 import bgImage from '../../assets/images/rwanda_terraced_hills_1786792050652.jpg';
 
 interface AboutPlatformScreenProps {
@@ -10,49 +10,40 @@ interface AboutPlatformScreenProps {
 
 interface HighlightCardItem {
   id: string;
-  num: string;
-  tag: string;
-  icon: typeof Activity;
+  icon: LucideIcon;
   title: string;
   description: string;
 }
 
+// What the platform is for, in plain words a farmer understands (short sentences, no technical terms)
 const HIGHLIGHT_CARDS: HighlightCardItem[] = [
   {
     id: 'card-1',
-    num: '01',
-    tag: 'SURFACE & CELL RESOLUTION',
-    icon: Activity,
-    title: 'National-to-cell model',
+    icon: CloudRain,
+    title: 'Know the weather early',
     description:
-      'Every microclimate mapped into high-resolution forecasts — from national level down to cell level with hyper-local precision.',
+      'See the rain and heat coming in the next 10 days. Made for your own sector, not just the country.',
   },
   {
     id: 'card-2',
-    num: '02',
-    tag: 'DEEP LEARNING ENGINE',
-    icon: Bot,
-    title: 'AI-first forecasting',
+    icon: BellRing,
+    title: 'Get a warning in time',
     description:
-      'Deep predictive models trained on Rwandan historical weather data, rainfall patterns, satellite NDVI vegetation indices, and soil moisture.',
+      'Heavy rain or crop disease on the way? You get a message in Kinyarwanda. It works on any phone.',
   },
   {
     id: 'card-3',
-    num: '03',
-    tag: 'ZERO CONNECTIVITY BARRIERS',
-    icon: ShieldCheck,
-    title: 'Multi-channel alerts',
+    icon: Sprout,
+    title: 'Simple advice for your crops',
     description:
-      'Instant automated SMS in Kinyarwanda, USSD menus, and automated voice alerts designed for feature phones in rural areas.',
+      'Clear steps from your agricultural officer: when to plant, when to spray, when to harvest.',
   },
   {
     id: 'card-4',
-    num: '04',
-    tag: 'SMALLHOLDER ACCESSIBLE',
-    icon: Sparkles,
-    title: 'Built to scale down',
+    icon: Users,
+    title: 'Share what you see',
     description:
-      'Enterprise-grade climate intelligence priced and accessible for individual smallholder farmers and district cooperatives.',
+      'Tell us about rain, pests or damage on your farm. Your officer and cooperative see it and can help.',
   },
 ];
 
@@ -183,47 +174,21 @@ function StackedCard({
           : 'border-white/10 pointer-events-none'
       }`}
     >
-      {/* Top Bar: Icon + Tag & Number */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-white shadow-inner">
-          <Icon className="w-6 h-6 stroke-[1.8]" />
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono tracking-wider uppercase px-2.5 py-1 rounded-md bg-white/5 border border-white/10 text-white/90 font-semibold">
-            {card.tag}
-          </span>
-          <span className="text-xs font-mono text-white/50 font-bold">
-            {card.num}
-          </span>
-        </div>
+      {/* Icon */}
+      <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-white shadow-inner">
+        <Icon className="w-6 h-6 stroke-[1.8]" />
       </div>
 
       {/* Main Content (Title & Description) */}
       <div className="space-y-3 my-auto py-2">
-        <h3 className="text-xl sm:text-2xl font-semibold text-white tracking-tight font-sans">
+        <h3 className="text-2xl sm:text-3xl font-serif text-white tracking-tight leading-[1.12]">
           {card.title}
         </h3>
-        <p className="text-sm text-white/75 leading-relaxed font-sans font-light">
+        <p className="text-base sm:text-lg font-light text-white/80 leading-relaxed font-sans">
           {card.description}
         </p>
       </div>
 
-      {/* Bottom Footer Details */}
-      <div className="pt-4 border-t border-white/10 flex items-center justify-between text-xs font-mono text-white/40">
-        <span className="flex items-center gap-2">
-          <span
-            className={`w-2 h-2 rounded-full ${
-              isCurrentActive ? 'bg-white animate-pulse' : 'bg-white/20'
-            }`}
-          />
-          <span className="text-white/60">
-            {isCurrentActive ? 'Active Overview' : `Feature ${card.num}`}
-          </span>
-        </span>
-        <span className="text-white/80 font-semibold text-[11px]">
-          {index + 1} / {total}
-        </span>
-      </div>
     </motion.div>
   );
 }
@@ -310,32 +275,15 @@ export function AboutPlatformScreen({}: AboutPlatformScreenProps) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
             {/* Left Column: Pill + Main Headline + Descriptive Paragraphs */}
             <div className="lg:col-span-7 space-y-6 text-left">
-              {/* Eyebrow Pill Badge */}
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white/[0.04] border border-white/10 text-white/80 text-xs font-mono tracking-wide">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                Why ihingaAI
-              </div>
-
               {/* Main Headline */}
-              <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-[3.25rem] font-bold text-white tracking-tight leading-[1.12] font-sans">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-serif text-white tracking-tight leading-[1.12]">
                 Empowering Farmers Through Climate Intelligence
               </h2>
 
-              {/* Descriptive Paragraphs */}
-              <div className="space-y-4 text-base sm:text-lg font-light text-white/80 leading-relaxed font-sans max-w-2xl">
-                <p>
-                  We provide a climate risk prediction platform that helps farmers monitor environmental conditions, analyze climate patterns, and receive early warnings to protect crops and improve agricultural productivity. Our goal is to support resilient and sustainable farming through smart climate technology.
-                </p>
-                <p className="text-white/70">
-                  ihingaAI was built from the ground up as an integrated climate forecasting platform — delivering real-time risk alerts from national to cell level so agricultural officers, cooperatives, and smallholders can act before extreme weather impacts their harvest.
-                </p>
-              </div>
-
-              {/* Vertical Scroll Hint Pill */}
-              <div className="inline-flex items-center gap-2 text-xs font-mono text-white/80 bg-white/5 px-3.5 py-1.5 rounded-full border border-white/15 shadow-inner">
-                <Layers className="w-3.5 h-3.5 text-white" />
-                <span>Scroll down to slide behind • Scroll up to reveal</span>
-              </div>
+              {/* Descriptive paragraph */}
+              <p className="text-base sm:text-lg font-light text-white/80 leading-relaxed font-sans max-w-2xl">
+                IHINGA AI predicts climate risk and sends farmers early warnings, so they can protect their crops and harvests. Officers, cooperatives and smallholders get alerts down to cell level, in time to act before extreme weather hits.
+              </p>
             </div>
 
             {/* Right Column: 3D Scroll-Driven Vertical Stacked Deck + Sub-Card Indicators */}

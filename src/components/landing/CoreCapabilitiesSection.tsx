@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import bgImage from '../../assets/images/aerial_farmland_dusk_1786792063738.jpg';
 
 interface FeatureItem {
@@ -8,60 +8,38 @@ interface FeatureItem {
   image: string;
 }
 
+// Four capabilities; each covers two of the earlier seven (data fusion + community validation,
+// risk scoring + predictive analytics, geospatial precision + multi-channel delivery, decision support).
 const FEATURES: FeatureItem[] = [
   {
-    id: 'multi-source-data-fusion',
-    title: 'Multi-Source Data Fusion',
+    id: 'data-from-fields-and-skies',
+    title: 'Data From Fields and Skies',
     description:
-      'Aggregate weather, satellite, soil, and crop data from several providers into a unified intelligence layer',
+      'Weather, satellite, soil and crop data from several providers, checked against farmers\' own field reports to sharpen every forecast.',
     image:
       'https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=1200&q=80',
   },
   {
-    id: 'real-time-risk-scoring',
-    title: 'Real-Time Risk Scoring',
+    id: 'risk-forecasts',
+    title: 'Risk Forecasts',
     description:
-      'AI models continuously evaluate climate threats and assign risk levels from low to critical',
-    image:
-      'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'geospatial-precision',
-    title: 'Geospatial Precision',
-    description:
-      'District-to-cell level targeting ensures alerts reach the right farmers at the right time',
-    image:
-      'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'predictive-analytics',
-    title: 'Predictive Analytics',
-    description:
-      'Forecast extreme weather up to 10 days ahead, with a likely range',
+      'Forecasts extreme weather up to 10 days ahead, with a likely range, and rates each threat Low, Watch, High or Critical.',
     image:
       'https://images.unsplash.com/photo-1534088568595-a066f410bcda?auto=format&fit=crop&w=1200&q=80',
   },
   {
-    id: 'multi-channel-distribution',
-    title: 'Multi-Channel Distribution',
+    id: 'targeted-alerts',
+    title: 'Targeted Alerts',
     description:
-      'Deliver alerts via SMS, voice calls, mobile app, and web dashboard simultaneously',
+      'Warnings reach the right farmers, from sector down to cell, by SMS, voice call, mobile app and web dashboard at once.',
     image:
-      'https://images.unsplash.com/photo-1595974482597-4b8da8879bc5?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=1200&q=80',
   },
   {
-    id: 'community-validation',
-    title: 'Community Validation',
+    id: 'advice-to-act-on',
+    title: 'Advice to Act On',
     description:
-      'Ground-level farmer reports refine prediction accuracy through feedback loops.',
-    image:
-      'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'decision-automation',
-    title: 'Decision Automation',
-    description:
-      'Generate actionable planting and harvest recommendations based on risk thresholds.',
+      'Turns each risk into clear planting, spraying and harvest advice, based on the officer\'s risk thresholds.',
     image:
       'https://images.unsplash.com/photo-1574943320219-553eb213f72d?auto=format&fit=crop&w=1200&q=80',
   },
@@ -121,6 +99,8 @@ export function CoreCapabilitiesSection() {
   const [activeIdx, setActiveIdx] = useState<number>(0);
   const [revealedIndices, setRevealedIndices] = useState<Set<number>>(new Set());
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [highlight, setHighlight] = useState<{ top: number; height: number } | null>(null);
 
   useEffect(() => {
     // 1. Reveal observer (threshold: 0.15)
@@ -145,36 +125,56 @@ export function CoreCapabilitiesSection() {
       }
     );
 
-    // 2. Active detection observer (rootMargin: "-20% 0px -20% 0px")
-    const activeObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const index = Number(entry.target.getAttribute('data-index'));
-            if (!isNaN(index)) {
-              setActiveIdx(index);
-            }
-          }
-        });
-      },
-      {
-        rootMargin: '-20% 0px -20% 0px',
-        threshold: 0.2,
-      }
-    );
-
     cardRefs.current.forEach((card) => {
       if (card) {
         revealObserver.observe(card);
-        activeObserver.observe(card);
       }
     });
 
+    // 2. Active card = the one whose middle is closest to the middle of the screen, so the
+    //    white highlight follows the cards as you scroll, both down and up.
+    let frame = 0;
+    const updateActive = () => {
+      frame = 0;
+      const middle = window.innerHeight / 2;
+      let best = -1;
+      let bestDistance = Infinity;
+      cardRefs.current.forEach((card, index) => {
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        const distance = Math.abs(rect.top + rect.height / 2 - middle);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      });
+      if (best >= 0) setActiveIdx(best);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(updateActive);
+    };
+    updateActive();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+
     return () => {
       revealObserver.disconnect();
-      activeObserver.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (frame) cancelAnimationFrame(frame);
     };
   }, []);
+
+  // Slide the white highlight to the active item
+  useLayoutEffect(() => {
+    const measure = () => {
+      const button = navButtonRefs.current[activeIdx];
+      setHighlight(button && button.offsetHeight ? { top: button.offsetTop, height: button.offsetHeight } : null);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [activeIdx]);
 
   const handleNavClick = (index: number) => {
     setActiveIdx(index);
@@ -192,16 +192,20 @@ export function CoreCapabilitiesSection() {
       id="core-capabilities-section"
       className="relative z-10 w-full px-5 md:px-10 lg:px-16 py-20 md:py-36 lg:py-44 font-sans selection:bg-white/20 selection:text-white bg-[#05090f] border-t border-white/5"
     >
-      {/* Scoped Background Image Container with Smooth Top & Bottom Transitions */}
-      <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
-        <img
-          src={bgImage}
-          alt="Platform Intelligence Background"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-center opacity-60 scale-105"
-        />
-        {/* Dark overlay and soft gradients to ensure solid contrast and seamless blending with #05090f */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#05090f] via-black/40 to-black/50" />
+      {/* Background pinned to the screen while the cards scroll over it (sticky layer, screen high;
+          overflow-clip, not overflow-hidden, so the sticky layer still sticks) */}
+      <div className="absolute inset-0 -z-10 overflow-clip pointer-events-none">
+        <div className="sticky top-0 h-screen w-full overflow-hidden">
+          <img
+            src={bgImage}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center opacity-60 scale-105"
+          />
+          {/* Dark overlay for contrast, blending into #05090f */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#05090f] via-black/40 to-black/50" />
+        </div>
+        {/* Soft fades at the section's top and bottom edges */}
         <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#05090f] via-[#05090f]/80 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#05090f] via-[#05090f]/80 to-transparent" />
       </div>
@@ -212,9 +216,6 @@ export function CoreCapabilitiesSection() {
         <div className="lg:sticky lg:top-0 lg:h-screen lg:flex lg:flex-col lg:justify-between lg:py-16 xl:py-24 z-20">
           {/* Heading */}
           <div>
-            <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-white/70 font-semibold mb-3 block">
-              PLATFORM INTELLIGENCE
-            </span>
             <h2 className="text-white text-3xl sm:text-4xl lg:text-[46px] leading-[1.12] font-serif tracking-tight">
               Core Capabilities
             </h2>
@@ -223,18 +224,30 @@ export function CoreCapabilitiesSection() {
           {/* Feature Nav Buttons (hidden below lg) */}
           <nav
             aria-label="Core capabilities navigation"
-            className="hidden lg:flex lg:flex-col space-y-2.5 my-auto py-6"
+            className="hidden lg:flex lg:flex-col space-y-2.5 my-auto py-6 relative"
           >
+            {/* White highlight that slides to the active item */}
+            {highlight && (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 right-0 rounded-2xl bg-white shadow-md transition-all duration-500 ease-out pointer-events-none"
+                style={{ top: highlight.top, height: highlight.height, marginTop: 0 }}
+              />
+            )}
             {FEATURES.map((item, index) => {
               const isActive = activeIdx === index;
               return (
                 <button
                   key={item.id}
+                  ref={(el) => {
+                    navButtonRefs.current[index] = el;
+                  }}
                   onClick={() => handleNavClick(index)}
-                  className={`text-left px-5 py-3.5 rounded-2xl text-sm transition-all duration-300 backdrop-blur-sm cursor-pointer border ${
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`relative text-left px-5 py-3.5 rounded-2xl text-sm sm:text-base font-sans font-light transition-colors duration-300 cursor-pointer border border-transparent ${
                     isActive
-                      ? 'bg-white text-black font-semibold border-white shadow-md'
-                      : 'bg-white/[0.04] text-white/50 hover:text-white/80 hover:bg-white/[0.08] border-transparent'
+                      ? 'bg-transparent text-black'
+                      : 'bg-white/[0.04] backdrop-blur-sm text-white/80 hover:text-white hover:bg-white/[0.08]'
                   }`}
                 >
                   {item.title}
@@ -242,13 +255,6 @@ export function CoreCapabilitiesSection() {
               );
             })}
           </nav>
-
-          {/* Bottom CTA (hidden below lg) */}
-          <div className="hidden lg:block">
-            <p className="text-white/70 text-sm font-light leading-relaxed font-sans">
-              No noise. No complicated systems. Just your day, gently sorted.
-            </p>
-          </div>
         </div>
 
         {/* Right Column (Scrolling Cards) */}
@@ -263,7 +269,7 @@ export function CoreCapabilitiesSection() {
                 ref={(el) => {
                   cardRefs.current[index] = el;
                 }}
-                className={`bg-[#0b121c]/80 backdrop-blur-md rounded-2xl md:rounded-3xl p-6 md:p-8 space-y-6 border border-white/10 shadow-xl transition-all duration-700 ease-out transform hover:border-white/30 ${
+                className={`w-full md:w-[70%] md:mx-auto bg-[#0b121c]/80 backdrop-blur-md rounded-2xl md:rounded-3xl p-5 md:p-6 space-y-4 border border-white/10 shadow-xl transition-all duration-700 ease-out transform hover:border-white/30 ${
                   isRevealed
                     ? 'opacity-100 translate-x-0'
                     : 'opacity-0 translate-x-16'
@@ -275,7 +281,7 @@ export function CoreCapabilitiesSection() {
                 </div>
 
                 {/* Card Title */}
-                <h3 className="text-white text-xl md:text-2xl font-semibold tracking-tight font-sans">
+                <h3 className="text-white text-2xl md:text-3xl font-serif tracking-tight leading-[1.12]">
                   {item.title}
                 </h3>
 
@@ -291,7 +297,7 @@ export function CoreCapabilitiesSection() {
                 </div>
 
                 {/* Description */}
-                <p className="text-white/70 font-normal text-sm sm:text-base leading-relaxed font-sans">
+                <p className="text-white/80 font-light text-sm sm:text-base leading-relaxed font-sans">
                   {item.description}
                 </p>
               </div>
