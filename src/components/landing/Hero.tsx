@@ -56,10 +56,10 @@ export function Hero({ onExploreRiskMap, onHowItWorks }: HeroProps) {
               onClick={onHowItWorks}
               className="w-full sm:w-auto flex items-center justify-center gap-2.5 border border-white/40 backdrop-blur-sm px-8 py-4 rounded-full font-semibold transition-all hover:bg-white/10 active:scale-95 text-sm sm:text-base text-white cursor-pointer"
             >
+              <span>How it Works</span>
               <div className="w-5 h-5 flex items-center justify-center bg-white/20 rounded-full">
                 <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
               </div>
-              <span>How it Works</span>
             </button>
           </div>
         </div>

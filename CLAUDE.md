@@ -139,7 +139,13 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
 `UserAccount.role`, sign-up (`SignUpRole`) and access requests (`ApprovalRole`) all use it.
 Display names come from `ROLE_LABELS`. Account status: `active · pending · suspended · rejected · invited`;
 only `active` accounts can sign in. **Only farmers sign up** (the sign-up wizard is farmers-only, so
-account-creation spam cannot bury real officials). Cooperative leaders, officers, researchers and
+account-creation spam cannot bury real officials). A farmer can also sign up with Google, Apple,
+Microsoft or Facebook (sign-up only, simulated: `SocialSignUp.tsx`, providers and made-up `.demo`
+people in `SOCIAL_SIGN_UP_PROVIDERS`): the provider window shares name and email (an email that
+already has an account is stopped — staff are told to sign in), then Phone → Password → Verify
+(246810), and the farmer is signed in with no farm (`farmerDetails` undefined, `signedUpWith` set).
+Home asks "Add your farm" and Settings opens on the farm form; saving writes `farmerDetails` back to
+the account. Cooperative leaders, officers, researchers and
 administrators are created by the administrator (Users & access → "Add user", `InviteUserModal`):
 the account starts `invited`, an invitation email is shown (simulated), and the first sign-in with
 that email asks the person to set a password (`accept_invite` in `SignInView`, then the two-step
@@ -364,6 +370,15 @@ motion and Instrument Serif headings — the one exception to Design System v3).
 section links scroll, every other button opens `SignInView` on sign-in or sign-up (`landingScreen`,
 `initialMode`); sign-in has "Back to home" and signing out returns to the landing page. Only text changed: invented numbers replaced by
 prototype facts or labelled illustrative, and official-endorsement wording removed.
+FAQ page (29/12/2026): `FaqPage` is its own screen before sign-in (`landingScreen === 'faq'`), opened
+from the navbar / mobile menu "FAQ", the footer (FAQ, Data & Security, Compliance → the privacy topic)
+and the landing teaser (`FaqScreen`: three questions that open the page at that answer, plus "See all
+questions"). Questions live in `landing/faqContent.ts` by topic (Getting started · Warnings and advice ·
+Weather and forecasts · Your farm reports · Cooperatives and officers · Privacy and the prototype),
+in plain farmer words, with app facts read from `src/data/` (`FORECAST_RISK_DAYS`, `REPORT_TYPES`,
+`RISK_LEVEL_MEANING`, `MUSANZE_SECTORS`). Search, topic list that follows the scroll (chips on phones),
+"Still have a question?", the landing footer. Footer links to landing sections go home and scroll there
+(`landingSection` → `LandingPage initialSection`).
 
 Smaller deferred items live in `docs/fix-in-code-later.md`.
 

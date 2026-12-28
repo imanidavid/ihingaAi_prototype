@@ -21,6 +21,7 @@ export function MobileMenu({
     { title: 'Intelligence', type: 'section' },
     { title: 'Co-operatives', type: 'section' },
     { title: 'Methodology', type: 'section' },
+    { title: 'FAQ', type: 'section' },
     { title: 'Sign in', type: 'portal' },
   ];
 
@@ -55,12 +56,12 @@ export function MobileMenu({
             >
               <button
                 onClick={() => handleLinkClick(item)}
-                className="text-left font-instrument-serif text-white hover:text-white/80 text-4xl sm:text-5xl tracking-tight transition-colors flex items-center justify-between w-full group cursor-pointer"
+                className="text-left font-serif text-white hover:text-white/80 text-4xl sm:text-5xl tracking-tight transition-colors flex items-center justify-between w-full group cursor-pointer"
               >
                 <span className="group-hover:translate-x-2 transition-transform duration-300">
                   {item.title}
                 </span>
-                <span className="text-white/20 group-hover:text-white/60 transition-colors text-2xl font-mono">
+                <span className="text-white/20 group-hover:text-white/60 transition-colors text-2xl font-sans tabular-nums">
                   0{index + 1}
                 </span>
               </button>
@@ -86,7 +87,7 @@ export function MobileMenu({
             onClose();
             onSelectJoin();
           }}
-          className="w-full sm:w-auto bg-white text-black font-bold text-xs uppercase tracking-wider rounded-full px-6 py-3.5 flex items-center justify-center gap-2 hover:bg-neutral-200 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
+          className="w-full sm:w-auto bg-white text-black font-semibold text-sm rounded-full px-6 py-3.5 flex items-center justify-center gap-2 hover:bg-neutral-200 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
         >
           Sign up
           <ArrowRight className="w-4 h-4" />

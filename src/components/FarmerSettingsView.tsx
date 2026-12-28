@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Check,
@@ -98,7 +98,13 @@ const ChangeButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
 export const FarmerSettingsView: React.FC<FarmerSettingsViewProps> = ({ settings, onSaveSettings, onUnsavedStateChange }) => {
   const [saved, setSaved] = useState<UserProfileSettings>(settings);
   const [draft, setDraft] = useState<UserProfileSettings>(settings);
-  const [editing, setEditing] = useState<Editing>(null);
+  // A farmer with no farm yet (signed up with Google etc.) starts on the farm form.
+  const [editing, setEditing] = useState<Editing>(settings.sector ? null : 'farm');
+  useEffect(() => {
+    if (!settings.sector) document.getElementById('settings-farm')?.scrollIntoView({ block: 'start' });
+    // Only when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [newCrop, setNewCrop] = useState('');
@@ -305,7 +311,7 @@ export const FarmerSettingsView: React.FC<FarmerSettingsViewProps> = ({ settings
       </section>
 
       {/* 3. Farm */}
-      <section className={CARD}>
+      <section id="settings-farm" className={`${CARD} scroll-mt-24`}>
         <SectionHead
           icon={Sprout}
           title="Your farm"
@@ -314,8 +320,8 @@ export const FarmerSettingsView: React.FC<FarmerSettingsViewProps> = ({ settings
         />
         {editing !== 'farm' ? (
           <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-            {summaryRow('Where', `${saved.sector} · ${saved.cell}`)}
-            {summaryRow('Crops', saved.cropsGrown.join(', '))}
+            {summaryRow('Where', saved.sector ? `${saved.sector} · ${saved.cell}` : 'Not added yet')}
+            {summaryRow('Crops', saved.cropsGrown.length > 0 ? saved.cropsGrown.join(', ') : 'Not added yet')}
             {summaryRow('Farm size', `${saved.farmSizeHa} ha`)}
             {summaryRow('Cooperative', saved.cooperative)}
           </div>

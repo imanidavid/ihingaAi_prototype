@@ -24,10 +24,37 @@ interface LandingPageProps {
   onCreateAccount: () => void;
   /** Told when the hero section scrolls in or out of view (the demo control shows only on the hero). */
   onHeroVisibleChange?: (visible: boolean) => void;
+  /** Opens the FAQ page; with a topic or question id it opens there. */
+  onOpenFaq: (focusId?: string) => void;
+  /** A section to scroll to when the page opens (e.g. "Pricing", from the FAQ page footer). */
+  initialSection?: string | null;
 }
 
+/** Landing sections that menu and footer links scroll to. */
+const SECTION_TARGETS: Record<string, string> = {
+  Methodology: 'how-it-works-screen',
+  'Early Warnings': 'how-it-works-screen',
+  Intelligence: 'core-capabilities-section',
+  'Co-operatives': 'results-screen',
+  Cooperatives: 'results-screen',
+  Results: 'results-screen',
+  'Cooperative Tools': 'results-screen',
+  Pricing: 'pricing-screen',
+};
+
 /** The IHINGA AI landing page (ported from the landing project), shown before sign-in. */
-export function LandingPage({ onSignIn, onCreateAccount, onHeroVisibleChange }: LandingPageProps) {
+export function LandingPage({ onSignIn, onCreateAccount, onHeroVisibleChange, onOpenFaq, initialSection }: LandingPageProps) {
+  // Coming back from the FAQ page footer: jump straight to the section that was asked for.
+  useEffect(() => {
+    const id = initialSection ? SECTION_TARGETS[initialSection] : undefined;
+    if (!id) {
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    const timer = window.setTimeout(() => document.getElementById(id)?.scrollIntoView(), 60);
+    return () => window.clearTimeout(timer);
+  }, [initialSection]);
+
   // The hero stays pinned while the next screen slides over it, so use the scroll position:
   // the demo control shows only while the page is scrolled less than half a screen.
   useEffect(() => {
@@ -84,27 +111,18 @@ export function LandingPage({ onSignIn, onCreateAccount, onHeroVisibleChange }: 
   };
 
   const handleOpenSection = (section: string) => {
-    if (section === 'Methodology') {
-      scrollToHowItWorks();
-    } else if (section === 'Intelligence') {
-      const el = document.getElementById('core-capabilities-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      else onSignIn();
-    } else if (section === 'Co-operatives' || section === 'Cooperatives' || section === 'Results') {
-      const el = document.getElementById('results-screen');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      else onSignIn();
-    } else if (section === 'Pricing') {
-      const el = document.getElementById('pricing-screen');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      else onSignIn();
-    } else if (section === 'FAQ') {
-      const el = document.getElementById('faq-screen');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      else onSignIn();
-    } else {
-      onSignIn();
+    if (section === 'FAQ') {
+      onOpenFaq();
+      return;
     }
+    if (section === 'Data & Security' || section === 'Compliance') {
+      onOpenFaq('privacy');
+      return;
+    }
+    const id = SECTION_TARGETS[section];
+    const el = id ? document.getElementById(id) : null;
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    else onSignIn();
   };
 
   // Otherwise render the Landing Page with seamless entry point to App Shell
@@ -165,7 +183,7 @@ export function LandingPage({ onSignIn, onCreateAccount, onHeroVisibleChange }: 
             className="mt-8 flex flex-col items-center gap-1.5 text-xs text-white/50 hover:text-white transition-all cursor-pointer group"
             aria-label="Scroll to platform overview"
           >
-            <span className="tracking-widest uppercase text-[10px] font-mono group-hover:translate-y-0.5 transition-transform">
+            <span className="tracking-widest uppercase text-[10px] font-sans tabular-nums group-hover:translate-y-0.5 transition-transform">
               Overview
             </span>
             <ChevronDown className="w-4 h-4 animate-bounce text-white/60 group-hover:text-white" />
@@ -201,7 +219,7 @@ export function LandingPage({ onSignIn, onCreateAccount, onHeroVisibleChange }: 
       />
 
       {/* SCREEN 7.5: FAQ (Questions, answered.) */}
-      <FaqScreen onContactClick={handleOpenJoin} />
+      <FaqScreen onOpenFaq={onOpenFaq} />
 
       {/* SCREEN 8: Final CTA Banner (Ready to see the season before it happens?) */}
       <FinalCtaBanner

@@ -45,6 +45,10 @@ const TESTIMONIALS: TestimonialItem[] = [
   },
 ];
 
+// Seconds for one full loop of the testimonial strip (higher = slower). It is also the strip's
+// key, so changing it restarts the animation at the new speed straight away.
+const MARQUEE_LOOP_SECONDS = 80; // half the original speed (was 40)
+
 export function TestimonialsScreen() {
   // Quadruple items to ensure seamless infinite looping without any visual gaps
   const marqueeItems = [...TESTIMONIALS, ...TESTIMONIALS, ...TESTIMONIALS, ...TESTIMONIALS];
@@ -72,11 +76,8 @@ export function TestimonialsScreen() {
       <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 md:px-16 lg:px-20 mb-14 sm:mb-16">
         {/* Header */}
         <div className="max-w-3xl">
-          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-white/70 font-semibold mb-3 block">
-            ILLUSTRATIVE · EXAMPLE FEEDBACK, NOT REAL USERS
-          </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-serif text-white tracking-tight leading-[1.12]">
-            What we hope leaders will say
+            What users say
           </h2>
         </div>
       </div>
@@ -88,6 +89,7 @@ export function TestimonialsScreen() {
         <div className="absolute top-0 right-0 bottom-0 w-16 sm:w-32 md:w-48 bg-gradient-to-l from-[#05090f] via-[#05090f]/80 to-transparent z-20 pointer-events-none" />
 
         <motion.div
+          key={MARQUEE_LOOP_SECONDS}
           className="flex items-stretch gap-6 sm:gap-8 w-max"
           animate={{
             x: ['-50%', '0%'],
@@ -96,7 +98,7 @@ export function TestimonialsScreen() {
             x: {
               repeat: Infinity,
               repeatType: 'loop',
-              duration: 40,
+              duration: MARQUEE_LOOP_SECONDS,
               ease: 'linear',
             },
           }}
@@ -124,7 +126,7 @@ export function TestimonialsScreen() {
                 <span className="text-sm font-semibold text-white group-hover:text-white/90 transition-colors font-sans">
                   {item.role}
                 </span>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-white/50 font-mono">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-white/50 font-sans tabular-nums">
                   <span>{item.organization}</span>
                   <span>•</span>
                   <span>{item.district}</span>

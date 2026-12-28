@@ -687,6 +687,9 @@ export interface UserAccount {
     sectors: string[];
     cooperative?: string;
   };
+  /** A farmer who signed up with an existing account (simulated); undefined = phone sign-up. */
+  signedUpWith?: 'google' | 'apple' | 'microsoft' | 'facebook';
+  /** Undefined until the farmer adds their farm (a farmer who signed up with Google adds it in Settings). */
   farmerDetails?: {
     sector: string;
     cell: string;

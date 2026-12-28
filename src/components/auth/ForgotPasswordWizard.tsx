@@ -110,7 +110,7 @@ export const ForgotPasswordWizard: React.FC<ForgotPasswordWizardProps> = ({
               <div className="w-10 h-10 rounded-full bg-[#E4ECDB] flex items-center justify-center text-[#1F4A34] mb-2">
                 <KeyRound className="w-5 h-5" strokeWidth={1.8} />
               </div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.forgotPasswordTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] leading-relaxed">
@@ -172,7 +172,7 @@ export const ForgotPasswordWizard: React.FC<ForgotPasswordWizardProps> = ({
         {step === 'verify' && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.verifyAccountTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -181,8 +181,8 @@ export const ForgotPasswordWizard: React.FC<ForgotPasswordWizardProps> = ({
             </div>
 
             <VerificationCodeInput
-              expectedCode="123456"
-              demoHintCode="123456"
+              expectedCode="246810"
+              demoHintCode="246810"
               destinationMasked={destinationMasked}
               destinationType={destinationType}
               lang={lang}
@@ -210,7 +210,7 @@ export const ForgotPasswordWizard: React.FC<ForgotPasswordWizardProps> = ({
         {step === 'new_password' && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.resetPasswordTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -397,10 +397,10 @@ export const ForgotPasswordWizard: React.FC<ForgotPasswordWizardProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[22px] font-medium text-[#17271D] tracking-tight">
                 {t.passwordChangedTitle}
               </h2>
-              <p className="text-[12.5px] text-[#5B665E] max-w-sm mx-auto leading-relaxed">
+              <p className="text-[12.5px] font-light text-[#5B665E] max-w-sm mx-auto leading-relaxed">
                 {t.passwordChangedBody}
               </p>
             </div>

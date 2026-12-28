@@ -15,7 +15,7 @@ export function Navbar({
   isMobileMenuOpen,
   setIsMobileMenuOpen,
 }: NavbarProps) {
-  const navLinks = ['Intelligence', 'Co-operatives', 'Methodology'];
+  const navLinks = ['Intelligence', 'Co-operatives', 'Methodology', 'FAQ'];
 
   return (
     <nav
@@ -33,7 +33,7 @@ export function Navbar({
         </button>
 
         {/* Desktop links */}
-        <div className="hidden md:flex items-center gap-8 text-sm font-medium tracking-wide text-white/70">
+        <div className="hidden md:flex items-center gap-8 text-sm sm:text-base font-light text-white/80">
           {navLinks.map((link) => (
             <button
               key={link}
@@ -50,14 +50,14 @@ export function Navbar({
       <div className="flex items-center gap-6 sm:gap-8">
         <button
           onClick={onOpenPortal}
-          className="text-sm font-medium hover:text-white/80 transition-colors hidden lg:block text-white/90 cursor-pointer"
+          className="text-sm sm:text-base font-light hover:text-white/80 transition-colors hidden lg:block text-white/90 cursor-pointer"
         >
           Sign in
         </button>
 
         <button
           onClick={onOpenJoin}
-          className="hidden sm:block bg-white text-black text-xs font-bold uppercase tracking-widest px-6 py-3 rounded-full hover:bg-gray-100 transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
+          className="hidden sm:block bg-white text-black text-sm font-semibold px-6 py-3 rounded-full hover:bg-gray-100 transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
         >
           Sign up
         </button>

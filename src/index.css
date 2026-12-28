@@ -1,13 +1,15 @@
 @import "tailwindcss";
 
-/* Landing page only: Instrument Serif headings (ported from the landing project) */
+/* Two typefaces only: Inter for all text (font-sans, the app default) and, on the landing
+   page only, Instrument Serif headings (font-serif, ported from the landing project). */
 @theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-serif: "Instrument Serif", Georgia, serif;
 }
 
 @layer base {
   body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
     background-color: #F4F6EF;
     color: #17271D;
   }

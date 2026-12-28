@@ -30,18 +30,23 @@ import {
   getCellsForSector,
   CROP_OPTIONS,
   COOPERATIVE_OPTIONS,
-  formatRwandaPhone,
   validateRwandaPhone,
   maskPhone,
   maskEmail,
+  SOCIAL_SIGN_UP_PROVIDERS,
+  type SocialProvider,
 } from '../../data/rwandaAdminData';
 import { VerificationCodeInput } from './VerificationCodeInput';
+import { ProviderLogo, SocialConsentDialog, SocialProviderButtons } from './SocialSignUp';
+import { changePhoneKeepingCursor } from './phoneInput';
 
 interface SignUpWizardProps {
   lang: SignInLanguage;
   onBackToSignIn: () => void;
   onSignUpFarmerSuccess: (account: UserAccount) => void;
   onRegisterAccessRequest: (account: UserAccount, request: AccessRequest) => void;
+  /** Every account, to stop a sign-up with an email or phone that already has one. */
+  existingAccounts?: UserAccount[];
 }
 
 type SignUpStep = 1 | 2 | 3 | 4 | 5 | 6; // 6 is completion
@@ -51,9 +56,16 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
   onBackToSignIn,
   onSignUpFarmerSuccess,
   onRegisterAccessRequest,
+  existingAccounts = [],
 }) => {
   const t = SIGN_IN_TRANSLATIONS[lang];
   const [currentStep, setCurrentStep] = useState<SignUpStep>(1);
+
+  // Sign-up with an existing account (simulated): the provider window, then Phone → Password → Verify.
+  // Sector, cell and crops are added later in Settings.
+  const [consentProvider, setConsentProvider] = useState<SocialProvider | null>(null);
+  const [socialProvider, setSocialProvider] = useState<SocialProvider | null>(null);
+  const socialInfo = SOCIAL_SIGN_UP_PROVIDERS.find((p) => p.id === socialProvider);
 
   // Step 1: Role
   const [role, setRole] = useState<SignUpRole>('farmer');
@@ -208,8 +220,24 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
   };
 
   // Step navigation
+  const validateSocialPhone = (): boolean => {
+    const errors: Record<string, string> = {};
+    const digits = (v: string) => v.replace(/\D/g, '').slice(-9);
+    if (!validateRwandaPhone(phone)) {
+      errors.phone = t.phoneInvalidError;
+    } else if (existingAccounts.some((a) => digits(a.phone) === digits(phone))) {
+      errors.phone = 'This phone already has an account. Sign in instead.';
+    }
+    setStepErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   const handleNext = () => {
     setStepErrors({});
+    if (socialProvider && currentStep === 2) {
+      if (validateSocialPhone()) setCurrentStep(4);
+      return;
+    }
     if (currentStep === 1) {
       setCurrentStep(2);
     } else if (currentStep === 2) {
@@ -223,6 +251,18 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
 
   const handleBack = () => {
     setStepErrors({});
+    if (socialProvider && currentStep === 2) {
+      // Leave the provider sign-up and start again
+      setSocialProvider(null);
+      setFullName('');
+      setEmail('');
+      setCurrentStep(1);
+      return;
+    }
+    if (socialProvider && currentStep === 4) {
+      setCurrentStep(2);
+      return;
+    }
     if (currentStep === 1) {
       onBackToSignIn();
     } else {
@@ -232,6 +272,23 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
 
   // Verification completion
   const handleVerifySuccess = () => {
+    if (socialProvider) {
+      // Farmer account from the provider details: signed in straight away, farm added later in Settings.
+      onSignUpFarmerSuccess({
+        id: `acc-farmer-${Date.now()}`,
+        role: 'farmer',
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        password,
+        district,
+        preferredLanguage: preferredLang,
+        status: 'active',
+        createdAt: '28/09/2026',
+        signedUpWith: socialProvider,
+      });
+      return;
+    }
     const newAccount: UserAccount = {
       id: `acc-${Date.now()}`,
       role: role,
@@ -307,13 +364,12 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
     return maskEmail(email || 'officer@domain.rw');
   }, [role, phone, email]);
 
-  const stepLabels = [
-    t.stepRole,
-    t.stepDetails,
-    t.stepFarmWork,
-    t.stepPassword,
-    t.stepVerify,
-  ];
+  // A provider sign-up skips Details (the provider gives name and email) and Farm (added in Settings).
+  const flowSteps: SignUpStep[] = socialProvider ? [1, 2, 4, 5] : [1, 2, 3, 4, 5];
+  const stepLabels = socialProvider
+    ? [t.stepRole, 'Phone', t.stepPassword, t.stepVerify]
+    : [t.stepRole, t.stepDetails, t.stepFarmWork, t.stepPassword, t.stepVerify];
+  const flowIndex = flowSteps.indexOf(currentStep);
 
   return (
     <div className="max-w-[440px] w-full mx-auto my-auto space-y-6">
@@ -325,8 +381,8 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
           <div className="flex items-center justify-between text-[11px] font-semibold text-[#5B665E]">
             {stepLabels.map((lbl, idx) => {
               const stepNum = idx + 1;
-              const isActive = currentStep === stepNum;
-              const isPast = currentStep > stepNum;
+              const isActive = flowIndex === idx;
+              const isPast = flowIndex > idx;
               return (
                 <div
                   key={stepNum}
@@ -359,7 +415,7 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
           <div className="h-1.5 w-full bg-[#E4ECDB]/60 rounded-full overflow-hidden">
             <div
               className="h-full bg-[#1F4A34] rounded-full transition-all duration-300"
-              style={{ width: `${(currentStep / 5) * 100}%` }}
+              style={{ width: `${((flowIndex + 1) / flowSteps.length) * 100}%` }}
             />
           </div>
         </div>
@@ -375,7 +431,7 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
         {currentStep === 1 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.roleTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -419,6 +475,19 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
 
             </div>
 
+            {/* Or sign up with an account the farmer already has (simulated) */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 text-[11.5px] font-light text-[#5B665E]">
+                <span className="h-px flex-1 bg-[rgba(31,74,52,0.10)]" />
+                <span>or use an account you already have</span>
+                <span className="h-px flex-1 bg-[rgba(31,74,52,0.10)]" />
+              </div>
+              <SocialProviderButtons onPick={setConsentProvider} />
+              <p className="text-[11.5px] font-light text-[#5B665E] leading-snug text-center">
+                This makes a farmer account. You add your farm later in Settings.
+              </p>
+            </div>
+
             {/* Muted note about Administrator accounts */}
             <p className="text-[11px] text-[#5B665E] italic pt-1 border-t border-[rgba(31,74,52,0.06)]">
               {t.adminCardNote}
@@ -449,10 +518,74 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
         {/* ===================================================================== */}
         {/* STEP 2: PROFILE DETAILS */}
         {/* ===================================================================== */}
-        {currentStep === 2 && (
+        {currentStep === 2 && socialProvider && socialInfo && (
+          <div className="space-y-5 text-[12.5px]">
+            <div>
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
+                Almost done, {fullName.split(' ')[0]}
+              </h2>
+              <p className="text-[12.5px] font-light text-[#5B665E] mt-0.5 leading-relaxed">
+                Add your phone so warnings reach you by SMS, even without internet.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)]">
+              <span className="w-9 h-9 rounded-full bg-white border border-[rgba(31,74,52,0.10)] flex items-center justify-center shrink-0">
+                <ProviderLogo id={socialProvider} className={`w-[18px] h-[18px] ${socialProvider === 'apple' ? 'text-black' : ''}`} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <span className="block font-medium text-[#17271D] truncate">{fullName}</span>
+                <span className="block text-[11.5px] font-light text-[#5B665E] truncate">
+                  {email} · from {socialInfo.name}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="social-phone" className="font-medium text-[#17271D] block">
+                {t.phoneLabel}
+              </label>
+              <input
+                id="social-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => changePhoneKeepingCursor(e, phone, setPhone)}
+                placeholder={t.phonePlaceholder}
+                aria-invalid={Boolean(stepErrors.phone)}
+                className="w-full py-2.5 px-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.20)] text-[#17271D] text-[13px] focus:outline-hidden focus:border-[#1F4A34]"
+              />
+              {stepErrors.phone ? (
+                <span role="alert" className="text-[11px] text-[#17271D] font-medium block">{stepErrors.phone}</span>
+              ) : (
+                <span className="text-[11px] font-light text-[#5B665E] block">We send a code to this phone to check it.</span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <button
+                type="button"
+                onClick={handleBack}
+                className="text-[12px] text-[#5B665E] hover:text-[#17271D] font-medium flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{t.backButton}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="py-2.5 px-5 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer flex items-center gap-1.5 active:scale-98"
+              >
+                <span>{t.nextButton}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {currentStep === 2 && !socialProvider && (
           <div className="space-y-4 text-[12.5px]">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.detailsTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -485,7 +618,7 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
               <input
                 type="text"
                 value={phone}
-                onChange={(e) => setPhone(formatRwandaPhone(e.target.value))}
+                onChange={(e) => changePhoneKeepingCursor(e, phone, setPhone)}
                 placeholder={t.phonePlaceholder}
                 className="w-full py-2.5 px-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.20)] text-[#17271D] text-[13px] focus:outline-hidden focus:border-[#1F4A34]"
               />
@@ -598,7 +731,7 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
         {currentStep === 3 && (
           <div className="space-y-4 text-[12.5px]">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {role === 'farmer' ? t.farmWorkTitle : 'Professional details'}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -905,7 +1038,7 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
         {currentStep === 4 && (
           <div className="space-y-4 text-[12.5px]">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.passwordTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -1104,7 +1237,7 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
         {currentStep === 5 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-[20px] font-bold text-[#17271D] tracking-tight">
+              <h2 className="text-[20px] font-medium text-[#17271D] tracking-tight">
                 {t.verifyAccountTitle}
               </h2>
               <p className="text-[12px] text-[#5B665E] mt-0.5">
@@ -1113,8 +1246,8 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
             </div>
 
             <VerificationCodeInput
-              expectedCode="123456"
-              demoHintCode="123456"
+              expectedCode="246810"
+              demoHintCode="246810"
               destinationMasked={destinationMasked}
               destinationType={role === 'farmer' ? 'sms' : 'email'}
               lang={lang}
@@ -1149,10 +1282,10 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
+                  <h2 className="text-[22px] font-medium text-[#17271D] tracking-tight">
                     {t.accountReadyTitle}
                   </h2>
-                  <p className="text-[12.5px] text-[#5B665E] max-w-sm mx-auto">
+                  <p className="text-[12.5px] font-light text-[#5B665E] max-w-sm mx-auto">
                     {t.accountReadySubtitle}
                   </p>
                 </div>
@@ -1217,10 +1350,10 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
+                  <h2 className="text-[22px] font-medium text-[#17271D] tracking-tight">
                     {t.waitingApprovalTitle}
                   </h2>
-                  <p className="text-[12.5px] text-[#5B665E] max-w-sm mx-auto leading-relaxed">
+                  <p className="text-[12.5px] font-light text-[#5B665E] max-w-sm mx-auto leading-relaxed">
                     {t.waitingApprovalBody}
                   </p>
                 </div>
@@ -1260,6 +1393,27 @@ export const SignUpWizard: React.FC<SignUpWizardProps> = ({
           </>
         )}
       </div>
+
+      {consentProvider && (
+        <SocialConsentDialog
+          provider={consentProvider}
+          accounts={existingAccounts}
+          onCancel={() => setConsentProvider(null)}
+          onGoToSignIn={() => {
+            setConsentProvider(null);
+            onBackToSignIn();
+          }}
+          onContinue={(name, mail) => {
+            setFullName(name);
+            setEmail(mail);
+            setRole('farmer');
+            setSocialProvider(consentProvider);
+            setConsentProvider(null);
+            setStepErrors({});
+            setCurrentStep(2);
+          }}
+        />
+      )}
     </div>
   );
 };

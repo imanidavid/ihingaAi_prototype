@@ -4,6 +4,8 @@
 - [ ] Mobile Forecast "This month": peak label shows "300 mm total" — should be "Peak 48 mm" (total stays in the chip).
 - [ ] Warning drawer: confirm [Acknowledge warning] changes state to "Acknowledged ✓" and updates counts.
 - [ ] Kinyarwanda strings in src/translations/ — reviewed by the owner (native speaker).
+- [ ] Sign-up with Google / Apple / Microsoft / Facebook: its new texts (provider window, "Almost done", "Phone" step, "Add your farm") are English only; add Kinyarwanda in `signInTranslations.ts`.
+- [ ] Farmer Settings accepts a farm size of 0 ha (a farmer who signed up with Google starts at 0); ask for a size above 0 or allow "Not sure".
 - [ ] Verify all cell names per sector against the official administrative list.
 
 Found during Task A (07/10/2026):

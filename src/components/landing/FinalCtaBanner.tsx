@@ -148,10 +148,10 @@ export function FinalCtaBanner({ onStartTrial, onSignIn }: FinalCtaBannerProps) 
               onClick={onSignIn}
               className="w-full sm:w-auto flex items-center justify-center gap-2.5 border border-white/40 backdrop-blur-sm px-8 py-4 rounded-full font-semibold transition-all hover:bg-white/10 active:scale-95 text-sm sm:text-base text-white cursor-pointer"
             >
+              <span>Sign in</span>
               <div className="w-5 h-5 flex items-center justify-center bg-white/20 rounded-full">
                 <LogIn className="w-3 h-3 text-white" />
               </div>
-              <span>Sign in</span>
             </button>
           </motion.div>
         </div>

@@ -10,20 +10,21 @@ interface StepItem {
   description: string;
 }
 
+// Plain words for farmers: short sentences, no technical terms
 const STEPS: StepItem[] = [
   {
     number: 1,
     icon: Satellite,
-    title: 'Satellites & stations watch',
+    title: 'We watch the weather',
     description:
-      'Climate data collected 24/7 from weather stations and satellites (simulated in this prototype)',
+      'Weather stations and satellites measure rain and heat in your area. (Simulated in this prototype.)',
   },
   {
     number: 2,
     icon: Cpu,
-    title: 'AI detects the risk',
+    title: 'IHINGA AI checks the risk',
     description:
-      'Models analyze rainfall patterns, temperature, and vegetation to predict drought, flood, or heat threats weeks ahead',
+      'It looks at the next 10 days of rain and heat. Then it says: Low, Watch, High or Critical.',
   },
   {
     number: 3,
@@ -35,16 +36,16 @@ const STEPS: StepItem[] = [
   {
     number: 4,
     icon: MessageSquare,
-    title: 'You receive the alert',
+    title: 'You get a message',
     description:
-      'SMS or voice call delivered in Kinyarwanda on any phone, no internet or smartphone required',
+      'An SMS in Kinyarwanda, on any phone. No internet needed.',
   },
   {
     number: 5,
     icon: Sprout,
-    title: 'You act and report back',
+    title: 'You act and tell us',
     description:
-      'Follow crop-specific advice, then report what you observe. Your feedback makes the system smarter every season',
+      'Follow the advice to protect your crops. Then tell us what happened on your farm.',
   },
 ];
 
@@ -165,11 +166,8 @@ export function HowItWorksScreen() {
             style={{ opacity: headerOpacity, y: headerY }}
             className="max-w-3xl mb-12 sm:mb-16 md:mb-20 flex flex-col items-center text-center"
           >
-            <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-white/70 font-semibold mb-3 block">
-              HOW IT WORKS
-            </span>
             <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-serif text-white tracking-tight leading-[1.12]">
-              From risk detected to farmer protected
+              How IHINGA AI protects your farm
             </h2>
           </motion.div>
 
@@ -234,12 +232,12 @@ export function HowItWorksScreen() {
                     </div>
 
                     {/* Step Title */}
-                    <h3 className="text-base sm:text-lg font-semibold text-white mb-2.5 tracking-tight font-sans leading-snug max-w-[200px]">
+                    <h3 className="text-base sm:text-lg font-medium text-white mb-2.5 tracking-tight font-sans leading-snug max-w-[200px]">
                       {step.title}
                     </h3>
 
                     {/* Step Description */}
-                    <p className="text-xs sm:text-sm text-white/70 font-normal leading-relaxed max-w-[220px]">
+                    <p className="text-xs sm:text-sm text-white/80 font-light leading-relaxed font-sans max-w-[220px]">
                       {step.description}
                     </p>
                   </motion.div>
@@ -247,12 +245,6 @@ export function HowItWorksScreen() {
               })}
             </div>
           </div>
-        </div>
-
-        {/* Scroll Progress Helper Indicator in Bottom Right */}
-        <div className="absolute bottom-6 right-8 hidden md:flex items-center gap-2 text-[10px] font-mono text-white/40">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Scroll to step through workflow</span>
         </div>
       </div>
     </div>

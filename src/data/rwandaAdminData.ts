@@ -468,3 +468,32 @@ export function parseMemberCsv(text: string, existing: UserAccount[]): { rows: I
   });
   return { rows, headerError: null };
 }
+
+// =========================================================================
+// FARMER SIGN-UP WITH AN EXISTING ACCOUNT (simulated)
+// =========================================================================
+
+/** Accounts a farmer can sign up with. Only farmers sign up; staff are invited by the administrator. */
+export type SocialProvider = NonNullable<UserAccount['signedUpWith']>;
+
+/**
+ * The providers on the sign-up screen. The prototype has no backend, so the provider window is
+ * simulated: it offers the made-up person below, whom the reviewer can change before continuing.
+ */
+export const SOCIAL_SIGN_UP_PROVIDERS: { id: SocialProvider; name: string; demoName: string; demoEmail: string }[] = [
+  { id: 'google', name: 'Google', demoName: 'Marie Uwamahoro', demoEmail: 'marie.uwamahoro@gmail.demo' },
+  { id: 'apple', name: 'Apple', demoName: 'Eric Habimana', demoEmail: 'eric.habimana@icloud.demo' },
+  { id: 'microsoft', name: 'Microsoft', demoName: 'Josiane Mukeshimana', demoEmail: 'josiane.m@outlook.demo' },
+  { id: 'facebook', name: 'Facebook', demoName: 'Patrick Niyonzima', demoEmail: 'patrick.niyonzima@facebook.demo' },
+];
+
+/** Why an email cannot be used to sign up as a farmer: it already belongs to an account. */
+export function socialSignUpBlock(
+  email: string,
+  accounts: { email?: string; role: string }[]
+): 'staff' | 'farmer' | null {
+  const wanted = email.trim().toLowerCase();
+  const match = accounts.find((a) => (a.email || '').toLowerCase() === wanted);
+  if (!match) return null;
+  return match.role === 'farmer' ? 'farmer' : 'staff';
+}
