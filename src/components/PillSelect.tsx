@@ -16,6 +16,8 @@ interface PillSelectProps {
   placeholder?: string;
   /** Visible label above the pill. */
   label?: string;
+  /** Name for screen readers when there is no visible label on the pill. */
+  ariaLabel?: string;
   /** Show a search box inside the list (long lists such as members). */
   searchable?: boolean;
   disabled?: boolean;
@@ -32,6 +34,7 @@ export const PillSelect: React.FC<PillSelectProps> = ({
   onChange,
   placeholder = 'Choose',
   label,
+  ariaLabel,
   searchable = false,
   disabled = false,
   className = '',
@@ -99,6 +102,7 @@ export const PillSelect: React.FC<PillSelectProps> = ({
       <button
         type="button"
         disabled={disabled}
+        aria-label={ariaLabel ? `${ariaLabel}: ${options.find((o) => o.value === value)?.label ?? placeholder}` : undefined}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={listId}

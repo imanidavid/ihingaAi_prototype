@@ -113,3 +113,4 @@ Officer Observations (25/12/2026):
 
 Found during the admin dashboard (30/12/2026):
 - [ ] The administrator's bell lists only access requests; the dashboard also counts sign-in alerts and late data sources (bell 2, dashboard 4).
+- [ ] Observations › To review shows the first report without the officer tapping it; that view is not recorded as "Opened farmer report" (only a tap, Verify or Ask for more is).

@@ -3,23 +3,17 @@ import {
   Activity,
   ArrowRight,
   Bell,
-  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
-  CloudUpload,
   Database,
-  Download,
-  KeyRound,
-  LogIn,
-  Phone,
   ShieldCheck,
-  UserCheck,
   UserPlus,
   Workflow,
 } from 'lucide-react';
 import {
   AccessRequest,
+  AppRole,
   AuditEvent,
   DataSourceStatus,
   NavView,
@@ -35,19 +29,20 @@ import {
   PROCESSING_SCHEDULE,
   ROLE_LABELS,
   ROLE_ORDER,
-  computeOpenSignInAlerts,
+  auditKindOf,
   formatDaysAgo,
   plainWhen,
   officerHeroImg,
   stampSortKey,
 } from '../data/musanzeData';
-import { CARD_CLASS, ConfirmModal, EmptyState, IconCircle, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
+import { CARD_CLASS, EmptyState, IconCircle, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
 import { PageHero } from './PageHero';
 import { RejectRequestModal } from './admin/RejectRequestModal';
 import { InviteUserModal } from './admin/InviteUserModal';
+import { SignInAlertCard, type SignInAlert } from './admin/SignInAlertCard';
+import { AUDIT_KIND_ICON } from './admin/auditIcons';
 import { AccessRequestCard } from './admin/AccessRequestCard';
 
-type SignInAlert = ReturnType<typeof computeOpenSignInAlerts>[number];
 type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
 interface AdminDashboardViewProps {
@@ -70,21 +65,14 @@ interface AdminDashboardViewProps {
   /** Users & access, on the People tab. */
   onOpenPeople: () => void;
   onInviteUser: (account: UserAccount) => void;
+  /** Roles that need the phone code (security settings). */
+  twoStepRoles: AppRole[];
   onNavigateView: (view: NavView) => void;
   /** The signed-in administrator. */
   currentAccount?: UserAccount;
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-
-const eventIcon = (action: string): Icon => {
-  if (action === 'Signed in') return LogIn;
-  if (/warning/i.test(action)) return Bell;
-  if (/export/i.test(action)) return Download;
-  if (/upload/i.test(action)) return CloudUpload;
-  if (/access|user|invit|role/i.test(action)) return UserCheck;
-  return Activity;
-};
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   dataSources,
@@ -102,11 +90,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onOpenSignIns,
   onOpenPeople,
   onInviteUser,
+  twoStepRoles,
   onNavigateView,
   currentAccount,
 }) => {
   const [rejecting, setRejecting] = useState<AccessRequest | null>(null);
-  const [suspending, setSuspending] = useState<SignInAlert | null>(null);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   // What needs the administrator: sign-in alerts, people waiting for access, late data
@@ -225,55 +213,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           )}
 
-          {signInAlerts.map((a) => {
-            const name = a.accountName.split(' ')[0];
-            return (
-              <article key={a.identifier} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
-                <span className="w-11 h-11 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0">
-                  <KeyRound className="w-5 h-5" strokeWidth={1.5} />
-                </span>
-                <div className="min-w-0 flex-1 space-y-3">
-                  <div>
-                    <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">
-                      Someone may be trying to get into {a.accountName}'s account
-                    </h3>
-                    <p className="mt-1 text-[14px] text-[#17271D] leading-relaxed">
-                      {a.count} wrong passwords {plainWhen(a.first).replace(' at ', ', ')} to {a.last.slice(11)}, from{' '}
-                      {a.location.replace(/^Outside /, 'outside ')}.
-                      {a.usualLocation && a.usualLocation !== a.location ? ` ${name} last signed in from ${a.usualLocation}.` : ''}{' '}
-                      <span className="font-semibold">
-                        {a.gotIn ? 'Someone then signed in.' : 'Nobody got in.'}
-                      </span>
-                    </p>
-                  </div>
-                  <p className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] flex items-start gap-2">
-                    <Phone className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
-                    <span>
-                      Call {name} first{a.account?.phone ? `: ${a.account.phone}` : ''}. Not {name}? Suspend the account.
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {a.account && a.account.id !== currentAccount?.id && (
-                      <button type="button" onClick={() => setSuspending(a)} className={PRIMARY_BUTTON}>
-                        Suspend account
-                      </button>
-                    )}
-                    <button type="button" onClick={() => onSignInChecked(a.accountName)} className={SECONDARY_BUTTON}>
-                      <Check className="w-3.5 h-3.5" />
-                      It was {name}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onOpenSignIns}
-                      className="px-2 h-9 text-[13px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
-                    >
-                      See all sign-ins
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {signInAlerts.map((a) => (
+            <SignInAlertCard
+              key={a.identifier}
+              alert={a}
+              currentAccountId={currentAccount?.id}
+              onSuspend={onSuspendAccount}
+              onChecked={onSignInChecked}
+              onOpenSignIns={onOpenSignIns}
+            />
+          ))}
 
           {pending.map((r) => (
             <AccessRequestCard
@@ -375,7 +324,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             ) : (
               <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
                 {latestEvents.map((e) => {
-                  const EventIcon = eventIcon(e.action);
+                  const EventIcon = AUDIT_KIND_ICON[auditKindOf(e)];
                   return (
                     <li key={e.id} className="py-3 flex items-start gap-3">
                       <EventIcon className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
@@ -402,23 +351,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       </div>
 
       <InviteUserModal
+        twoStepRoles={twoStepRoles}
         isOpen={isInviteOpen}
         accounts={accounts}
         adminName={currentAccount?.fullName || 'The administrator'}
         onClose={() => setIsInviteOpen(false)}
         onInvite={onInviteUser}
-      />
-      <ConfirmModal
-        isOpen={!!suspending}
-        icon={KeyRound}
-        title={`Suspend ${suspending?.accountName}?`}
-        body={`${suspending?.accountName} cannot sign in until you turn the account back on in Users & access.`}
-        confirmLabel="Suspend account"
-        onClose={() => setSuspending(null)}
-        onConfirm={() => {
-          if (suspending?.account) onSuspendAccount(suspending.account.id);
-          setSuspending(null);
-        }}
       />
       <RejectRequestModal
         request={rejecting}

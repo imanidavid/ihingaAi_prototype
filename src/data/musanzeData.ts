@@ -3594,12 +3594,32 @@ export const INITIAL_ROLE_PERMISSIONS: RolePermissions = {
 /** Seeded events before NOW; the store appends real events as the demo runs. */
 export const INITIAL_AUDIT_EVENTS: AuditEvent[] = [
   { id: 'aud-1', at: '27/09/2026 10:15', actor: 'Esther Nyirabagenzi', actorRole: 'officer', action: 'Requested access', target: 'Agricultural officer · Musanze' },
-  { id: 'aud-2', at: '28/09/2026 07:55', actor: 'Grace Ingabire', actorRole: 'admin', action: 'Signed in', target: 'Admin console' },
-  { id: 'aud-3', at: '28/09/2026 08:10', actor: 'Claudine Mukamana', actorRole: 'officer', action: 'Signed in', target: 'Officer desk' },
+  { id: 'aud-1b', at: '27/09/2026 16:20', actor: 'Innocent Mugabo', actorRole: 'officer', action: 'Signed in', target: 'Agricultural officer' },
+  { id: 'aud-2', at: '28/09/2026 07:55', actor: 'Grace Ingabire', actorRole: 'admin', action: 'Signed in', target: 'Administrator' },
+  { id: 'aud-3', at: '28/09/2026 08:10', actor: 'Claudine Mukamana', actorRole: 'officer', action: 'Signed in', target: 'Agricultural officer' },
+  { id: 'aud-3b', at: '28/09/2026 09:25', actor: 'Aline Uwimana', actorRole: 'cooperative', action: 'Signed in', target: 'Cooperative leader' },
   { id: 'aud-4', at: '28/09/2026 09:40', actor: 'Celestin Ndayambaje', actorRole: 'cooperative', action: 'Requested access', target: 'Kinigi Bean Farmers Union' },
+  { id: 'aud-4b', at: '28/09/2026 11:40', actor: 'Marie Uwase', actorRole: 'farmer', action: 'Signed in', target: 'Farmer' },
   { id: 'aud-5', at: '28/09/2026 13:00', actor: 'System', actorRole: 'system', action: 'Issued warning', target: 'Late Blight Threat · High' },
+  { id: 'aud-5b', at: '28/09/2026 13:40', actor: 'Jean-Baptiste Ndayisaba', actorRole: 'farmer', action: 'Signed in', target: 'Farmer' },
   { id: 'aud-6', at: '28/09/2026 13:40', actor: 'System', actorRole: 'system', action: 'Issued warning', target: 'Heavy Rain Influx · Watch' },
 ];
+
+/** The record of what happened, sorted into the questions an administrator asks. First match wins. */
+export type AuditKind = 'sign_ins' | 'farmer_data' | 'files' | 'warnings' | 'people' | 'system';
+export const AUDIT_KINDS: { id: AuditKind; label: string; about: string; match: RegExp }[] = [
+  { id: 'sign_ins', label: 'Sign-ins', about: 'Who signed in or signed up.', match: /^Signed |sign-in alert/ },
+  { id: 'farmer_data', label: 'Farmer reports', about: "Who opened, confirmed or rejected a farmer's report.", match: /report$/ },
+  { id: 'files', label: 'Downloads and uploads', about: 'Files taken out of the system or put into it.', match: /^(Exported|Uploaded|Imported)/ },
+  { id: 'warnings', label: 'Warnings and advice', about: 'What was sent to farmers, and the rules behind it.', match: /warning|risk type|threshold|message|advice|plan-ahead|lesson|told in person/ },
+  { id: 'people', label: 'People and access', about: 'Who was let in, changed or suspended.', match: /access|user|invitation|role|permissions|request|profile|register/ },
+  { id: 'system', label: 'Settings and other', about: 'Settings, data processing, meetings and bookings.', match: /.*/ },
+];
+export function auditKindOf(event: AuditEvent): AuditKind {
+  // Report files (Exported report) are downloads; a farmer's own report is not
+  if (/^Exported/.test(event.action)) return 'files';
+  return AUDIT_KINDS.find((k) => k.match.test(event.action))!.id;
+}
 
 /** 'DD/MM/YYYY HH:MM' at NOW, for events created during the demo. */
 export const NOW_STAMP = `${NOW.dateFormatted} ${NOW.timeFormatted}`;
@@ -3660,6 +3680,7 @@ export const INITIAL_LOGIN_ATTEMPTS: LoginAttempt[] = [
   { id: 'la-8', at: '28/09/2026 11:03', identifier: 'innocent.m@ihinga.demo', accountName: 'Innocent Mugabo', role: 'officer', success: false, device: 'Unknown · Chrome', location: 'Outside Musanze', reason: 'Wrong password' },
   { id: 'la-9', at: '28/09/2026 11:04', identifier: 'innocent.m@ihinga.demo', accountName: 'Innocent Mugabo', role: 'officer', success: false, device: 'Unknown · Chrome', location: 'Outside Musanze', reason: 'Wrong password' },
   { id: 'la-10', at: '28/09/2026 11:05', identifier: 'innocent.m@ihinga.demo', accountName: 'Innocent Mugabo', role: 'officer', success: false, device: 'Unknown · Chrome', location: 'Outside Musanze', reason: 'Wrong password' },
+  { id: 'la-10b', at: '28/09/2026 11:40', identifier: '+250 785 410 233', accountName: 'Marie Uwase', role: 'farmer', success: true, device: 'Phone · Android', location: 'Busogo' },
   { id: 'la-11', at: '28/09/2026 13:40', identifier: '+250 788 000 012', accountName: 'Jean-Baptiste Ndayisaba', role: 'farmer', success: true, device: 'Phone · Android', location: 'Kinigi' },
 ];
 
@@ -3723,9 +3744,9 @@ export const INITIAL_SECURITY_SETTINGS: SecuritySettings = {
 
 /** Simulated security status shown on the settings tab. */
 export const ENCRYPTION_STATUS = [
-  { id: 'enc-rest', label: 'Data encrypted at rest', detail: 'Simulated — no real database in the prototype' },
-  { id: 'enc-transit', label: 'Connections encrypted (HTTPS)', detail: 'Simulated' },
-  { id: 'enc-backup', label: 'Daily encrypted backup', detail: 'Simulated · last 28/09 02:00' },
+  { id: 'enc-rest', label: 'Stored data is locked (encrypted)', detail: 'Only people with access can read it' },
+  { id: 'enc-transit', label: 'Data is locked while it travels', detail: 'Nobody can read it between the phone and the system' },
+  { id: 'enc-backup', label: 'A copy is saved every day', detail: 'Last copy 28/09 at 02:00' },
 ];
 
 // =========================================================================

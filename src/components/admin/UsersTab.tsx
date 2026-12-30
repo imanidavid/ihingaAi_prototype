@@ -57,7 +57,8 @@ export const UsersTab: React.FC<{
   onResendInvite: (accountId: string) => void;
   /** Opens the requests tab for a person still waiting. */
   onOpenRequests: () => void;
-}> = ({ accounts, currentAccountId, onSetStatus, onChangeRole, onUpdateScope, onResendInvite, onOpenRequests }) => {
+  twoStepRoles: AppRole[];
+}> = ({ twoStepRoles, accounts, currentAccountId, onSetStatus, onChangeRole, onUpdateScope, onResendInvite, onOpenRequests }) => {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | AppRole>('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -240,6 +241,7 @@ export const UsersTab: React.FC<{
       )}
 
       <ChangePersonModal
+        twoStepRoles={twoStepRoles}
         account={editing}
         onClose={() => setEditing(null)}
         onSuspend={(a) => {
@@ -274,12 +276,13 @@ export const UsersTab: React.FC<{
 
 /** One window for everything about a person: role, area, cooperative, and suspending the account. */
 const ChangePersonModal: React.FC<{
+  twoStepRoles: AppRole[];
   account: UserAccount | null;
   onClose: () => void;
   onSuspend: (account: UserAccount) => void;
   /** `scope` is only passed when the area or cooperative changed. */
   onSave: (account: UserAccount, role: AppRole, scope?: NonNullable<UserAccount['scope']>) => void;
-}> = ({ account, onClose, onSuspend, onSave }) => {
+}> = ({ twoStepRoles, account, onClose, onSuspend, onSave }) => {
   const [role, setRole] = useState<AppRole>('farmer');
   const [sectors, setSectors] = useState<string[]>([]);
   const [cooperative, setCooperative] = useState('none');
@@ -383,7 +386,10 @@ const ChangePersonModal: React.FC<{
         </div>
       )}
       <p className="text-[13px] text-[#5B665E]">
-        Sign-in code by phone (two-step): <span className="font-semibold text-[#17271D]">{account.twoStepEnabled ? 'on' : 'off'}</span>
+        {twoStepRoles.includes(role)
+          ? `${ROLE_LABELS[role]}s need a code from their phone to sign in.`
+          : `${ROLE_LABELS[role]}s sign in with a password only.`}{' '}
+        You change this in Security & audit.
       </p>
       <div className="p-3.5 rounded-xl bg-[#F4F6EF] flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13.5px] text-[#17271D]">Stop {firstName} from signing in?</p>

@@ -19,9 +19,10 @@ export const InviteUserModal: React.FC<{
   isOpen: boolean;
   accounts: UserAccount[];
   adminName: string;
+  twoStepRoles: AppRole[];
   onClose: () => void;
   onInvite: (account: UserAccount) => void;
-}> = ({ isOpen, accounts, adminName, onClose, onInvite }) => {
+}> = ({ isOpen, accounts, adminName, twoStepRoles, onClose, onInvite }) => {
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<AppRole>('officer');
   const [email, setEmail] = useState('');
@@ -68,7 +69,7 @@ export const InviteUserModal: React.FC<{
       createdAt: NOW_STAMP.slice(0, 10),
       invitedAt: NOW_STAMP,
       invitedBy: adminName,
-      twoStepEnabled: role === 'officer' || role === 'admin',
+      twoStepEnabled: twoStepRoles.includes(role),
       scope: { district: 'Musanze', sectors, ...(role === 'cooperative' ? { cooperative } : {}) },
     };
     onInvite(account);

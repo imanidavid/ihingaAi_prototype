@@ -366,6 +366,10 @@ Users & access tabs (30/12/2026): Waiting for you · People · What each role ca
 matrix, `PermissionMatrixTab`) · Add many farmers (bulk import) · Farmers per sector (sector register).
 `AccessRequestCard` is shared with the admin dashboard; `ROLE_PURPOSE` holds the one-line role descriptions.
 
+Security & audit tabs (30/12/2026): Sign-ins · Who did what (audit log, filtered by `AUDIT_KINDS`;
+farmer data access and exports are two of its filters) · Safety rules. A new audit action must match the
+right kind in `AUDIT_KINDS`. `SignInAlertCard` is shared with the admin dashboard.
+
 Researcher (13/10/2026): the dashboard answers "is IHINGA AI getting it right?" with four cards
 (rain forecast right X of 10 days, warnings that really happened, farmers who saw the active
 warnings from delivery totals, farmer reports that agree) that open Model performance or Field

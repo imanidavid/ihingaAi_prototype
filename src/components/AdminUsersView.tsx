@@ -32,6 +32,8 @@ interface AdminUsersViewProps {
   onInviteUser: (account: UserAccount) => void;
   onResendInvite: (accountId: string) => void;
   adminName: string;
+  /** Roles that need the phone code (security settings). */
+  twoStepRoles: AppRole[];
   /** Tab to open first; without it, requests when someone is waiting, else People. */
   initialTab?: UsersTabId;
 }
@@ -78,6 +80,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = (props) => {
         </button>
       </PageHero>
       <InviteUserModal
+        twoStepRoles={props.twoStepRoles}
         isOpen={isInviteOpen}
         accounts={props.accounts}
         adminName={props.adminName}
@@ -97,6 +100,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = (props) => {
       />
       {tab === 'users' && (
         <UsersTab
+          twoStepRoles={props.twoStepRoles}
           accounts={props.accounts}
           currentAccountId={props.currentAccountId}
           onSetStatus={props.onSetStatus}

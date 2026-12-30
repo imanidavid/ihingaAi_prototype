@@ -1,49 +1,40 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Eye,
-  FileDown,
-  Lock,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Activity, Check, CheckCircle2, Download, Lock, ShieldCheck, X, XCircle } from 'lucide-react';
 import { AppRole, AuditEvent, LoginAttempt, SecuritySettings, UserAccount } from '../types';
 import {
+  AUDIT_KINDS,
+  AuditKind,
   ENCRYPTION_STATUS,
   FAILED_SIGN_IN_ALERT_AT,
   NOW,
   ROLE_LABELS,
   ROLE_ORDER,
+  alertsHeroImg,
+  auditKindOf,
   computeOpenSignInAlerts,
+  formatDaysAgo,
   stampSortKey,
 } from '../data/musanzeData';
 import { DatePicker } from './DatePicker';
+import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
+import { AUDIT_KIND_ICON } from './admin/auditIcons';
+import { SignInAlertCard } from './admin/SignInAlertCard';
 import {
   CARD_CLASS,
   ConfirmModal,
-  CoopModal,
   EmptyState,
-  IconCircle,
-  NeutralChip,
-  PageHeader,
   PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   SegmentedTabs,
   Toggle,
 } from './coop/CoopUi';
 
-export type SecurityTab = 'audit' | 'logins' | 'access' | 'settings';
-const PAGE_SIZE = 10;
-const ACCESS_ACTIONS = ['Opened farmer report'];
-const EXPORT_ACTIONS = ['Exported report', 'Exported data', 'Imported users', 'Uploaded station readings', 'Uploaded rain forecast'];
+export type SecurityTab = 'logins' | 'audit' | 'settings';
+const PAGE_SIZE = 15;
 
-const roleLabel = (r: AuditEvent['actorRole'] | undefined) => (!r ? '—' : r === 'system' ? 'System' : ROLE_LABELS[r]);
+const roleLabel = (r: AuditEvent['actorRole'] | undefined) => (!r ? '' : r === 'system' ? 'System' : ROLE_LABELS[r]);
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Newest first; same-minute events keep their recorded order. */
 function newestFirst<T>(list: T[], stamp: (x: T) => string): T[] {
@@ -51,6 +42,21 @@ function newestFirst<T>(list: T[], stamp: (x: T) => string): T[] {
     .map((x, i) => ({ x, i }))
     .sort((a, b) => stampSortKey(stamp(b.x)) - stampSortKey(stamp(a.x)) || b.i - a.i)
     .map(({ x }) => x);
+}
+
+/** 'Today' / 'Yesterday' / '3 days ago' + date, for the day headings. */
+const dayHeading = (stamp: string) => `${formatDaysAgo(stamp.slice(0, 10))} · ${stamp.slice(0, 10)}`;
+
+/** Groups an already sorted list by day, so times are shown without repeating the date. */
+function byDay<T>(list: T[], stamp: (x: T) => string): { day: string; items: T[] }[] {
+  const days: { day: string; items: T[] }[] = [];
+  list.forEach((x) => {
+    const day = dayHeading(stamp(x));
+    const last = days[days.length - 1];
+    if (last?.day === day) last.items.push(x);
+    else days.push({ day, items: [x] });
+  });
+  return days;
 }
 
 function downloadCsv(filename: string, rows: string[][]) {
@@ -63,14 +69,25 @@ function downloadCsv(filename: string, rows: string[][]) {
   URL.revokeObjectURL(url);
 }
 
+const chipClass = (on: boolean) =>
+  `px-3.5 h-9 rounded-full text-[13px] border cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+    on
+      ? 'bg-[#1F4A34] text-white border-[#1F4A34] font-semibold'
+      : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
+  }`;
+
 interface AdminSecurityViewProps {
   auditEvents: AuditEvent[];
   loginAttempts: LoginAttempt[];
   accounts: UserAccount[];
   securitySettings: SecuritySettings;
-  onSaveSettings: (next: SecuritySettings) => void;
+  currentAccountId: string;
+  /** `changes`: each change as a sentence, written into the record. */
+  onSaveSettings: (next: SecuritySettings, changes: string[]) => void;
   onExport: (what: string) => void;
-  /** Tab to open first (the dashboard's sign-in alert opens Login activity). */
+  onSuspendAccount: (accountId: string) => void;
+  onSignInChecked: (accountName: string) => void;
+  /** Tab to open first (the dashboard's sign-in alert opens Sign-ins). */
   initialTab?: SecurityTab;
 }
 
@@ -79,383 +96,345 @@ export const AdminSecurityView: React.FC<AdminSecurityViewProps> = ({
   loginAttempts,
   accounts,
   securitySettings,
+  currentAccountId,
   onSaveSettings,
   onExport,
-  initialTab = 'audit',
+  onSuspendAccount,
+  onSignInChecked,
+  initialTab = 'logins',
 }) => {
   const [tab, setTab] = useState<SecurityTab>(initialTab);
-  const anomalies = useMemo(
+  const alerts = useMemo(
     () => computeOpenSignInAlerts(loginAttempts, accounts, auditEvents),
     [loginAttempts, accounts, auditEvents]
   );
+  const today = loginAttempts.filter((a) => a.at.startsWith(NOW.dateFormatted));
+  const worked = today.filter((a) => a.success).length;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Security & audit"
-        subtitle={`${auditEvents.length} recorded events · ${anomalies.length} sign-in ${anomalies.length === 1 ? 'alert' : 'alerts'}`}
-      />
+      <PageHero
+        badge="Security & audit"
+        badgeIcon={ShieldCheck}
+        title={
+          alerts.length === 0
+            ? 'No sign-in problems right now.'
+            : `${alerts.length} ${alerts.length === 1 ? 'account needs' : 'accounts need'} a check.`
+        }
+        subtitle="Here you see who signed in and who did what, and you set the safety rules."
+        image={alertsHeroImg}
+        imageAlt="Farm valley under a dark sky"
+      >
+        <div className="mt-4 flex flex-wrap gap-2">
+          {[`${worked} sign-ins worked today`, `${today.length - worked} did not`].map((f) => (
+            <span key={f} className="px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[13px] text-white">
+              {f}
+            </span>
+          ))}
+        </div>
+      </PageHero>
       <SegmentedTabs<SecurityTab>
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'audit', label: 'Audit log', count: auditEvents.length },
-          { id: 'logins', label: 'Login activity', count: loginAttempts.length },
-          { id: 'access', label: 'Data access' },
-          { id: 'settings', label: 'Security settings' },
+          { id: 'logins', label: 'Sign-ins' },
+          { id: 'audit', label: 'Who did what' },
+          { id: 'settings', label: 'Safety rules' },
         ]}
       />
-      {tab === 'audit' && <AuditLogTab events={auditEvents} onExport={onExport} />}
-      {tab === 'logins' && <LoginActivityTab attempts={loginAttempts} anomalies={anomalies} />}
-      {tab === 'access' && <DataAccessTab events={auditEvents} />}
-      {tab === 'settings' && <SettingsTab settings={securitySettings} onSave={onSaveSettings} />}
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------------------
-const AuditLogTab: React.FC<{ events: AuditEvent[]; onExport: (what: string) => void }> = ({ events, onExport }) => {
-  const [actor, setActor] = useState('all');
-  const [action, setAction] = useState('all');
-  const [date, setDate] = useState('');
-  const [page, setPage] = useState(1);
-  const [timelineFor, setTimelineFor] = useState<string | null>(null);
-
-  const actors = Array.from(new Set(events.map((e) => e.actor))).sort();
-  const actions = Array.from(new Set(events.map((e) => e.action))).sort();
-  const filtered = useMemo(
-    () =>
-      newestFirst(
-        events.filter(
-          (e) =>
-            (actor === 'all' || e.actor === actor) &&
-            (action === 'all' || e.action === action) &&
-            (!date || e.at.startsWith(date))
-        ),
-        (e) => e.at
-      ),
-    [events, actor, action, date]
-  );
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const current = Math.min(page, pageCount);
-  const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  const timeline = timelineFor ? newestFirst(events.filter((e) => e.actor === timelineFor), (e) => e.at) : [];
-
-  return (
-    <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <PillSelect
-          className="md:col-span-4"
-          label="User"
-          searchable
-          value={actor}
-          onChange={(v) => {
-            setActor(v);
-            setPage(1);
-          }}
-          options={[{ value: 'all', label: 'All users' }, ...actors.map((a) => ({ value: a, label: a }))]}
-        />
-        <PillSelect
-          className="md:col-span-3"
-          label="Action"
-          value={action}
-          onChange={(v) => {
-            setAction(v);
-            setPage(1);
-          }}
-          options={[{ value: 'all', label: 'All actions' }, ...actions.map((a) => ({ value: a, label: a }))]}
-        />
-        <div className="md:col-span-3">
-          <DatePicker
-            label="Date"
-            value={date}
-            onChange={(d) => {
-              setDate(d);
-              setPage(1);
-            }}
-            maxDate={NOW.dateFormatted}
-            placeholder="Any date"
-          />
-        </div>
-        <div className="md:col-span-2 flex gap-2">
-          {date && (
-            <button type="button" onClick={() => setDate('')} className={`${SECONDARY_BUTTON} h-11`} aria-label="Clear date">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={filtered.length === 0}
-            onClick={() => {
-              downloadCsv('ihinga-audit-log.csv', [
-                ['Time', 'User', 'Role', 'Action', 'Target'],
-                ...filtered.map((e) => [e.at, e.actor, roleLabel(e.actorRole), e.action, e.target]),
-              ]);
-              onExport(`Audit log CSV · ${filtered.length} events`);
-            }}
-            className={`${PRIMARY_BUTTON} h-11 flex-1`}
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>CSV</span>
-          </button>
-        </div>
-      </div>
-
-      <p className="text-[12px] text-[#5B665E] tabular-nums">
-        {filtered.length} of {events.length} events · click a name to see that user's timeline
-      </p>
-
-      {filtered.length === 0 ? (
-        <EmptyState icon={Activity} text="No events match these filters." />
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
-            <thead>
-              <tr className="border-b border-[rgba(31,74,52,0.08)] text-[12px] text-[#5B665E]">
-                <th className="py-2.5 pr-3 font-semibold">Time</th>
-                <th className="py-2.5 px-3 font-semibold">User</th>
-                <th className="py-2.5 px-3 font-semibold">Role</th>
-                <th className="py-2.5 px-3 font-semibold">Action</th>
-                <th className="py-2.5 pl-3 font-semibold">Target</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-              {rows.map((e) => (
-                <tr key={e.id}>
-                  <td className="py-2.5 pr-3 text-[#5B665E] whitespace-nowrap">{e.at}</td>
-                  <td className="py-2.5 px-3">
-                    <button
-                      type="button"
-                      onClick={() => setTimelineFor(e.actor)}
-                      className="font-semibold text-[#1F4A34] hover:underline cursor-pointer text-left"
-                    >
-                      {e.actor}
-                    </button>
-                  </td>
-                  <td className="py-2.5 px-3 text-[#5B665E]">{roleLabel(e.actorRole)}</td>
-                  <td className="py-2.5 px-3 text-[#17271D]">{e.action}</td>
-                  <td className="py-2.5 pl-3 text-[#17271D]">{e.target}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {filtered.length > PAGE_SIZE && (
-        <div className="flex items-center justify-end gap-1 pt-2 border-t border-[rgba(31,74,52,0.06)] text-[12px] text-[#5B665E]">
-          <button
-            type="button"
-            disabled={current === 1}
-            onClick={() => setPage(current - 1)}
-            aria-label="Previous page"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[#1F4A34] hover:bg-[#E4ECDB] disabled:opacity-30 cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
-          </button>
-          <span className="px-2 tabular-nums">
-            Page {current} of {pageCount}
-          </span>
-          <button
-            type="button"
-            disabled={current === pageCount}
-            onClick={() => setPage(current + 1)}
-            aria-label="Next page"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[#1F4A34] hover:bg-[#E4ECDB] disabled:opacity-30 cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
-          </button>
-        </div>
-      )}
-
-      <CoopModal
-        isOpen={!!timelineFor}
-        onClose={() => setTimelineFor(null)}
-        title={timelineFor || ''}
-        subtitle={`${timeline.length} recorded ${timeline.length === 1 ? 'action' : 'actions'}`}
-        icon={Activity}
-        footer={
-          <button type="button" onClick={() => setTimelineFor(null)} className={SECONDARY_BUTTON}>
-            Close
-          </button>
-        }
-      >
-        <ol className="relative border-l border-[rgba(31,74,52,0.15)] ml-2 space-y-4">
-          {timeline.map((e) => (
-            <li key={e.id} className="pl-4 relative">
-              <span className="absolute -left-[5px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#3E8E55]" />
-              <span className="block text-[12px] text-[#5B665E] tabular-nums">{e.at}</span>
-              <span className="block text-[13px] text-[#17271D]">
-                <span className="font-semibold">{e.action}</span> · {e.target}
-              </span>
-            </li>
+      {tab === 'logins' && (
+        <div className="space-y-4">
+          {alerts.map((a) => (
+            <SignInAlertCard
+              key={a.identifier}
+              alert={a}
+              currentAccountId={currentAccountId}
+              onSuspend={onSuspendAccount}
+              onChecked={onSignInChecked}
+            />
           ))}
-        </ol>
-      </CoopModal>
+          <SignInsList attempts={loginAttempts} />
+        </div>
+      )}
+      {tab === 'audit' && <WhoDidWhatTab events={auditEvents} onExport={onExport} />}
+      {tab === 'settings' && <SafetyRulesTab settings={securitySettings} onSave={onSaveSettings} />}
     </div>
   );
 };
 
 // ---------------------------------------------------------------------------
-const LoginActivityTab: React.FC<{
-  attempts: LoginAttempt[];
-  anomalies: ReturnType<typeof computeOpenSignInAlerts>;
-}> = ({ attempts, anomalies }) => {
-  const [result, setResult] = useState('all');
-  const sorted = newestFirst(
-    attempts.filter((a) => result === 'all' || (result === 'ok' ? a.success : !a.success)),
-    (a) => a.at
-  );
-  const today = attempts.filter((a) => a.at.startsWith(NOW.dateFormatted));
-  const ok = today.filter((a) => a.success).length;
+/** The same failure repeated on one account is one line ("5 wrong passwords, 11:02 to 11:05"). */
+interface SignInRow {
+  latest: LoginAttempt;
+  first: LoginAttempt;
+  count: number;
+}
+
+const SignInsList: React.FC<{ attempts: LoginAttempt[] }> = ({ attempts }) => {
+  const [result, setResult] = useState<'all' | 'ok' | 'failed'>('all');
+  const rows = useMemo(() => {
+    const out: SignInRow[] = [];
+    newestFirst(attempts, (a) => a.at).forEach((a) => {
+      const prev = out[out.length - 1];
+      if (
+        prev &&
+        !a.success &&
+        !prev.latest.success &&
+        prev.latest.identifier === a.identifier &&
+        prev.latest.reason === a.reason &&
+        prev.latest.at.slice(0, 10) === a.at.slice(0, 10)
+      ) {
+        prev.first = a;
+        prev.count += 1;
+      } else out.push({ latest: a, first: a, count: 1 });
+    });
+    return out;
+  }, [attempts]);
+  const shown = rows.filter((r) => result === 'all' || (result === 'ok') === r.latest.success);
+  const okCount = attempts.filter((a) => a.success).length;
+
+  const outcome = (r: SignInRow) => {
+    if (r.latest.success) return 'Signed in';
+    const reason = r.latest.reason || 'Did not work';
+    return r.count > 1 ? `${r.count} times: ${lowerFirst(reason)}` : reason;
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          { icon: Check, label: 'Successful sign-ins today', value: ok },
-          { icon: X, label: 'Failed sign-ins today', value: today.length - ok },
-          { icon: AlertTriangle, label: 'Alerts', value: anomalies.length },
-        ].map((k) => (
-          <div key={k.label} className={`${CARD_CLASS} p-5 flex items-center gap-3`}>
-            <IconCircle icon={k.icon} />
-            <div>
-              <span className="block text-[12px] text-[#5B665E]">{k.label}</span>
-              <span className="block text-[22px] font-semibold text-[#17271D] tabular-nums">{k.value}</span>
-            </div>
-          </div>
+    <section className={`${CARD_CLASS} p-5 md:p-6 space-y-4`} aria-labelledby="sign-ins-title">
+      <div>
+        <h2 id="sign-ins-title" className="text-[19px] font-semibold text-[#17271D]">Everyone who tried to sign in</h2>
+        <p className="text-[13.5px] text-[#5B665E]">
+          You get an alert when one account has {FAILED_SIGN_IN_ALERT_AT} wrong passwords.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+        {(
+          [
+            ['all', 'All', attempts.length],
+            ['ok', 'Signed in', okCount],
+            ['failed', 'Did not work', attempts.length - okCount],
+          ] as const
+        ).map(([id, label, n]) => (
+          <button key={id} type="button" aria-pressed={result === id} onClick={() => setResult(id)} className={chipClass(result === id)}>
+            {label} <span className="tabular-nums">{n}</span>
+          </button>
         ))}
       </div>
+      {shown.length === 0 ? (
+        <EmptyState icon={ShieldCheck} text="Nothing here yet." />
+      ) : (
+        byDay(shown, (r) => r.latest.at).map((d) => (
+          <div key={d.day}>
+            <h3 className="text-[13.5px] font-semibold text-[#5B665E]">{d.day}</h3>
+            <ul className="divide-y divide-[rgba(31,74,52,0.08)]">
+              {d.items.map((r) => {
+                const a = r.latest;
+                return (
+                  <li key={a.id} className="py-3 grid grid-cols-[auto_1fr] md:grid-cols-[auto_1fr_240px_120px] gap-x-4 gap-y-1 items-center">
+                    {a.success ? (
+                      <CheckCircle2 className="w-6 h-6 text-[#3E8E55]" strokeWidth={1.5} />
+                    ) : (
+                      <XCircle className="w-6 h-6 text-[#17271D]" strokeWidth={1.5} />
+                    )}
+                    <div className="min-w-0">
+                      <span className="block text-[14.5px] text-[#17271D]">
+                        <span className="font-semibold">{a.accountName || 'Unknown person'}</span>
+                        {a.role ? <span className="text-[#5B665E]"> · {ROLE_LABELS[a.role]}</span> : ''}
+                      </span>
+                      <span className={`block text-[13.5px] ${a.success ? 'text-[#5B665E]' : 'font-semibold text-[#17271D]'}`}>{outcome(r)}</span>
+                      {!a.accountName && <span className="block text-[13px] text-[#5B665E] break-all">{a.identifier}</span>}
+                    </div>
+                    <span className="col-start-2 md:col-start-auto text-[13.5px] text-[#5B665E]">
+                      {a.location}
+                      <span className="block">{a.device.replace(/^Unknown · /, 'Unknown device · ')}</span>
+                    </span>
+                    <span className="col-start-2 md:col-start-auto md:text-right text-[13.5px] text-[#17271D] tabular-nums">
+                      {r.count > 1 ? `${r.first.at.slice(11)} to ${a.at.slice(11)}` : a.at.slice(11)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
+      )}
+    </section>
+  );
+};
 
-      <div className={`${CARD_CLASS} p-5 md:p-6 space-y-3`}>
-        <h3 className="text-[16px] font-semibold text-[#17271D]">Alerts</h3>
-        {anomalies.length === 0 ? (
-          <EmptyState icon={ShieldCheck} text={`No open alerts. An alert opens after ${FAILED_SIGN_IN_ALERT_AT} wrong passwords on one account.`} />
-        ) : (
-          anomalies.map((a) => (
-            <div key={a.identifier} className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-[#17271D]/30">
-              <AlertTriangle className="w-4 h-4 text-[#17271D] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-              <div className="text-[12.5px] text-[#17271D]">
-                <span className="block font-semibold">
-                  {a.count} failed sign-ins for {a.accountName}
-                </span>
-                <span className="block text-[#5B665E] tabular-nums">
-                  {a.first} – {a.last.slice(11)} · {a.location} · {a.identifier}
-                </span>
-                <span className="block text-[#5B665E]">Check with the user, then suspend the account in Users & access if needed.</span>
-              </div>
-            </div>
-          ))
+// ---------------------------------------------------------------------------
+/** The full record: pick a kind, a person or a day. Tapping a name shows only what that person did. */
+const WhoDidWhatTab: React.FC<{ events: AuditEvent[]; onExport: (what: string) => void }> = ({ events, onExport }) => {
+  const [kind, setKind] = useState<'all' | AuditKind>('all');
+  const [actor, setActor] = useState('all');
+  const [date, setDate] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
+  useEffect(() => setLimit(PAGE_SIZE), [kind, actor, date]);
+
+  const actors = Array.from(new Set(events.map((e) => e.actor))).sort();
+  // Person and day first, so the counts on the kinds match what a tap shows
+  const inScope = events.filter((e) => (actor === 'all' || e.actor === actor) && (!date || e.at.startsWith(date)));
+  const filtered = newestFirst(
+    inScope.filter((e) => kind === 'all' || auditKindOf(e) === kind),
+    (e) => e.at
+  );
+  const activeKind = AUDIT_KINDS.find((k) => k.id === kind);
+  const isFiltered = kind !== 'all' || actor !== 'all' || date !== '';
+
+  return (
+    <section className={`${CARD_CLASS} p-5 md:p-6 space-y-4`} aria-labelledby="record-title">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="record-title" className="text-[19px] font-semibold text-[#17271D]">
+            {actor === 'all' ? 'Everything that happened' : actor === 'System' ? 'Everything the system did' : `Everything ${actor} did`}
+          </h2>
+          <p className="text-[13.5px] text-[#5B665E]">
+            {activeKind ? activeKind.about : 'Every sign-in, warning, download and change is written down here. It cannot be edited.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={filtered.length === 0}
+          onClick={() => {
+            downloadCsv('ihinga-audit-log.csv', [
+              ['Time', 'Person', 'Role', 'What they did', 'Details'],
+              ...filtered.map((e) => [e.at, e.actor, roleLabel(e.actorRole), e.action, e.target]),
+            ]);
+            onExport(`Audit log CSV · ${filtered.length} ${filtered.length === 1 ? 'event' : 'events'}`);
+          }}
+          className={SECONDARY_BUTTON}
+        >
+          <Download className="w-3.5 h-3.5" />
+          Download this list
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+        <button type="button" aria-pressed={kind === 'all'} onClick={() => setKind('all')} className={chipClass(kind === 'all')}>
+          Everything <span className="tabular-nums">{inScope.length}</span>
+        </button>
+        {AUDIT_KINDS.map((k) => (
+          <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)} className={chipClass(kind === k.id)}>
+            {k.label} <span className="tabular-nums">{inScope.filter((e) => auditKindOf(e) === k.id).length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <PillSelect
+          className="md:col-span-5"
+          label="Person"
+          searchable
+          value={actor}
+          onChange={setActor}
+          options={[{ value: 'all', label: 'Everyone' }, ...actors.map((a) => ({ value: a, label: a }))]}
+        />
+        <div className="md:col-span-4">
+          <DatePicker label="Day" value={date} onChange={setDate} maxDate={NOW.dateFormatted} placeholder="Any day" />
+        </div>
+        {isFiltered && (
+          <button
+            type="button"
+            onClick={() => {
+              setKind('all');
+              setActor('all');
+              setDate('');
+            }}
+            className={`${SECONDARY_BUTTON} md:col-span-3 h-11`}
+          >
+            <X className="w-3.5 h-3.5" />
+            Show everything
+          </button>
         )}
       </div>
 
-      <div className={`${CARD_CLASS} p-5 md:p-6 space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Sign-in attempts</h3>
-          <PillSelect
-            className="w-[200px]"
-            value={result}
-            onChange={setResult}
-            options={[
-              { value: 'all', label: 'All attempts' },
-              { value: 'ok', label: 'Successful' },
-              { value: 'failed', label: 'Failed' },
-            ]}
-          />
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
-            <thead>
-              <tr className="border-b border-[rgba(31,74,52,0.08)] text-[12px] text-[#5B665E]">
-                <th className="py-2.5 pr-3 font-semibold">Time</th>
-                <th className="py-2.5 px-3 font-semibold">Account</th>
-                <th className="py-2.5 px-3 font-semibold">Result</th>
-                <th className="py-2.5 px-3 font-semibold">Device</th>
-                <th className="py-2.5 pl-3 font-semibold">Location</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-              {sorted.map((a) => (
-                <tr key={a.id}>
-                  <td className="py-2.5 pr-3 text-[#5B665E] whitespace-nowrap">{a.at}</td>
-                  <td className="py-2.5 px-3">
-                    <span className="block font-semibold text-[#17271D]">{a.accountName || 'Unknown account'}</span>
-                    <span className="block text-[11.5px] text-[#5B665E]">
-                      {a.identifier}
-                      {a.role ? ` · ${ROLE_LABELS[a.role]}` : ''}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <NeutralChip tone={a.success ? 'tint' : 'outline'}>
-                      {a.success ? <Check className="w-3 h-3" strokeWidth={2} /> : <X className="w-3 h-3" strokeWidth={2} />}
-                      {a.success ? 'Signed in' : a.reason || 'Failed'}
-                    </NeutralChip>
-                  </td>
-                  <td className="py-2.5 px-3 text-[#17271D]">{a.device}</td>
-                  <td className="py-2.5 pl-3 text-[#17271D]">{a.location}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------------------
-const DataAccessTab: React.FC<{ events: AuditEvent[] }> = ({ events }) => {
-  const access = newestFirst(events.filter((e) => ACCESS_ACTIONS.includes(e.action)), (e) => e.at);
-  const exports = newestFirst(events.filter((e) => EXPORT_ACTIONS.includes(e.action)), (e) => e.at);
-  const block = (title: string, hint: string, list: AuditEvent[], icon: typeof Eye, empty: string) => (
-    <div className={`${CARD_CLASS} p-5 md:p-6 space-y-3`}>
-      <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-        <h3 className="text-[16px] font-semibold text-[#17271D]">{title}</h3>
-        <p className="text-[12px] text-[#5B665E]">{hint}</p>
-      </div>
-      {list.length === 0 ? (
-        <EmptyState icon={icon} text={empty} />
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={activeKind ? AUDIT_KIND_ICON[activeKind.id] : Activity}
+          text={
+            activeKind && actor === 'all' && !date
+              ? `Nothing yet. ${activeKind.about}`
+              : 'Nothing matches. Try another person or day.'
+          }
+        />
       ) : (
-        <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-          {list.map((e) => (
-            <div key={e.id} className="py-2.5 flex items-start justify-between gap-3 text-[12.5px]">
-              <div>
-                <span className="block text-[#17271D]">
-                  <span className="font-semibold">{e.actor}</span> · {e.action.toLowerCase()}
-                </span>
-                <span className="block text-[#5B665E]">{e.target}</span>
-              </div>
-              <span className="text-[12px] text-[#5B665E] tabular-nums whitespace-nowrap">{e.at}</span>
-            </div>
-          ))}
-        </div>
+        byDay(filtered.slice(0, limit), (e) => e.at).map((d) => (
+          <div key={d.day}>
+            <h3 className="text-[13.5px] font-semibold text-[#5B665E]">{d.day}</h3>
+            <ul className="divide-y divide-[rgba(31,74,52,0.08)]">
+              {d.items.map((e) => {
+                const EventIcon = AUDIT_KIND_ICON[auditKindOf(e)];
+                return (
+                  <li key={e.id} className="py-3 flex items-start gap-4">
+                    <span className="w-9 h-9 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                      <EventIcon className="w-4 h-4" strokeWidth={1.5} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] text-[#17271D]">
+                        <button
+                          type="button"
+                          onClick={() => setActor(e.actor)}
+                          aria-label={`Show only what ${e.actor} did`}
+                          className="font-semibold hover:underline cursor-pointer"
+                        >
+                          {e.actorRole === 'system' ? 'The system' : e.actor}
+                        </button>{' '}
+                        {lowerFirst(e.action)}
+                      </span>
+                      <span className="block text-[13.5px] text-[#5B665E]">
+                        {e.target === roleLabel(e.actorRole) || e.actorRole === 'system' ? e.target : `${e.target} · ${roleLabel(e.actorRole)}`}
+                      </span>
+                    </div>
+                    <span className="text-[13.5px] text-[#17271D] tabular-nums">{e.at.slice(11)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
       )}
-    </div>
-  );
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-      {block(
-        "Farmer data opened",
-        "Who opened which farmer's field report",
-        access,
-        Eye,
-        'Nobody has opened a farmer report yet. It is recorded when an officer opens one.'
+      {filtered.length > limit && (
+        <button type="button" onClick={() => setLimit((n) => n + PAGE_SIZE)} className={SECONDARY_BUTTON}>
+          Show {Math.min(PAGE_SIZE, filtered.length - limit)} more
+        </button>
       )}
-      {block('Exports and imports', 'Downloads, CSV exports, uploads and imports', exports, FileDown, 'No exports yet.')}
-    </div>
+    </section>
   );
 };
 
 // ---------------------------------------------------------------------------
 const TIMEOUT_OPTIONS = [5, 10, 15, 30, 60, 120];
 
-const SettingsTab: React.FC<{ settings: SecuritySettings; onSave: (s: SecuritySettings) => void }> = ({
-  settings,
-  onSave,
-}) => {
+const RuleCard: React.FC<{ title: string; about: React.ReactNode; children: React.ReactNode }> = ({ title, about, children }) => (
+  <section className={`${CARD_CLASS} p-5 space-y-3`}>
+    <div>
+      <h3 className="text-[16px] font-semibold text-[#17271D]">{title}</h3>
+      <p className="text-[13.5px] text-[#5B665E]">{about}</p>
+    </div>
+    {children}
+  </section>
+);
+
+const SafetyRulesTab: React.FC<{ settings: SecuritySettings; onSave: (s: SecuritySettings, changes: string[]) => void }> = ({ settings, onSave }) => {
   const [draft, setDraft] = useState<SecuritySettings>(settings);
   const [confirm, setConfirm] = useState(false);
-  const changed = JSON.stringify(draft) !== JSON.stringify(settings);
+  useEffect(() => setDraft(settings), [settings]);
+
+  // Each unsaved change as a sentence, for the save bar and the confirmation
+  const changes = [
+    ...ROLE_ORDER.filter((r) => draft.twoStepRoles.includes(r) !== settings.twoStepRoles.includes(r)).map((r) =>
+      draft.twoStepRoles.includes(r) ? `${ROLE_LABELS[r]} now needs a phone code` : `${ROLE_LABELS[r]} no longer needs a phone code`
+    ),
+    ...ROLE_ORDER.filter((r) => draft.timeoutMinutes[r] !== settings.timeoutMinutes[r]).map(
+      (r) => `${ROLE_LABELS[r]} is signed out after ${draft.timeoutMinutes[r]} minutes`
+    ),
+    draft.lockAfterFailed !== settings.lockAfterFailed && `Sign-in locks after ${draft.lockAfterFailed} wrong passwords`,
+    draft.passwordMinLength !== settings.passwordMinLength && `Passwords have at least ${draft.passwordMinLength} characters`,
+    draft.passwordNeedsNumber !== settings.passwordNeedsNumber &&
+      (draft.passwordNeedsNumber ? 'Passwords need a number' : 'Passwords do not need a number'),
+    draft.retentionMonths !== settings.retentionMonths && `Records are kept for ${draft.retentionMonths} months`,
+  ].filter(Boolean) as string[];
+
   const toggleTwoStep = (role: AppRole) =>
     setDraft((d) => ({
       ...d,
@@ -463,120 +442,139 @@ const SettingsTab: React.FC<{ settings: SecuritySettings; onSave: (s: SecuritySe
     }));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className={`${CARD_CLASS} p-5 md:p-6 space-y-5 lg:col-span-8`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <div>
-            <h3 className="text-[16px] font-semibold text-[#17271D]">Security settings</h3>
-            <p className="text-[12px] text-[#5B665E]">Two-step and timeouts take effect at the next sign-in.</p>
-          </div>
-          <div className="flex gap-2">
-            <button type="button" disabled={!changed} onClick={() => setDraft(settings)} className={SECONDARY_BUTTON}>
-              Discard
-            </button>
-            <button type="button" disabled={!changed} onClick={() => setConfirm(true)} className={PRIMARY_BUTTON}>
-              Save settings
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <span className="block text-[13px] font-semibold text-[#17271D] mb-2">Two-step verification required for</span>
-          <div className="flex flex-wrap gap-2">
-            {ROLE_ORDER.map((r) => {
-              const on = draft.twoStepRoles.includes(r);
-              const locked = r === 'admin';
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={locked}
-                  title={locked ? 'Administrators always use two-step' : undefined}
-                  onClick={() => toggleTwoStep(r)}
-                  className={`px-3 h-9 rounded-full text-[12.5px] border flex items-center gap-1.5 ${
-                    locked ? 'cursor-not-allowed' : 'cursor-pointer'
-                  } ${on ? 'bg-[#1F4A34] text-white border-[#1F4A34]' : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'}`}
-                >
-                  {locked ? <Lock className="w-3.5 h-3.5" strokeWidth={2} /> : on && <Check className="w-3.5 h-3.5" strokeWidth={2} />}
-                  {ROLE_LABELS[r]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <span className="block text-[13px] font-semibold text-[#17271D] mb-2">Sign out after inactivity</span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {ROLE_ORDER.map((r) => (
-              <PillSelect
-                key={r}
-                label={ROLE_LABELS[r]}
-                value={String(draft.timeoutMinutes[r])}
-                onChange={(v) => setDraft((d) => ({ ...d, timeoutMinutes: { ...d.timeoutMinutes, [r]: Number(v) } }))}
-                options={TIMEOUT_OPTIONS.map((m) => ({ value: String(m), label: `${m} minutes` }))}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <PillSelect
-            label="Password length"
-            value={String(draft.passwordMinLength)}
-            onChange={(v) => setDraft((d) => ({ ...d, passwordMinLength: Number(v) }))}
-            options={[6, 8, 10, 12].map((n) => ({ value: String(n), label: `At least ${n} characters` }))}
-          />
-          <PillSelect
-            label="Lock account after"
-            value={String(draft.lockAfterFailed)}
-            onChange={(v) => setDraft((d) => ({ ...d, lockAfterFailed: Number(v) }))}
-            options={[3, 5, 10].map((n) => ({ value: String(n), label: `${n} failed sign-ins` }))}
-          />
-          <PillSelect
-            label="Keep data for"
-            value={String(draft.retentionMonths)}
-            onChange={(v) => setDraft((d) => ({ ...d, retentionMonths: Number(v) }))}
-            options={[6, 12, 24, 36].map((n) => ({ value: String(n), label: `${n} months` }))}
-          />
-        </div>
-
-        <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.06)]">
-          <div>
-            <span className="block text-[13px] font-medium text-[#17271D]">Passwords must include a number</span>
-            <span className="block text-[12px] text-[#5B665E]">Applies when a password is created or reset.</span>
-          </div>
-          <Toggle
-            checked={draft.passwordNeedsNumber}
-            onChange={(v) => setDraft((d) => ({ ...d, passwordNeedsNumber: v }))}
-            label="Passwords must include a number"
-          />
-        </div>
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-[19px] font-semibold text-[#17271D]">Rules that keep accounts safe</h2>
+        <p className="text-[13.5px] text-[#5B665E]">Change a rule, then save. Nothing changes until you save.</p>
       </div>
 
-      <div className={`${CARD_CLASS} p-5 lg:col-span-4 space-y-3`}>
-        <h3 className="text-[16px] font-semibold text-[#17271D]">Protection status</h3>
-        {ENCRYPTION_STATUS.map((e) => (
-          <div key={e.id} className="flex items-start gap-3 p-3 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.06)]">
-            <IconCircle icon={Lock} />
-            <div>
-              <span className="block text-[13px] font-medium text-[#17271D]">{e.label}</span>
-              <span className="block text-[12px] text-[#5B665E]">{e.detail}</span>
-            </div>
+      {changes.length > 0 && (
+        <div role="status" className={`${CARD_CLASS} p-4 flex flex-wrap items-center justify-between gap-3 border-[#1F4A34]/40`}>
+          <div className="min-w-0 text-[14px] text-[#17271D]">
+            <span className="block font-semibold">
+              {changes.length} {changes.length === 1 ? 'change' : 'changes'} not saved yet
+            </span>
+            {changes.map((c) => (
+              <span key={c} className="block">{c}</span>
+            ))}
           </div>
-        ))}
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setDraft(settings)} className={SECONDARY_BUTTON}>
+              Undo
+            </button>
+            <button type="button" onClick={() => setConfirm(true)} className={PRIMARY_BUTTON}>
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="space-y-4">
+          <RuleCard title="Who needs a code from their phone?" about="They enter a password, then the code. Best for people who can warn farmers.">
+            <div className="flex flex-wrap gap-2">
+              {ROLE_ORDER.map((r) => {
+                const on = draft.twoStepRoles.includes(r);
+                const locked = r === 'admin';
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={locked}
+                    onClick={() => toggleTwoStep(r)}
+                    className={`${chipClass(on)} disabled:cursor-not-allowed`}
+                  >
+                    {locked ? <Lock className="w-3.5 h-3.5" strokeWidth={2} /> : on && <Check className="w-3.5 h-3.5" strokeWidth={2} />}
+                    {ROLE_LABELS[r]}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[13px] text-[#5B665E]">Administrators always need the code.</p>
+          </RuleCard>
+
+          <RuleCard title="When does sign-in lock?" about="Stops someone who keeps guessing a password.">
+            <PillSelect
+              ariaLabel="Lock sign-in after"
+              value={String(draft.lockAfterFailed)}
+              onChange={(v) => setDraft((d) => ({ ...d, lockAfterFailed: Number(v) }))}
+              options={[3, 5, 10].map((n) => ({ value: String(n), label: `After ${n} wrong passwords` }))}
+            />
+          </RuleCard>
+
+          <RuleCard
+            title="Passwords and records"
+            about="Saved here only. In this prototype new passwords always need 8 characters, and no records are deleted."
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <PillSelect
+                label="Password length"
+                value={String(draft.passwordMinLength)}
+                onChange={(v) => setDraft((d) => ({ ...d, passwordMinLength: Number(v) }))}
+                options={[6, 8, 10, 12].map((n) => ({ value: String(n), label: `At least ${n} characters` }))}
+              />
+              <PillSelect
+                label="Keep records for"
+                value={String(draft.retentionMonths)}
+                onChange={(v) => setDraft((d) => ({ ...d, retentionMonths: Number(v) }))}
+                options={[6, 12, 24, 36].map((n) => ({ value: String(n), label: `${n} months` }))}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 text-[14px] text-[#17271D]">
+              Passwords need a number
+              <Toggle
+                checked={draft.passwordNeedsNumber}
+                onChange={(v) => setDraft((d) => ({ ...d, passwordNeedsNumber: v }))}
+                label="Passwords need a number"
+              />
+            </div>
+          </RuleCard>
+        </div>
+
+        <div className="space-y-4">
+          <RuleCard title="Sign people out when they stop using it" about="Protects them if they leave the phone or computer open.">
+            <ul className="divide-y divide-[rgba(31,74,52,0.08)]">
+              {ROLE_ORDER.map((r) => (
+                <li key={r} className="py-2 flex items-center justify-between gap-3">
+                  <span className="text-[14px] text-[#17271D]">{ROLE_LABELS[r]}</span>
+                  <PillSelect
+                    className="w-[190px]"
+                    ariaLabel={`Sign out ${ROLE_LABELS[r]} after`}
+                    value={String(draft.timeoutMinutes[r])}
+                    onChange={(v) => setDraft((d) => ({ ...d, timeoutMinutes: { ...d.timeoutMinutes, [r]: Number(v) } }))}
+                    options={TIMEOUT_OPTIONS.map((m) => ({ value: String(m), label: `After ${m} minutes` }))}
+                  />
+                </li>
+              ))}
+            </ul>
+          </RuleCard>
+
+          <RuleCard title="Always on" about="Simulated: the prototype has no real database.">
+            <ul className="space-y-2.5">
+              {ENCRYPTION_STATUS.map((e) => (
+                <li key={e.id} className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-[#3E8E55] flex-shrink-0" strokeWidth={1.5} />
+                  <span>
+                    <span className="block text-[14px] font-medium text-[#17271D]">{e.label}</span>
+                    <span className="block text-[13px] text-[#5B665E]">{e.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </RuleCard>
+        </div>
       </div>
 
       <ConfirmModal
         isOpen={confirm}
         icon={ShieldCheck}
-        title="Save security settings?"
-        body="New two-step and timeout rules apply the next time each person signs in."
-        confirmLabel="Save settings"
+        title="Save these rules?"
+        body={`${changes.join('. ')}.`}
+        confirmLabel="Save rules"
         onClose={() => setConfirm(false)}
         onConfirm={() => {
-          onSave(draft);
+          onSave(draft, changes);
           setConfirm(false);
         }}
       />

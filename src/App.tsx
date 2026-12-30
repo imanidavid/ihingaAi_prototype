@@ -939,7 +939,7 @@ export default function App() {
 
   // Navigation handlers
   const handleSelectView = (view: NavView) => {
-    setSecurityTab('audit');
+    setSecurityTab(undefined);
     setUsersTab(undefined);
     setCurrentView(view);
   };
@@ -963,7 +963,7 @@ export default function App() {
   // Report the officer should review: opens Observations → To review on that report
   /** Tab the admin's Security & audit page opens on (the dashboard's sign-in alert opens Login activity). */
   const [usersTab, setUsersTab] = useState<UsersTabId | undefined>(undefined);
-  const [securityTab, setSecurityTab] = useState<SecurityTab>('audit');
+  const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined);
   const [reviewReportId, setReviewReportId] = useState<string | undefined>(undefined);
 
   const handleSelectObservation = (report: ReportItem) => {
@@ -1115,6 +1115,7 @@ export default function App() {
   const handleOfficerAskMoreInfo = (reportId: string, feedbackMessage: string) => {
     const officerSignature = 'Claudine M., Agricultural Officer · Musanze';
 
+    logAudit('Asked for more on report', reports.find((r) => r.id === reportId)?.title || reportId);
     setReports((prev) =>
       prev.map((r) => {
         if (r.id !== reportId) return r;
@@ -1641,9 +1642,14 @@ export default function App() {
     showToast('Processing settings saved');
   };
 
-  const handleSaveSecuritySettings = (next: SecuritySettings) => {
+  const handleSignInChecked = (name: string) => {
+    logAudit(SIGN_IN_ALERT_CHECKED, name);
+    showToast(`Alert closed for ${name}`);
+  };
+
+  const handleSaveSecuritySettings = (next: SecuritySettings, changes: string[]) => {
     setSecuritySettings(next);
-    logAudit('Saved security settings', `Two-step: ${next.twoStepRoles.map((r) => ROLE_LABELS[r]).join(', ')}`);
+    logAudit('Saved security settings', changes.join(' · '));
     showToast('Security settings saved');
   };
 
@@ -2023,12 +2029,10 @@ export default function App() {
                   setCurrentView('users');
                 }}
                 onSuspendAccount={(id) => handleSetAccountStatus(id, 'suspended')}
-                onSignInChecked={(name) => {
-                  logAudit(SIGN_IN_ALERT_CHECKED, name);
-                  showToast(`Alert closed for ${name}`);
-                }}
+                onSignInChecked={handleSignInChecked}
                 activeWarnings={officerActiveWarnings}
                 rolePermissions={rolePermissions}
+                twoStepRoles={securitySettings.twoStepRoles}
                 onInviteUser={handleInviteUser}
                 currentAccount={accounts.find((a) => a.id === currentAccountId)}
               />
@@ -2049,6 +2053,7 @@ export default function App() {
                 onUpdateScope={handleUpdateAccountScope}
                 onSavePermissions={handleSavePermissions}
                 onImportAccounts={handleImportAccounts}
+                twoStepRoles={securitySettings.twoStepRoles}
                 sectorRegister={sectorRegister}
                 onSaveSectorRegister={handleSaveSectorRegister}
                 onInviteUser={handleInviteUser}
@@ -2060,6 +2065,9 @@ export default function App() {
             {currentView === 'security' && (
               <AdminSecurityView
                 initialTab={securityTab}
+                currentAccountId={currentAccountId}
+                onSuspendAccount={(id) => handleSetAccountStatus(id, 'suspended')}
+                onSignInChecked={handleSignInChecked}
                 auditEvents={auditEvents}
                 loginAttempts={loginAttempts}
                 accounts={accounts}
