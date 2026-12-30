@@ -914,6 +914,9 @@ export default function App() {
     } else if (item.type === 'warning') {
       if (role === 'officer' || role === 'researcher') {
         setCurrentView('warnings');
+      } else if (role === 'cooperative') {
+        // Who has not confirmed it and what to tell them; the drawer is written for a farmer
+        setCurrentView('dashboard');
       } else {
         setDrawerContent({ type: 'alert', data: item.targetData });
       }
@@ -2184,19 +2187,8 @@ export default function App() {
               ) : role === 'cooperative' ? (
                 <CooperativeDashboardView
                   groups={coopGroups}
-                  onScheduleMeeting={() => setIsScheduleMeetingOpen(true)}
-                  onSelectGroup={(group) => {
-                    setDrawerContent({ type: 'coop_group', data: group });
-                  }}
-                  onShowToast={(msg) => {
-                    setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
-                  }}
+                  warnings={warnings}
                   onNavigateView={setCurrentView}
-                  onOpenWarning={(id) => {
-                    const w = warnings.find((x) => x.id === id);
-                    if (w) setDrawerContent({ type: 'alert', data: w });
-                  }}
                   groupRisk={Object.fromEntries(
                     coopGroups.map((g) => [g.id, computeSectorClimateRisk(g.sector, warnings, sectorForecastRisk)])
                   )}

@@ -124,3 +124,7 @@ Found during the admin dashboard (30/12/2026):
 Researcher (30/12/2026):
 - [ ] The forecast check covers one day ahead only (`FORECAST_VS_OBSERVED`, Kinigi gauge, 14 days). To say how good the 10-day forecast is, the seed needs forecasts made 2 to 10 days before each day.
 - [ ] The officer's Observations page counts 52 reports in 7 days, including one that never left the farmer's phone (status "Not sent"); the researcher pages count the 51 received. Decide which number is the key figure, then use `isReportReceived` everywhere.
+
+Warnings (30/12/2026):
+- [ ] A farmer's "I have seen this" / "Acknowledge warning" (`MobileFrame`, `DetailDrawer`) is kept on that screen only: it changes neither `coopMembers.acknowledged` nor `warningDeliveries`, so the leader's and the officer's counts do not move.
+- [ ] Late blight spraying advice contradicts itself. The warning and the potato advice say "Spray today or Monday" while NOW is Monday; the officer's message says not to spray until the rain passes, and the spray window opens Tue 14:00. Needs one decision, then the same words everywhere (`musanzeData.ts`).

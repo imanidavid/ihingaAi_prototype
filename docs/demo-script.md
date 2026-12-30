@@ -33,9 +33,9 @@ Roles can be shown in one tab (floating switcher) or in several tabs side by sid
 10. As Farmer: Crop calendar → Crop phases shows Irish Potato "Early growth · day 23", harvest
     Thu 24/12 – Fri 08/01. Change date → 01/08/2026 → "Tuber filling · day 58", harvest moves to
     19/11 – 04/12; the dashboard's Seasonal calendar footer follows.
-11. As Cooperative leader: Needs you today → Review → accept Vestine (Kinigi growers, suggested) and
-    Pacifique (choose Muhoza growers) → 188 members. Muhoza growers → Told in person → tick 2 →
-    Late Blight acknowledged 28 → 30 of 51, shown "Yes · told by leader" in Members.
+11. As Cooperative leader: Dashboard → "Farmers who want to join" → accept Vestine (Kinigi growers, suggested) and
+    Pacifique (choose Muhoza growers) → 188 members. Muhoza growers → See who to tell → tick 2 → Save →
+    Late Blight confirmed 28 → 30 of 51, shown "Yes · told by leader" in Members.
 12. As Officer: Training → Add lesson "Storing seed potatoes" (Guide, 2 pages, three steps). As
     Cooperative leader: Training → Share it → Kinigi growers → Send. As Farmer: bell "New lesson"
     → Recommendations opens it; Learn shows it above "Recognising late blight early".

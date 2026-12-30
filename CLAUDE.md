@@ -328,12 +328,12 @@ such as "Kinigi growers", not a cooperative). Only the cooperative leader (board
 manager, Aline) uses the cooperative dashboard; group leads are farmers on the farmer dashboard.
 A farmer who picks a cooperative at sign-up or in Settings creates a join request
 (`coopJoinRequests`); the leader accepts it and places them in a group (`suggestGroupFor` picks
-the group of their sector). The dashboard answers "which members need me today?": join requests,
-one row per group with members who have not acknowledged each active warning (Remind, or "Told in
-person" — stored in `CoopMember.toldInPerson`, counted by `memberAcknowledged`, shown "told by
-leader"), and the officer's active advice and plan-ahead items due within `PASS_ON_WINDOW_DAYS`
-(collapsed, "Send to members"). Then My groups (with each group's climate risk from `computeSectorClimateRisk`; warning names open the warning) and one line for the last message and next meeting. The leader's menu has no Risk forecast or Early warnings pages (the dashboard covers group risk).
-A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
+the group of their sector). The dashboard (30/12/2026) answers "which members need me today?": one card per group
+(climate risk from `computeSectorClimateRisk`, each active warning with "N of M confirmed", most serious first) and
+"See who to tell": the officer's `recommendedActions` as "What to tell them", then ticks for who she told — stored in
+`CoopMember.toldInPerson`, counted by `memberAcknowledged`, shown "told by leader". Beside it, join requests decided on
+the page and the next meeting. Her warning bell opens this dashboard, never the farmer's drawer. The leader's menu has
+no Risk forecast or Early warnings pages. A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
 is gone.
 
 Training (13/10/2026): the agricultural officer writes lessons (sidebar Training →

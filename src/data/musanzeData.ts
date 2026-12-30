@@ -2696,7 +2696,7 @@ export function farmerRiskWord(level: RiskLevel): string {
   return FARMER_RISK_WORD[level] ?? 'Be careful';
 }
 
-const RISK_LEVEL_ORDER: RiskLevel[] = ['Low', 'Watch', 'High', 'Critical'];
+export const RISK_LEVEL_ORDER: RiskLevel[] = ['Low', 'Watch', 'High', 'Critical'];
 
 // 'DD/MM HH:MM' -> sortable number (all demo dates are in 2026)
 function issuedAtSortKey(issuedAt?: string): number {
@@ -3467,9 +3467,6 @@ export const INITIAL_COOP_JOIN_REQUESTS: CoopJoinRequest[] = [
     status: 'pending',
   },
 ];
-
-/** Plan-ahead items due within this many days are shown to the cooperative leader to pass on. */
-export const PASS_ON_WINDOW_DAYS = 7;
 
 /** The group the app suggests for a new member: their sector's group, if the cooperative has one. */
 export function suggestGroupFor(request: Pick<CoopJoinRequest, 'sector'>, groups: CoopGroupRecord[]): string {

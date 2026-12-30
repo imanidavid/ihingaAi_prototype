@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronRight, Sprout, UserPlus, Users, Check } from 'lucide-react';
+import { ArrowRight, Calendar, Check, CheckCircle2, Clock, MapPin, Sprout, UserCheck, UserPlus, Users } from 'lucide-react';
 import potatoImg from '../assets/images/irish_potato_crop_1790594286456.jpg';
 import {
   CoopGroup,
@@ -8,34 +8,32 @@ import {
   CoopMeeting,
   CoopMember,
   RiskLevel,
+  WarningItem,
 } from '../types';
 import {
   COOPERATIVE_DATA,
-  NOW,
   RISK_LEVEL_COLORS,
-  computeCoopSummary,
+  RISK_LEVEL_ORDER,
   formatDayShort,
   memberAcknowledged,
   suggestGroupFor,
 } from '../data/musanzeData';
+import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
-import { CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
+import { CARD_CLASS, ConfirmModal, CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
 
-type NavTarget = 'meetings' | 'members';
+type GroupWarning = { warning: CoopGroup['warnings'][number]; missing: CoopMember[] };
 
 interface CooperativeDashboardViewProps {
-  onSelectGroup: (group: CoopGroup) => void;
-  onShowToast: (msg: string) => void;
-  onScheduleMeeting: () => void;
-  onNavigateView: (view: NavTarget) => void;
-  /** Open a warning (what, where, when and its message) from the not-acknowledged row. */
-  onOpenWarning: (warningId: string) => void;
-  /** Each group's climate risk (its sector's forecast and active weather warnings). */
-  groupRisk: Record<string, RiskLevel>;
   /** Groups computed from the store (members, warnings, acknowledgement, reports). */
   groups: CoopGroup[];
   groupRecords: CoopGroupRecord[];
   members: CoopMember[];
+  /** For the officer's steps, shown as "What to tell them". */
+  warnings: WarningItem[];
+  /** Each group's climate risk (its sector's forecast and active weather warnings). */
+  groupRisk: Record<string, RiskLevel>;
+  onNavigateView: (view: 'meetings') => void;
   /** Farmers asking to join this cooperative. */
   joinRequests: CoopJoinRequest[];
   onAcceptJoin: (requestId: string, groupId: string) => void;
@@ -44,463 +42,368 @@ interface CooperativeDashboardViewProps {
   nextMeeting?: CoopMeeting;
 }
 
-/** One "needs you today" row: what happened and the one or two things the leader can do about it. */
-const NeedRow: React.FC<{ icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; children: React.ReactNode; actions: React.ReactNode }> = ({
-  icon: Icon,
-  children,
-  actions,
-}) => (
-  <div className="py-3 flex flex-wrap items-center justify-between gap-3">
-    <div className="flex items-start gap-3 min-w-0 flex-1">
-      <span className="w-8 h-8 rounded-full bg-[#E4ECDB] flex items-center justify-center flex-shrink-0">
-        <Icon className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-      </span>
-      <div className="min-w-0 text-[13px] text-[#17271D] leading-snug pt-1.5">{children}</div>
-    </div>
-    <div className="flex items-center gap-2 flex-shrink-0">{actions}</div>
-  </div>
+const RiskDot: React.FC<{ level: RiskLevel }> = ({ level }) => (
+  <span aria-hidden="true" className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: RISK_LEVEL_COLORS[level] }} />
 );
 
-const SMALL_PRIMARY =
-  'px-3.5 h-8 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] cursor-pointer flex items-center gap-1.5';
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Cooperative leader's dashboard, answering one question: which of my members need me today?
- * "Needs you today" (join requests, members who have not acknowledged a warning) · "My groups" ·
- * the next meeting. Broadcasts are the officer's job (sidebar Messages).
+ * Who has not confirmed a warning (group by group), farmers who want to join, the next meeting.
+ * Group details are on Members & groups; broadcasts are the officer's job.
  */
 export const CooperativeDashboardView: React.FC<CooperativeDashboardViewProps> = ({
-  onSelectGroup,
-  onScheduleMeeting,
-  onNavigateView,
-  onOpenWarning,
-  groupRisk,
   groups,
   groupRecords,
   members,
+  warnings,
+  groupRisk,
+  onNavigateView,
   joinRequests,
   onAcceptJoin,
   onDeclineJoin,
   onMarkToldInPerson,
   nextMeeting,
 }) => {
-  const coop = COOPERATIVE_DATA;
-  const summary = useMemo(() => computeCoopSummary(groups), [groups]);
-  const joinNames = (names: string[]) =>
-    names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  const heroHeadline =
-    summary.membersUnderWarning === 0
-      ? 'No active warnings cover your members.'
-      : summary.membersUnderWarning === summary.totalMembers
-        ? `All ${summary.totalMembers} members are under an active warning.`
-        : `${summary.membersUnderWarning} of ${summary.totalMembers} members are under an active warning.`;
-  const scrollToGroupRisk = () => document.getElementById('risk-by-group-section')?.scrollIntoView({ behavior: 'smooth' });
+  const pending = joinRequests.filter((r) => r.status === 'pending' && r.cooperative === COOPERATIVE_DATA.cooperativeName);
 
-  // Needs you today
-  const pending = joinRequests.filter((r) => r.status === 'pending' && r.cooperative === coop.cooperativeName);
-  // One row per group: each active warning with the members who have not acknowledged it
-  const notAcknowledged = groups
-    .map((g) => ({
-      group: g,
-      byWarning: g.warnings
-        .map((w) => ({ warning: w, members: members.filter((m) => m.groupId === g.id && !memberAcknowledged(m, w.id)) }))
-        .filter((x) => x.members.length > 0),
-    }))
-    .filter((x) => x.byWarning.length > 0);
-  const [isJoinOpen, setIsJoinOpen] = useState(false);
+  // Each group with its warnings and the members who have not confirmed them; most serious warning first
+  const groupRows = useMemo(() => {
+    const rank = (g: CoopGroup) => Math.max(-1, ...g.warnings.map((w) => RISK_LEVEL_ORDER.indexOf(w.level)));
+    const lowest = (g: CoopGroup) => Math.min(101, ...g.acknowledgement.map((a) => a.pct));
+    return [...groups]
+      .sort((a, b) => rank(b) - rank(a) || lowest(a) - lowest(b))
+      .map((group) => ({
+        group,
+        byWarning: [...group.warnings]
+          .sort((a, b) => RISK_LEVEL_ORDER.indexOf(b.level) - RISK_LEVEL_ORDER.indexOf(a.level))
+          .map((warning): GroupWarning => ({
+            warning,
+            missing: members
+              .filter((m) => m.groupId === group.id && !memberAcknowledged(m, warning.id))
+              .sort((a, b) => a.cell.localeCompare(b.cell) || a.fullName.localeCompare(b.fullName)),
+          })),
+      }));
+  }, [groups, members]);
+  // A member who missed two warnings is still one person to talk to
+  const toTell = new Set(groupRows.flatMap((g) => g.byWarning.flatMap((x) => x.missing.map((m) => m.id)))).size;
+
   const [placement, setPlacement] = useState<Record<string, string>>({});
-  const [toldFor, setToldFor] = useState<{
-    groupName: string;
-    byWarning: { warning: CoopGroup['warnings'][number]; members: CoopMember[] }[];
-  } | null>(null);
+  const [declining, setDeclining] = useState<CoopJoinRequest | null>(null);
+  const [toldGroupId, setToldGroupId] = useState<string | null>(null);
   const [toldWarningId, setToldWarningId] = useState('');
-  const toldList = toldFor?.byWarning.find((x) => x.warning.id === toldWarningId);
   const [toldIds, setToldIds] = useState<string[]>([]);
 
-  const openJoin = () => {
-    setPlacement(Object.fromEntries(pending.map((r) => [r.id, suggestGroupFor(r, groupRecords)])));
-    setIsJoinOpen(true);
-  };
+  const toldRow = groupRows.find((g) => g.group.id === toldGroupId);
+  const toldChoices = toldRow?.byWarning.filter((x) => x.missing.length > 0) ?? [];
+  const toldNow = toldChoices.find((x) => x.warning.id === toldWarningId);
+  const toldWarning = warnings.find((w) => w.id === toldWarningId);
+  const steps = toldWarning?.recommendedActions ?? [];
+  const allTicked = !!toldNow && toldIds.length === toldNow.missing.length;
+
+  const joinWords = plural(pending.length, 'farmer wants', 'farmers want');
+  const headline =
+    toTell > 0
+      ? `${plural(toTell, 'member has', 'members have')} not confirmed a warning yet${pending.length > 0 ? `, and ${joinWords} to join` : ''}.`
+      : pending.length > 0
+        ? `${joinWords} to join your cooperative.`
+        : 'Nothing needs you today.';
 
   return (
     <div className="space-y-6">
-      {/* ========================================================================= */}
-      {/* BAND 1 — HERO BANNER (Photo of potato fields fading into green) */}
-      {/* ========================================================================= */}
-      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] via-[#24543B] to-[#2C6343] min-h-[190px] flex items-center">
-        {/* Right side photo of potato fields fading into the green gradient */}
-        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
-          <img
-            src={potatoImg}
-            alt="Musanze potato fields"
-            className="w-full h-full object-cover object-center"
-          />
-          {/* Soft gradient blend masks */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
-          <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
-        </div>
+      <PageHero
+        badge={COOPERATIVE_DATA.cooperativeName}
+        badgeIcon={Sprout}
+        title={headline}
+        subtitle="Here you see which members need you today, and what to tell them."
+        image={potatoImg}
+        imageAlt="Potato field in Musanze"
+      />
 
-        {/* Hero Content */}
-        <div className="relative z-10 p-6 md:p-8 flex flex-col justify-between h-full max-w-2xl text-white">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-7 space-y-4" aria-labelledby="coop-confirm">
           <div>
-            {/* Badge */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs border border-white/20 text-[12px] font-medium text-white mb-2.5">
-              <Sprout className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
-              <span>{coop.cooperativeName}</span>
-            </div>
-
-            {/* Heading */}
-            <h1 className="text-[24px] md:text-[27px] font-normal text-white leading-tight tracking-tight max-w-xl">
-              Good afternoon, {coop.leader.name.split(' ')[0]}. {heroHeadline}
-            </h1>
-
-            {/* Status caption */}
-            {summary.groupsUnderWarning.length > 0 && (
-              <div className="flex items-center gap-2 mt-2 text-[12.5px] text-[#E4ECDB]/90">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: RISK_LEVEL_COLORS[summary.highestLevel] }}
-                />
-                <span>Active warnings for {joinNames(summary.groupsUnderWarning)}</span>
-              </div>
-            )}
-          </div>
-
-          {/* 2 Action Pills */}
-          <div className="flex flex-wrap items-center gap-2.5 mt-5">
-            <button
-              onClick={scrollToGroupRisk}
-              className="px-4 py-1.5 rounded-full bg-white text-[#17271D] text-[12px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
-            >
-              <span>Member risk</span>
-            </button>
-            <button
-              onClick={onScheduleMeeting}
-              className="px-4 py-1.5 rounded-full bg-transparent text-white border border-white/40 text-[12px] font-medium hover:bg-white/10 hover:border-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
-            >
-              <Calendar className="w-3 h-3 text-[#E4ECDB]" strokeWidth={1.5} />
-              <span>Schedule meeting</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* NEEDS YOU TODAY */}
-      <div className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-        <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Needs you today</h3>
-          <p className="text-[12px] text-[#5B665E] mt-0.5">Farmers to welcome and members who have not acknowledged a warning.</p>
-        </div>
-        <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-          {pending.length > 0 && (
-            <NeedRow icon={UserPlus} actions={<button type="button" onClick={openJoin} className={SMALL_PRIMARY}>Review</button>}>
-              <span className="font-semibold">
-                {pending.length} {pending.length === 1 ? 'farmer wants' : 'farmers want'} to join
-              </span>
-              <span className="block text-[12px] text-[#5B665E]">{pending.map((r) => `${r.fullName} (${r.sector})`).join(' · ')}</span>
-            </NeedRow>
-          )}
-
-          {notAcknowledged.map(({ group, byWarning }) => (
-            <NeedRow
-              key={group.id}
-              icon={Users}
-              actions={
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToldFor({ groupName: group.name, byWarning });
-                    setToldWarningId(byWarning[0].warning.id);
-                    setToldIds([]);
-                  }}
-                  className={SMALL_PRIMARY}
-                >
-                  Told in person
-                </button>
-              }
-            >
-              <span className="font-semibold">{group.name}</span> · not acknowledged yet
-              <span className="block text-[12px] text-[#5B665E]">
-                {byWarning.map(({ warning, members: missing }) => (
-                  <button
-                    key={warning.id}
-                    type="button"
-                    onClick={() => onOpenWarning(warning.id)}
-                    className="inline-flex items-center gap-1 mr-3 tabular-nums hover:text-[#1F4A34] hover:underline cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[warning.level] }} />
-                    {warning.title}: {missing.length} of {group.membersCount}
-                  </button>
-                ))}
-              </span>
-            </NeedRow>
-          ))}
-
-          {pending.length + notAcknowledged.length === 0 && (
-            <p className="py-6 text-center text-[13px] text-[#5B665E]">Nothing needs you right now.</p>
-          )}
-        </div>
-      </div>
-
-      {/* MY GROUPS */}
-      <div id="risk-by-group-section" className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-        <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <div>
-            <h3 className="text-[16px] font-semibold text-[#17271D]">My groups</h3>
-            <p className="text-[12px] text-[#5B665E] mt-0.5">
-              {summary.totalMembers} members in {summary.groupCount} groups · tap a group to open it
+            <h2 id="coop-confirm" className="text-[19px] font-semibold text-[#17271D]">Who has confirmed the warnings?</h2>
+            <p className="text-[13.5px] text-[#5B665E]">
+              {toTell > 0 ? 'Your groups, most serious warning first. Visit or call the members who have not.' : 'Your groups. There is no one left to tell.'}
             </p>
           </div>
-          <span className="text-[11px] text-[#5B665E] hidden sm:inline-block">{NOW.season}</span>
-        </div>
-            {/* Table */}
-            <div className="overflow-x-auto mt-2">
-              <table className="w-full text-left text-[12px] border-collapse">
-                <thead>
-                  <tr className="border-b border-[rgba(31,74,52,0.08)] text-[#5B665E] text-[11px] font-semibold">
-                    <th className="py-2.5 pr-3 font-semibold">Group</th>
-                    <th className="py-2.5 px-3 font-semibold">Risk</th>
-                    <th className="py-2.5 px-3 font-semibold text-center">Members</th>
-                    <th className="py-2.5 px-3 font-semibold">Active warnings</th>
-                    <th className="py-2.5 px-3 font-semibold">Acknowledged</th>
-                    <th className="py-2.5 pl-3 font-semibold text-right">Reports (7d)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-                  {groups.map((group) => (
-                    <tr
-                      key={group.id}
-                      onClick={() => onSelectGroup(group)}
-                      className="hover:bg-[#E4ECDB]/40 cursor-pointer transition-colors group"
-                    >
-                      {/* Group Name & Sector */}
-                      <td className="py-3.5 pr-3 font-semibold text-[#17271D] group-hover:text-[#1F4A34]">
-                        <div className="flex items-center gap-1.5">
-                          <span>{group.name}</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-[#5B665E] opacity-0 group-hover:opacity-100 transition-opacity" />
-                        </div>
-                        <span className="text-[10.5px] text-[#5B665E] font-normal block">
-                          {group.sector} sector
-                        </span>
-                      </td>
 
-                      {/* Climate risk of the group's sector */}
-                      <td className="py-3.5 px-3">
-                        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#17271D]">
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[groupRisk[group.id] || 'Low'] }} />
-                          {groupRisk[group.id] || 'Low'}
-                        </span>
-                      </td>
-
-                      {/* Members Count */}
-                      <td className="py-3.5 px-3 text-center text-[#17271D] font-medium">
-                        <span className="px-2 py-0.5 rounded-full bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)]">
-                          {group.membersCount}
-                        </span>
-                      </td>
-
-                      {/* Active Warnings (Level chips) */}
-                      <td className="py-3.5 px-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          {group.warnings.length === 0 && (
-                            <span className="text-[11px] text-[#5B665E]">None</span>
-                          )}
-                          {group.warnings.map((w) => (
-                            <button
-                              type="button"
-                              key={w.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenWarning(w.id);
-                              }}
-                              title="Open warning"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold text-[#17271D] border cursor-pointer hover:opacity-80"
-                              style={{
-                                backgroundColor: `${RISK_LEVEL_COLORS[w.level]}1F`,
-                                borderColor: `${RISK_LEVEL_COLORS[w.level]}4D`,
-                              }}
-                            >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full"
-                                style={{ backgroundColor: RISK_LEVEL_COLORS[w.level] }}
-                              />
-                              <span>{w.title}</span>
-                              <span className="font-normal text-[#5B665E]">· {w.level}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </td>
-
-                      {/* Acknowledged (one value per warning, small level dot) */}
-                      <td className="py-3.5 px-3">
-                        <div className="space-y-1">
-                          {group.acknowledgement.map((ack, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center gap-1.5 text-[11px] text-[#17271D]"
-                            >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                                style={{ backgroundColor: ack.dotColor }}
-                              />
-                              <span className="text-[#5B665E] truncate max-w-[90px]">
-                                {ack.warningTitle.replace(' Threat', '').replace(' Influx', '')}:
-                              </span>
-                              <span className="font-semibold tabular-nums text-[#1F4A34]">
-                                {ack.pct}%
-                              </span>
-                              <span className="text-[10px] text-[#5B665E]">
-                                ({ack.acknowledgedCount}/{ack.totalCount})
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-
-                      {/* Reports (7d) */}
-                      <td className="py-3.5 pl-3 text-right font-medium text-[#17271D] tabular-nums">
-                        {group.reports7Days}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-      </div>
-
-      {/* One line: next meeting */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12.5px] text-[#5B665E] px-1">
-        <span className="flex items-center gap-1.5">
-          <Calendar className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-          {nextMeeting ? (
-            <span>
-              Next meeting: <span className="text-[#17271D]">{formatDayShort(nextMeeting.date)} {nextMeeting.time} · {nextMeeting.title}</span>
-            </span>
-          ) : (
-            <span>No meeting planned</span>
-          )}
-          <button type="button" onClick={() => onNavigateView('meetings')} className="text-[#1F4A34] font-medium hover:underline cursor-pointer">
-            Meetings
-          </button>
-        </span>
-      </div>
-
-      {/* Join requests */}
-      <CoopModal
-        isOpen={isJoinOpen}
-        onClose={() => setIsJoinOpen(false)}
-        title="Farmers who want to join"
-        subtitle="Accept and choose their group, or decline"
-        icon={UserPlus}
-        footer={
-          <button type="button" onClick={() => setIsJoinOpen(false)} className={SECONDARY_BUTTON}>
-            Done
-          </button>
-        }
-      >
-        {pending.length === 0 ? (
-          <p className="text-[13px] text-[#5B665E]">No requests waiting.</p>
-        ) : (
-          <div className="space-y-3">
-            {pending.map((r) => (
-              <div key={r.id} className="p-3.5 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] space-y-2.5">
-                <div>
-                  <span className="text-[14px] font-semibold text-[#17271D]">{r.fullName}</span>
-                  <span className="block text-[12px] text-[#5B665E]">
-                    {r.sector} · {r.cell} · {r.crops.join(', ') || 'No crops yet'} · asked {formatDayShort(r.requestedOn)}
-                  </span>
+          {groupRows.map(({ group, byWarning }) => {
+            const missing = byWarning.filter((x) => x.missing.length > 0);
+            const risk = groupRisk[group.id] || 'Low';
+            return (
+              <article key={group.id} className={`${CARD_CLASS} p-5`} aria-label={group.name}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                      <Users className="w-5 h-5" strokeWidth={1.5} />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-[17px] font-semibold text-[#17271D] leading-snug">{group.name}</h3>
+                      <p className="text-[13.5px] text-[#5B665E]">
+                        {plural(group.membersCount, 'member', 'members')}
+                        {group.leadName && ` · lead: ${group.leadName}`}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="flex items-center gap-1.5 text-[13.5px] text-[#17271D]">
+                    <RiskDot level={risk} />
+                    Climate risk: <span className="font-semibold">{risk}</span>
+                  </p>
                 </div>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 items-center">
-                  <PillSelect
-                    value={placement[r.id] || ''}
-                    onChange={(g) => setPlacement((prev) => ({ ...prev, [r.id]: g }))}
-                    placeholder="Choose group"
-                    options={groupRecords.map((g) => ({ value: g.id, label: `${g.name} (${g.sector})` }))}
-                  />
+
+                {byWarning.length === 0 ? (
+                  <p className="mt-4 flex items-center gap-2 text-[14px] text-[#5B665E]">
+                    <CheckCircle2 className="w-5 h-5 text-[#3E8E55]" strokeWidth={1.5} />
+                    No active warning for this group.
+                  </p>
+                ) : (
+                  <ul className="mt-4 space-y-4">
+                    {byWarning.map(({ warning, missing: notYet }) => {
+                      const confirmed = group.membersCount - notYet.length;
+                      return (
+                        <li key={warning.id} className="space-y-1.5">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <h4 className="inline-flex items-center gap-2 text-[15px] font-semibold text-[#17271D]">
+                              <RiskDot level={warning.level} />
+                              {warning.title} · {warning.level}
+                            </h4>
+                            <span className="text-[14px] text-[#17271D] tabular-nums">
+                              {confirmed} of {group.membersCount} confirmed
+                            </span>
+                          </div>
+                          <div className="h-2.5 rounded-full bg-[rgba(31,74,52,0.12)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#3E8E55]"
+                              style={{ width: `${group.membersCount > 0 ? (confirmed / group.membersCount) * 100 : 0}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {missing.length > 0 && (
                   <button
                     type="button"
-                    disabled={!placement[r.id]}
-                    onClick={() => onAcceptJoin(r.id, placement[r.id])}
-                    className={`${PRIMARY_BUTTON} disabled:opacity-50`}
+                    onClick={() => {
+                      setToldGroupId(group.id);
+                      setToldWarningId(missing[0].warning.id);
+                      setToldIds([]);
+                    }}
+                    aria-label={`See who to tell in ${group.name}`}
+                    className={`${PRIMARY_BUTTON} mt-5`}
                   >
-                    Accept
+                    <UserCheck className="w-4 h-4" strokeWidth={1.75} />
+                    See who to tell
                   </button>
-                  <button type="button" onClick={() => onDeclineJoin(r.id)} className={SECONDARY_BUTTON}>
-                    Decline
-                  </button>
+                )}
+              </article>
+            );
+          })}
+        </section>
+
+        <div className="lg:col-span-5 space-y-6">
+          <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="coop-join">
+            <h2 id="coop-join" className="text-[19px] font-semibold text-[#17271D]">Farmers who want to join</h2>
+            {pending.length === 0 ? (
+              <p className="mt-3 flex items-center gap-2 text-[14px] text-[#5B665E]">
+                <CheckCircle2 className="w-5 h-5 text-[#3E8E55]" strokeWidth={1.5} />
+                No one is waiting.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[rgba(31,74,52,0.08)]">
+                {pending.map((r) => {
+                  const suggested = suggestGroupFor(r, groupRecords);
+                  const groupId = placement[r.id] ?? suggested;
+                  return (
+                    <li key={r.id} className="py-4 last:pb-0 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <span className="w-10 h-10 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                          <UserPlus className="w-5 h-5" strokeWidth={1.5} />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">{r.fullName}</h3>
+                          <p className="text-[13.5px] text-[#5B665E]">
+                            {r.sector}, {r.cell} · {r.crops.join(', ') || 'no crops yet'} · asked {formatDayShort(r.requestedOn)}
+                          </p>
+                        </div>
+                      </div>
+                      <PillSelect
+                        label={suggested ? 'Group' : `Group (you have none in ${r.sector})`}
+                        value={groupId}
+                        onChange={(g) => setPlacement((prev) => ({ ...prev, [r.id]: g }))}
+                        placeholder="Choose a group"
+                        options={groupRecords.map((g) => ({ value: g.id, label: g.name }))}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={!groupId}
+                          onClick={() => onAcceptJoin(r.id, groupId)}
+                          aria-label={`Accept ${r.fullName}`}
+                          className={PRIMARY_BUTTON}
+                        >
+                          <Check className="w-4 h-4" strokeWidth={2} />
+                          Accept
+                        </button>
+                        <button type="button" onClick={() => setDeclining(r)} aria-label={`Decline ${r.fullName}`} className={SECONDARY_BUTTON}>
+                          Decline
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="coop-meeting">
+            <h2 id="coop-meeting" className="text-[19px] font-semibold text-[#17271D]">Next meeting</h2>
+            {nextMeeting ? (
+              <div className="mt-3 flex items-start gap-3">
+                <span className="w-10 h-10 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                  <Calendar className="w-5 h-5" strokeWidth={1.5} />
+                </span>
+                <div className="min-w-0 space-y-1 text-[14px] text-[#17271D]">
+                  <h3 className="text-[16px] font-semibold leading-snug">{nextMeeting.title}</h3>
+                  <p className="flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+                    {formatDayShort(nextMeeting.date)}, {nextMeeting.time}
+                  </p>
+                  <p className="flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+                    {nextMeeting.place}
+                  </p>
+                  <p className="flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+                    {nextMeeting.audience === 'all'
+                      ? 'All members'
+                      : groupRecords.filter((g) => nextMeeting.audience.includes(g.id)).map((g) => g.name).join(', ')}
+                  </p>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </CoopModal>
+            ) : (
+              <p className="mt-3 text-[14px] text-[#5B665E]">No meeting is planned.</p>
+            )}
+            <button type="button" onClick={() => onNavigateView('meetings')} className={`${SECONDARY_BUTTON} mt-4`}>
+              {nextMeeting ? 'See all meetings' : 'Plan a meeting'}
+              <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          </section>
+        </div>
+      </div>
 
-      {/* Told in person */}
+      <ConfirmModal
+        isOpen={!!declining}
+        onClose={() => setDeclining(null)}
+        onConfirm={() => {
+          if (declining) onDeclineJoin(declining.id);
+          setDeclining(null);
+        }}
+        title={`Decline ${declining?.fullName ?? ''}?`}
+        body="They will not become a member. They can ask again later."
+        confirmLabel="Decline"
+        icon={UserPlus}
+      />
+
+      {/* Who to tell, what to say, and tick who was told */}
       <CoopModal
-        isOpen={!!toldFor}
-        onClose={() => setToldFor(null)}
-        title="Told in person"
-        subtitle={toldFor ? `${toldFor.groupName} · tick who you told about the warning yourself` : ''}
-        icon={Check}
+        isOpen={!!toldRow && !!toldNow}
+        onClose={() => setToldGroupId(null)}
+        title={`Who to tell in ${toldRow?.group.name ?? ''}`}
+        subtitle="Visit or call them, then tick who you told."
+        icon={UserCheck}
         footer={
           <>
-            <button type="button" onClick={() => setToldFor(null)} className={SECONDARY_BUTTON}>
+            <button type="button" onClick={() => setToldGroupId(null)} className={SECONDARY_BUTTON}>
               Cancel
             </button>
             <button
               type="button"
               disabled={toldIds.length === 0}
               onClick={() => {
-                if (toldFor) onMarkToldInPerson(toldIds, toldWarningId);
-                setToldFor(null);
+                onMarkToldInPerson(toldIds, toldWarningId);
+                setToldGroupId(null);
               }}
-              className={`${PRIMARY_BUTTON} disabled:opacity-50`}
+              className={PRIMARY_BUTTON}
             >
-              Mark {toldIds.length || ''} as told
+              {toldIds.length === 0 ? 'Save who I told' : `Save: I told ${plural(toldIds.length, 'member', 'members')}`}
             </button>
           </>
         }
       >
-        {toldFor && toldFor.byWarning.length > 1 && (
-          <div className="flex flex-wrap gap-2">
-            {toldFor.byWarning.map(({ warning }) => (
-              <button
-                key={warning.id}
-                type="button"
-                aria-pressed={toldWarningId === warning.id}
-                onClick={() => {
-                  setToldWarningId(warning.id);
-                  setToldIds([]);
-                }}
-                className={`px-3 h-8 rounded-full text-[12px] border cursor-pointer ${
-                  toldWarningId === warning.id
-                    ? 'bg-[#1F4A34] text-white border-[#1F4A34]'
-                    : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
-                }`}
-              >
-                {warning.title}
-              </button>
-            ))}
-          </div>
-        )}
-        {toldList && (
-          <div className="max-h-[320px] overflow-y-auto rounded-xl border border-[rgba(31,74,52,0.08)] divide-y divide-[rgba(31,74,52,0.06)] bg-white">
-            {toldList.members.map((m) => {
-              const on = toldIds.includes(m.id);
+        {toldChoices.length > 1 && (
+          <div role="group" aria-label="Warning" className="flex flex-wrap gap-2">
+            {toldChoices.map(({ warning, missing }) => {
+              const isOn = toldWarningId === warning.id;
               return (
-                <label key={m.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-[#F4F6EF]/60">
-                  <span className="text-[13px] text-[#17271D]">
-                    {m.fullName} <span className="text-[#5B665E]">· {m.cell}</span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    onChange={() => setToldIds((prev) => (on ? prev.filter((x) => x !== m.id) : [...prev, m.id]))}
-                    className="w-4 h-4 accent-[#1F4A34]"
-                  />
-                </label>
+                <button
+                  key={warning.id}
+                  type="button"
+                  aria-pressed={isOn}
+                  onClick={() => {
+                    setToldWarningId(warning.id);
+                    setToldIds([]);
+                  }}
+                  className={`px-4 h-9 rounded-full text-[13.5px] font-medium border cursor-pointer ${
+                    isOn ? 'bg-[#1F4A34] text-white border-[#1F4A34]' : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
+                  }`}
+                >
+                  {warning.title} ({missing.length})
+                </button>
               );
             })}
+          </div>
+        )}
+        {steps.length > 0 && (
+          <div className="p-4 rounded-xl bg-[#E4ECDB]/60 text-[#17271D]">
+            <h3 className="text-[14px] font-semibold">What to tell them</h3>
+            <p className="text-[13.5px] text-[#5B665E]">
+              {toldWarning?.title} · {toldWarning?.timeframe}
+            </p>
+            <ul className="mt-1.5 space-y-1 text-[14px] list-disc pl-5">
+              {steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {toldNow && (
+          <div>
+            <div className="flex items-center justify-between gap-3 pb-2">
+              <h3 className="text-[14px] font-semibold text-[#17271D]">{plural(toldNow.missing.length, 'member has', 'members have')} not confirmed</h3>
+              <button
+                type="button"
+                onClick={() => setToldIds(allTicked ? [] : toldNow.missing.map((m) => m.id))}
+                className="text-[13.5px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
+              >
+                {allTicked ? 'Untick all' : 'Tick all'}
+              </button>
+            </div>
+            <div className="max-h-[280px] overflow-y-auto rounded-xl border border-[rgba(31,74,52,0.10)] divide-y divide-[rgba(31,74,52,0.08)] bg-white">
+              {toldNow.missing.map((m) => {
+                const isOn = toldIds.includes(m.id);
+                return (
+                  <label key={m.id} className="flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-[#F4F6EF]">
+                    <input
+                      type="checkbox"
+                      checked={isOn}
+                      onChange={() => setToldIds((prev) => (isOn ? prev.filter((x) => x !== m.id) : [...prev, m.id]))}
+                      className="w-5 h-5 accent-[#1F4A34]"
+                    />
+                    <span className="flex-1 text-[14.5px] text-[#17271D]">
+                      {m.fullName}
+                      {m.role !== 'Member' && <span className="text-[#5B665E]"> · {m.role.toLowerCase()}</span>}
+                    </span>
+                    <span className="text-[13.5px] text-[#5B665E]">{m.cell}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
         )}
       </CoopModal>
