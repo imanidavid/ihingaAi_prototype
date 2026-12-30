@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BellRing,
-  CalendarClock,
-  Check,
+  AlertTriangle,
+  Bell,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
   HelpCircle,
-  Inbox,
-  Info,
   MessageSquare,
+  Pencil,
+  Phone,
   PhoneCall,
   Plus,
   Smartphone,
@@ -18,58 +20,81 @@ import {
   CoopMember,
   CoopMessage,
   MessageTemplate,
+  SmsOptOut,
+  UserAccount,
   UserProfileSettings,
   VoiceSettings,
   WarningItem,
 } from '../types';
 import {
   NOW,
+  NOW_DATE,
   SCHEDULED_MESSAGES,
-  SEEDED_SMS_OPT_OUTS,
   SMS_MAX_CHARS,
+  SMS_OPT_OUTS,
   SMS_REPLIES,
-  computeChannelSplit,
+  SMS_REPLY_CODES,
+  TEMPLATE_BLANKS,
+  computeSmsQuestions,
   formatDMY,
   formatDayShort,
   meetingAudienceLabel,
   meetingInviteeCount,
   parseDMY,
-  NOW_DATE,
+  plainWhen,
+  rwandaHillsImg,
 } from '../data/musanzeData';
 import { maskPhone } from '../data/rwandaAdminData';
+import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
-import {
-  CARD_CLASS,
-  EmptyState,
-  IconCircle,
-  NeutralChip,
-  PageHeader,
-  PRIMARY_BUTTON,
-  SECONDARY_BUTTON,
-  SegmentedTabs,
-  Toggle,
-} from './coop/CoopUi';
+import { UnsavedChangesBar } from './admin/UnsavedChangesBar';
+import { CARD_CLASS, CoopModal, EmptyState, PRIMARY_BUTTON, SECONDARY_BUTTON, SegmentedTabs, Toggle } from './coop/CoopUi';
 
-type NotifTab = 'history' | 'templates' | 'optouts' | 'inbox' | 'scheduled';
+type NotifTab = 'messages' | 'farmers' | 'wording';
+type SentKind = 'warning' | 'message' | 'meeting';
+type Channel = 'SMS' | 'Voice' | 'In-app';
 
-interface HistoryRow {
+interface SentRow {
   id: string;
   sortKey: number;
+  /** Empty for meeting invitations: the meeting does not record when they went out. */
   when: string;
-  kind: 'Warning' | 'Broadcast' | 'Meeting invitation';
+  kind: SentKind;
   title: string;
   audience: string;
-  sms: number;
-  voice: number;
-  inApp: number;
-  failed: number;
+  sent: number;
+  /** Missing for meeting invitations: their delivery is not recorded. */
+  arrived?: Record<Channel, number>;
 }
 
-/** 'DD/MM HH:MM' or 'DD/MM' (2026) -> sortable number */
+const KIND: Record<SentKind, { label: string; icon: typeof Bell }> = {
+  warning: { label: 'Warnings', icon: AlertTriangle },
+  message: { label: 'Messages', icon: MessageSquare },
+  meeting: { label: 'Meeting invitations', icon: CalendarDays },
+};
+const CHANNELS: { id: Channel; label: string; icon: typeof Bell }[] = [
+  { id: 'SMS', label: 'SMS', icon: Smartphone },
+  { id: 'Voice', label: 'Phone calls', icon: PhoneCall },
+  { id: 'In-app', label: 'In the app', icon: Bell },
+];
+const PAGE_SIZE = 6;
+
+const num = (n: number) => n.toLocaleString('en-US');
+const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
+const arrivedTotal = (r: SentRow) => (r.arrived ? CHANNELS.reduce((s, c) => s + r.arrived![c.id], 0) : 0);
+
+/** 'DD/MM HH:MM' or 'DD/MM(/YYYY)' -> sortable number */
 const dmKey = (s?: string) => {
   const m = s?.match(/(\d{2})\/(\d{2})(?:\/\d{4})?(?:\s+(\d{2}):(\d{2}))?/);
   return m ? Number(`${m[2]}${m[1]}${m[3] || '00'}${m[4] || '00'}`) : 0;
 };
+
+const chipClass = (on: boolean) =>
+  `px-3.5 h-9 rounded-full text-[13px] border cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+    on
+      ? 'bg-[#1F4A34] text-white border-[#1F4A34] font-semibold'
+      : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
+  }`;
 
 interface AdminNotificationsViewProps {
   warnings: WarningItem[];
@@ -80,84 +105,129 @@ interface AdminNotificationsViewProps {
   userSettings: UserProfileSettings;
   templates: MessageTemplate[];
   voiceSettings: VoiceSettings;
+  /** Questions farmers sent by SMS, with who answered them. */
+  questions: ReturnType<typeof computeSmsQuestions>;
+  /** Officers who can sign in: they answer the questions. */
+  officers: UserAccount[];
   onSaveTemplate: (t: MessageTemplate) => void;
-  onSaveVoiceSettings: (v: VoiceSettings) => void;
-  onOpenComposer: () => void;
+  /** `changes`: each change as a sentence, written into the record. */
+  onSaveVoiceSettings: (v: VoiceSettings, changes: string[]) => void;
+  /** Left out when the role may not message farmers. */
+  onOpenComposer?: () => void;
 }
 
 export const AdminNotificationsView: React.FC<AdminNotificationsViewProps> = (props) => {
-  const [tab, setTab] = useState<NotifTab>('history');
+  const [tab, setTab] = useState<NotifTab>('messages');
+  const activeWarnings = props.warnings.filter((w) => w.status === 'Active');
+  const sent = activeWarnings.reduce((s, w) => s + (w.totalSent ?? 0), 0);
+  const arrived = activeWarnings.reduce((s, w) => s + (w.totalDelivered ?? 0), 0);
+  const waiting = props.questions.filter((q) => !q.answered).length;
 
-  // Every message in the store: warnings, cooperative messages and meeting invitations
-  const history = useMemo<HistoryRow[]>(() => {
-    const fromWarnings = props.warnings.map((w) => {
-      const ch = (name: string) => w.channels?.find((c) => c.channel === name);
-      const fallback = computeChannelSplit(w.farmersReached || 0);
+  return (
+    <div className="space-y-6">
+      <PageHero
+        badge="Notifications"
+        badgeIcon={Bell}
+        title={
+          sent === 0
+            ? 'No warning is being sent right now.'
+            : `${num(arrived)} of ${num(sent)} active warning messages reached farmers.`
+        }
+        subtitle="Here you see what farmers received and what they answered, and you set the wording and the calls."
+        image={rwandaHillsImg}
+        imageAlt="Terraced farm hills"
+      >
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          {props.onOpenComposer && (
+            <button
+              type="button"
+              onClick={props.onOpenComposer}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
+              New message
+            </button>
+          )}
+          <span className="text-[14px] text-white/90">
+            {props.onOpenComposer ? '' : 'Your role can no longer message farmers. '}Sending is simulated: no real SMS or call goes out.
+          </span>
+        </div>
+      </PageHero>
+      <SegmentedTabs<NotifTab>
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'messages', label: 'Messages' },
+          { id: 'farmers', label: waiting > 0 ? `From farmers · ${plural(waiting, 'question', 'questions')}` : 'From farmers' },
+          { id: 'wording', label: 'Wording and calls' },
+        ]}
+      />
+      {tab === 'messages' && <MessagesTab {...props} activeWarnings={activeWarnings} />}
+      {tab === 'farmers' && <FromFarmersTab {...props} />}
+      {tab === 'wording' && <WordingTab {...props} />}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+const MessagesTab: React.FC<AdminNotificationsViewProps & { activeWarnings: WarningItem[] }> = ({
+  warnings,
+  messages,
+  meetings,
+  members,
+  groupRecords,
+  activeWarnings,
+}) => {
+  const [kind, setKind] = useState<'all' | SentKind>('all');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  useEffect(() => setLimit(PAGE_SIZE), [kind]);
+
+  const rows = useMemo<SentRow[]>(() => {
+    const fromWarnings: SentRow[] = warnings.map((w) => {
+      const by = (c: Channel) => w.channels?.find((x) => x.channel === c)?.delivered ?? 0;
       return {
         id: w.id,
         sortKey: dmKey(w.issuedAt || w.issuedDate),
         when: w.issuedAt || w.issuedDate || '',
-        kind: 'Warning' as const,
-        title: `${w.title} · ${w.severity}`,
-        audience: w.affectedArea,
-        sms: ch('SMS')?.delivered ?? fallback.sms,
-        voice: ch('Voice')?.delivered ?? fallback.voice,
-        inApp: ch('In-app')?.delivered ?? fallback.inApp,
-        failed: (w.channels || []).reduce((s, c) => s + c.failed, 0),
+        kind: 'warning',
+        title: w.title,
+        audience: (w.sectors ?? []).length > 5 ? 'All sectors' : (w.sectors ?? []).join(', ') || w.affectedArea,
+        sent: w.totalSent ?? w.farmersReached ?? 0,
+        arrived: w.channels ? { SMS: by('SMS'), Voice: by('Voice'), 'In-app': by('In-app') } : undefined,
       };
     });
-    const fromMessages = props.messages.map((m) => ({
+    const fromMessages: SentRow[] = messages.map((m) => ({
       id: m.id,
       sortKey: dmKey(m.sentAt),
       when: m.sentAt,
-      kind: 'Broadcast' as const,
+      kind: 'message',
       title: m.messageEn,
       audience: m.sectors.join(', '),
-      sms: m.channelSplit.sms,
-      voice: m.channelSplit.voice,
-      inApp: m.channelSplit.inApp,
-      failed: 0,
+      sent: m.recipientCount,
+      arrived: { SMS: m.channelSplit.sms, Voice: m.channelSplit.voice, 'In-app': m.channelSplit.inApp },
     }));
-    const fromMeetings = props.meetings
+    const fromMeetings: SentRow[] = meetings
       .filter((m) => m.smsInvite)
-      .map((m) => {
-        const split = computeChannelSplit(meetingInviteeCount(m, props.members));
-        return {
-          id: m.id,
-          sortKey: dmKey(m.date),
-          when: `For ${formatDayShort(m.date)}`,
-          kind: 'Meeting invitation' as const,
-          title: m.title,
-          audience: meetingAudienceLabel(m, props.groupRecords),
-          sms: split.sms,
-          voice: split.voice,
-          inApp: split.inApp,
-          failed: 0,
-        };
-      });
+      .map((m) => ({
+        id: m.id,
+        sortKey: 0,
+        when: '',
+        kind: 'meeting',
+        title: `${m.title}, ${formatDayShort(m.date)} at ${m.time}`,
+        audience: meetingAudienceLabel(m, groupRecords),
+        sent: meetingInviteeCount(m, members),
+      }));
     return [...fromWarnings, ...fromMessages, ...fromMeetings].sort((a, b) => b.sortKey - a.sortKey);
-  }, [props.warnings, props.messages, props.meetings, props.members, props.groupRecords]);
+  }, [warnings, messages, meetings, members, groupRecords]);
 
-  // Opt-outs: seeded + Jean-Baptiste when he stops SMS in Settings (cross-role)
-  const optOuts = useMemo(() => {
-    const list = [...SEEDED_SMS_OPT_OUTS];
-    if (props.userSettings.isSmsStopped) {
-      list.unshift({
-        id: 'opt-current-farmer',
-        name: props.userSettings.fullName,
-        phone: props.userSettings.phone,
-        sector: props.userSettings.sector,
-        since: NOW.dateFormatted,
-        via: 'Stopped SMS in Settings',
-      });
-    }
-    return list;
-  }, [props.userSettings]);
-
-  // Scheduled: seeded + a reminder at 18:00 the day before each upcoming meeting with an SMS invitation
-  const scheduled = useMemo(() => {
-    const reminders = props.meetings
-      .filter((m) => m.smsInvite && parseDMY(m.date, m.time).getTime() > NOW_DATE.getTime())
+  // A warning's reminder is only sent while the warning is active; meeting reminders go out at 18:00 the day before
+  const next = useMemo(() => {
+    const reminders = SCHEDULED_MESSAGES.flatMap((s) => {
+      const w = activeWarnings.find((x) => x.id === s.warningId);
+      return w ? [{ ...s, audience: `${(w.sectors ?? []).join(', ')} · ${plural(w.totalSent ?? 0, 'farmer', 'farmers')}` }] : [];
+    });
+    const forMeetings = meetings
+      .filter((m) => m.smsInvite)
       .map((m) => {
         const dayBefore = parseDMY(m.date);
         dayBefore.setDate(dayBefore.getDate() - 1);
@@ -165,386 +235,421 @@ export const AdminNotificationsView: React.FC<AdminNotificationsViewProps> = (pr
           id: `rem-${m.id}`,
           at: `${formatDMY(dayBefore)} 18:00`,
           title: `Meeting reminder: ${m.title}`,
-          audience: `${meetingAudienceLabel(m, props.groupRecords)} · ${meetingInviteeCount(m, props.members)} members`,
+          audience: `${meetingAudienceLabel(m, groupRecords)} · ${plural(meetingInviteeCount(m, members), 'member', 'members')}`,
           channel: 'SMS',
         };
-      });
-    return [...SCHEDULED_MESSAGES, ...reminders].sort((a, b) => dmKey(a.at) - dmKey(b.at));
-  }, [props.meetings, props.members, props.groupRecords]);
+      })
+      .filter((r) => parseDMY(r.at.slice(0, 10), r.at.slice(11)).getTime() > NOW_DATE.getTime());
+    return [...reminders, ...forMeetings].sort((a, b) => dmKey(a.at) - dmKey(b.at));
+  }, [activeWarnings, meetings, members, groupRecords]);
+
+  const shown = rows.filter((r) => kind === 'all' || r.kind === kind);
+  const recorded = shown.filter((r) => r.arrived);
+  const allArrived = recorded.reduce((s, r) => s + arrivedTotal(r), 0);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-8 space-y-4`} aria-labelledby="sent-title">
+        <h2 id="sent-title" className="text-[19px] font-semibold text-[#17271D]">Already sent</h2>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+          {(['all', 'warning', 'message', 'meeting'] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={chipClass(kind === k)}>
+              {k === 'all' ? 'Everything' : KIND[k].label}{' '}
+              <span className="tabular-nums">{k === 'all' ? rows.length : rows.filter((r) => r.kind === k).length}</span>
+            </button>
+          ))}
+        </div>
+        {allArrived > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {CHANNELS.map((c) => {
+              const n = recorded.reduce((s, r) => s + r.arrived![c.id], 0);
+              const ChannelIcon = c.icon;
+              return (
+                <div key={c.id} className="p-3.5 rounded-xl bg-[#F4F6EF] flex items-center gap-3">
+                  <ChannelIcon className="w-5 h-5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                  <span className="text-[13.5px] text-[#5B665E]">
+                    {c.label}
+                    <span className="block text-[17px] font-semibold text-[#17271D] tabular-nums leading-tight">{num(n)} arrived</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {shown.length === 0 ? (
+          <EmptyState icon={MessageSquare} text="Nothing sent yet." />
+        ) : (
+          <ul className="divide-y divide-[rgba(31,74,52,0.08)]">
+            {shown.slice(0, limit).map((r) => {
+              const RowIcon = KIND[r.kind].icon;
+              return (
+                <li key={r.id} className="py-3.5 flex items-start gap-4">
+                  <span className="w-9 h-9 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                    <RowIcon className="w-4 h-4" strokeWidth={1.5} />
+                  </span>
+                  <div className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-6">
+                    <div className="min-w-0">
+                      <span className="block text-[14.5px] font-semibold text-[#17271D] leading-snug">{r.title}</span>
+                      <span className="block text-[13.5px] text-[#5B665E]">
+                        {r.audience}
+                        {r.when ? ` · sent ${r.when.includes(':') ? plainWhen(r.when) : plainWhen(`${r.when} 00:00`)}` : ''}
+                      </span>
+                    </div>
+                    <span className="block sm:text-right text-[13.5px] text-[#17271D] tabular-nums sm:whitespace-nowrap">
+                      {r.arrived ? `${num(arrivedTotal(r))} of ${num(r.sent)} arrived` : `${num(r.sent)} ${r.kind === 'meeting' ? 'invited' : 'farmers'}`}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {shown.length > limit && (
+          <button type="button" onClick={() => setLimit((n) => n + PAGE_SIZE)} className={SECONDARY_BUTTON}>
+            Show {Math.min(PAGE_SIZE, shown.length - limit)} more
+          </button>
+        )}
+      </section>
+
+      <section className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-4`} aria-labelledby="next-title">
+        <h2 id="next-title" className="text-[19px] font-semibold text-[#17271D]">Going out next</h2>
+        <p className="text-[13.5px] text-[#5B665E]">These are sent by themselves.</p>
+        {next.length === 0 ? (
+          <EmptyState icon={Clock} text="Nothing is waiting to be sent." />
+        ) : (
+          <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
+            {next.map((s) => (
+              <li key={s.id} className="py-3">
+                <span className="block text-[13.5px] font-semibold text-[#1F4A34] tabular-nums">
+                  {formatDayShort(s.at.slice(0, 10))} at {s.at.slice(11)}
+                </span>
+                <span className="block text-[14.5px] font-semibold text-[#17271D] leading-snug">{s.title}</span>
+                <span className="block text-[13.5px] text-[#5B665E]">
+                  {s.audience} · {s.channel}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+const FromFarmersTab: React.FC<AdminNotificationsViewProps> = ({ questions, officers, userSettings }) => {
+  // One line per warning: who replied 1
+  const confirmed = SMS_REPLIES.filter((r) => r.meaning === 'Acknowledged');
+  const byWarning = Array.from(new Set(confirmed.map((r) => r.relatedTo))).map((title) => ({
+    title,
+    names: confirmed.filter((r) => r.relatedTo === title).map((r) => r.fromName),
+  }));
+  // The farmer who switched SMS off in Settings joins the list
+  const stopped: SmsOptOut[] = userSettings.isSmsStopped
+    ? [
+        {
+          id: 'opt-current-farmer',
+          name: userSettings.fullName,
+          phone: userSettings.phone,
+          sector: userSettings.sector,
+          since: NOW.dateFormatted,
+          via: 'Stopped SMS in Settings',
+        },
+        ...SMS_OPT_OUTS,
+      ]
+    : SMS_OPT_OUTS;
+
+  return (
+    <div className="space-y-4">
+      {questions.map(({ reply, answered }) => (
+        <article key={reply.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+          <span
+            className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${
+              answered ? 'bg-[#E4ECDB] text-[#1F4A34]' : 'bg-[#1F4A34] text-white'
+            }`}
+          >
+            {answered ? <CheckCircle2 className="w-5 h-5" strokeWidth={1.5} /> : <HelpCircle className="w-5 h-5" strokeWidth={1.5} />}
+          </span>
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#17271D] leading-snug">
+                {reply.fromName} asks: “{reply.text}”
+              </h2>
+              <p className="mt-1 text-[14px] text-[#5B665E]">
+                {reply.sector} · {plainWhen(reply.at)} · after the warning {reply.relatedTo}
+              </p>
+            </div>
+            {answered ? (
+              <p className="text-[14px] text-[#17271D]">
+                Answered by {answered.actor} {plainWhen(answered.at)}.
+              </p>
+            ) : (
+              <div className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] flex items-start gap-2">
+                <Phone className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                <div>
+                  Waiting for an officer. The question is on their Messages page. To hurry it, call:
+                  {officers.map((o) => (
+                    <span key={o.id} className="block">
+                      {o.fullName}: {o.phone}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </article>
+      ))}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="got-it-title">
+          <h2 id="got-it-title" className="text-[19px] font-semibold text-[#17271D]">Replied “I got the warning”</h2>
+          <p className="text-[13.5px] text-[#5B665E]">Today by SMS (simulated).</p>
+          <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
+            {byWarning.map((w) => (
+              <li key={w.title} className="py-3 flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 mt-0.5 text-[#3E8E55] flex-shrink-0" strokeWidth={1.5} />
+                <span className="text-[13.5px] text-[#5B665E]">
+                  <span className="block text-[14.5px] font-semibold text-[#17271D]">
+                    {w.title}: {plural(w.names.length, 'farmer', 'farmers')}
+                  </span>
+                  {w.names.join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 p-4 rounded-xl bg-[#F4F6EF]">
+            <h3 className="text-[14.5px] font-semibold text-[#17271D]">What a farmer can reply</h3>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[14px]">
+              {SMS_REPLY_CODES.map((c) => (
+                <React.Fragment key={c.code}>
+                  <dt className="font-semibold text-[#17271D]">{c.code}</dt>
+                  <dd className="text-[#17271D]">{c.means}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="stopped-title">
+          <h2 id="stopped-title" className="text-[19px] font-semibold text-[#17271D]">
+            {plural(stopped.length, 'farmer', 'farmers')} stopped SMS
+          </h2>
+          <p className="text-[13.5px] text-[#5B665E]">
+            They still see warnings in the app. A farmer starts SMS again by replying START or in Settings.
+          </p>
+          <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
+            {stopped.map((o) => (
+              <li key={o.id} className="py-3 flex items-start gap-3">
+                <UserX className="w-5 h-5 mt-0.5 text-[#17271D] flex-shrink-0" strokeWidth={1.5} />
+                <span className="text-[13.5px] text-[#5B665E]">
+                  <span className="block text-[14.5px] font-semibold text-[#17271D]">{o.name}</span>
+                  {o.sector} · {maskPhone(o.phone)}
+                  <span className="block">
+                    {o.via} on {o.since}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+/** The message with its blanks shown as words ("{sector}" -> a marked "sector"). */
+const TemplateText: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {text.split(/(\{\w+\})/).map((part, i) => {
+      const key = part.match(/^\{(\w+)\}$/)?.[1];
+      return key ? (
+        <span key={i} className="px-1.5 py-0.5 rounded-md bg-[#E4ECDB] font-semibold text-[#1F4A34]">
+          {TEMPLATE_BLANKS[key] ?? key}
+        </span>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      );
+    })}
+  </>
+);
+
+const LANGS = [
+  { id: 'rw' as const, label: 'Kinyarwanda' },
+  { id: 'en' as const, label: 'English' },
+];
+const CALL_HOURS = ['06:00–20:00', '07:00–19:00', '08:00–18:00'];
+const againLabel = (n: number) => (n === 0 ? 'Do not call again' : `Call ${n} more ${n === 1 ? 'time' : 'times'}`);
+
+const WordingTab: React.FC<AdminNotificationsViewProps> = ({ templates, voiceSettings, onSaveTemplate, onSaveVoiceSettings }) => {
+  const [lang, setLang] = useState<'rw' | 'en'>('rw');
+  const [editing, setEditing] = useState<MessageTemplate | null>(null);
+  const [voice, setVoice] = useState(voiceSettings);
+  useEffect(() => setVoice(voiceSettings), [voiceSettings]);
+
+  const changes = [
+    voice.enabled !== voiceSettings.enabled && (voice.enabled ? 'Farmers who chose calls are called' : 'Nobody is called'),
+    voice.voice !== voiceSettings.voice && `The message is read by a ${voice.voice.toLowerCase()}`,
+    voice.retries !== voiceSettings.retries && `If nobody answers: ${againLabel(voice.retries).toLowerCase()}`,
+    voice.callWindow !== voiceSettings.callWindow && `Calls are made ${voice.callWindow}`,
+  ].filter(Boolean) as string[];
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Notifications"
-        subtitle="SMS, voice and in-app messages · delivery is simulated in the prototype"
-        actions={
-          <button type="button" onClick={props.onOpenComposer} className={PRIMARY_BUTTON}>
-            <Plus className="w-3.5 h-3.5" />
-            <span>New broadcast</span>
-          </button>
-        }
-      />
-      <SegmentedTabs<NotifTab>
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'history', label: 'Message history', count: history.length },
-          { id: 'templates', label: 'Templates', count: props.templates.length },
-          { id: 'optouts', label: 'Opt-outs', count: optOuts.length },
-          { id: 'inbox', label: 'SMS inbox', count: SMS_REPLIES.length },
-          { id: 'scheduled', label: 'Scheduled', count: scheduled.length },
-        ]}
-      />
-      {tab === 'history' && <HistoryTab rows={history} />}
-      {tab === 'templates' && (
-        <TemplatesTab
-          templates={props.templates}
-          voiceSettings={props.voiceSettings}
-          onSaveTemplate={props.onSaveTemplate}
-          onSaveVoiceSettings={props.onSaveVoiceSettings}
-        />
-      )}
-      {tab === 'optouts' && <OptOutsTab optOuts={optOuts} />}
-      {tab === 'inbox' && <InboxTab />}
-      {tab === 'scheduled' && <ScheduledTab items={scheduled} />}
-    </div>
-  );
-};
+      <p className="p-4 rounded-xl bg-[#E4ECDB] text-[14px] text-[#17271D]">
+        In this prototype these choices are only saved. Warnings and messages still use the words typed when they are sent.
+      </p>
 
-// ---------------------------------------------------------------------------
-const HistoryTab: React.FC<{ rows: HistoryRow[] }> = ({ rows }) => {
-  const [kind, setKind] = useState('all');
-  const shown = rows.filter((r) => kind === 'all' || r.kind === kind);
-  const totals = shown.reduce(
-    (t, r) => ({ sms: t.sms + r.sms, voice: t.voice + r.voice, inApp: t.inApp + r.inApp, failed: t.failed + r.failed }),
-    { sms: 0, voice: 0, inApp: 0, failed: 0 }
-  );
-  const delivered = totals.sms + totals.voice + totals.inApp;
-  const channels = [
-    { label: 'SMS', value: totals.sms, icon: Smartphone },
-    { label: 'Voice', value: totals.voice, icon: PhoneCall },
-    { label: 'In-app', value: totals.inApp, icon: BellRing },
-  ];
-  const max = Math.max(1, ...channels.map((c) => c.value));
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-8 space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">All messages</h3>
-          <PillSelect
-            className="w-[220px]"
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: 'all', label: 'All types' },
-              { value: 'Warning', label: 'Warnings' },
-              { value: 'Broadcast', label: 'Sector broadcasts' },
-              { value: 'Meeting invitation', label: 'Meeting invitations' },
-            ]}
-          />
-        </div>
-        {shown.length === 0 ? (
-          <EmptyState icon={MessageSquare} text="No messages of this type." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
-              <thead>
-                <tr className="border-b border-[rgba(31,74,52,0.08)] text-[12px] text-[#5B665E]">
-                  <th className="py-2.5 pr-3 font-semibold">Date</th>
-                  <th className="py-2.5 px-3 font-semibold">Message</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">SMS</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Voice</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">In-app</th>
-                  <th className="py-2.5 pl-3 font-semibold text-right">Failed</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-                {shown.map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-2.5 pr-3 text-[#5B665E] whitespace-nowrap align-top">{r.when}</td>
-                    <td className="py-2.5 px-3">
-                      <NeutralChip tone="outline">{r.kind}</NeutralChip>
-                      <span className="block text-[#17271D] font-medium mt-1">{r.title}</span>
-                      <span className="block text-[11.5px] text-[#5B665E]">{r.audience}</span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-[#17271D] align-top">{r.sms}</td>
-                    <td className="py-2.5 px-3 text-right text-[#17271D] align-top">{r.voice}</td>
-                    <td className="py-2.5 px-3 text-right text-[#17271D] align-top">{r.inApp}</td>
-                    <td className="py-2.5 pl-3 text-right text-[#5B665E] align-top">{r.failed}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <section className="space-y-4" aria-labelledby="texts-title">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="texts-title" className="text-[19px] font-semibold text-[#17271D]">What the SMS says</h2>
+            <p className="text-[13.5px] text-[#5B665E]">The marked words are filled in for each farmer when the SMS is sent.</p>
           </div>
-        )}
-      </div>
-
-      <div className={`${CARD_CLASS} p-5 lg:col-span-4 space-y-4`}>
-        <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Delivery by channel</h3>
-          <p className="text-[12px] text-[#5B665E] tabular-nums">
-            {delivered.toLocaleString('en-US')} delivered · {totals.failed} failed
-          </p>
+          <div className="flex gap-2" role="group" aria-label="Language">
+            {LANGS.map((l) => (
+              <button key={l.id} type="button" aria-pressed={lang === l.id} onClick={() => setLang(l.id)} className={chipClass(lang === l.id)}>
+                {l.label}
+              </button>
+            ))}
+          </div>
         </div>
-        {channels.map((c) => {
-          const Icon = c.icon;
-          return (
-            <div key={c.label} className="space-y-1">
-              <div className="flex items-center justify-between text-[12.5px]">
-                <span className="flex items-center gap-1.5 text-[#17271D]">
-                  <Icon className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-                  {c.label}
-                </span>
-                <span className="font-semibold text-[#17271D] tabular-nums">
-                  {c.value.toLocaleString('en-US')} · {delivered > 0 ? Math.round((c.value / delivered) * 100) : 0}%
-                </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {templates.map((t) => (
+            <article key={t.id} className={`${CARD_CLASS} p-5 space-y-3`}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-[16px] font-semibold text-[#17271D]">{t.name}</h3>
+                <button type="button" onClick={() => setEditing(t)} aria-label={`Change ${t.name}`} className={SECONDARY_BUTTON}>
+                  <Pencil className="w-3.5 h-3.5" />
+                  Change
+                </button>
               </div>
-              <div className="w-full h-2 bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.08)]">
-                <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${(c.value / max) * 100}%` }} />
+              <p lang={lang} className="p-3.5 rounded-[16px] rounded-tl-none bg-[#F4F6EF] text-[14.5px] leading-7 text-[#17271D]">
+                <TemplateText text={t[lang]} />
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-4" aria-labelledby="calls-title">
+        <div>
+          <h2 id="calls-title" className="text-[19px] font-semibold text-[#17271D]">Calls for farmers who prefer to listen</h2>
+          <p className="text-[13.5px] text-[#5B665E]">The phone rings and the message is read aloud in Kinyarwanda.</p>
+        </div>
+        <UnsavedChangesBar changes={changes} onUndo={() => setVoice(voiceSettings)} onSave={() => onSaveVoiceSettings(voice, changes)} />
+        <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[15px] font-semibold text-[#17271D]">Call farmers who chose calls</span>
+            <Toggle checked={voice.enabled} onChange={(v) => setVoice((s) => ({ ...s, enabled: v }))} label="Call farmers who chose calls" />
+          </div>
+          {voice.enabled && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <PillSelect
+                  label="Who reads it?"
+                  value={voice.voice}
+                  onChange={(v) => setVoice((s) => ({ ...s, voice: v as VoiceSettings['voice'] }))}
+                  options={(['Female voice', 'Male voice'] as const).map((v) => ({ value: v, label: v }))}
+                />
+                <PillSelect
+                  label="If nobody answers"
+                  value={String(voice.retries)}
+                  onChange={(v) => setVoice((s) => ({ ...s, retries: Number(v) }))}
+                  options={[0, 1, 2, 3].map((n) => ({ value: String(n), label: againLabel(n) }))}
+                />
+                <PillSelect
+                  label="When may we call?"
+                  value={voice.callWindow}
+                  onChange={(v) => setVoice((s) => ({ ...s, callWindow: v }))}
+                  options={CALL_HOURS.map((v) => ({ value: v, label: v }))}
+                />
               </div>
-            </div>
-          );
-        })}
-        <p className="flex items-start gap-1.5 text-[12px] text-[#5B665E]">
-          <Info className="w-3.5 h-3.5 text-[#1F4A34] mt-0.5" strokeWidth={1.5} />
-          Totals follow the type filter. Warning counts come from each warning's delivery report.
-        </p>
-      </div>
+              <p className="text-[13.5px] text-[#5B665E]">High and Critical warnings call at any hour.</p>
+            </>
+          )}
+        </div>
+      </section>
+
+      <EditTextModal
+        template={editing}
+        onClose={() => setEditing(null)}
+        onSave={(t) => {
+          onSaveTemplate(t);
+          setEditing(null);
+        }}
+      />
     </div>
   );
 };
 
-// ---------------------------------------------------------------------------
-const CharCounter: React.FC<{ text: string }> = ({ text }) => {
-  const over = text.length > SMS_MAX_CHARS;
-  return (
-    <span className={`text-[11.5px] tabular-nums ${over ? 'text-[#17271D] font-semibold' : 'text-[#5B665E]'}`}>
-      {text.length}/{SMS_MAX_CHARS}
-      {over ? ' · sent as 2 SMS' : ''}
-    </span>
-  );
-};
+const blanksIn = (text: string) => Array.from(new Set(text.match(/\{\w+\}/g) ?? []));
 
-const TemplateCard: React.FC<{ template: MessageTemplate; onSave: (t: MessageTemplate) => void }> = ({
+const EditTextModal: React.FC<{ template: MessageTemplate | null; onClose: () => void; onSave: (t: MessageTemplate) => void }> = ({
   template,
+  onClose,
   onSave,
 }) => {
-  const [draft, setDraft] = useState(template);
+  const [draft, setDraft] = useState<MessageTemplate | null>(template);
   useEffect(() => setDraft(template), [template]);
-  const changed = draft.en !== template.en || draft.rw !== template.rw;
-  const field = (lang: 'en' | 'rw', label: string) => (
-    <label className="block">
-      <span className="flex items-center justify-between mb-1">
-        <span className="text-[12px] font-semibold text-[#17271D]">{label}</span>
-        <CharCounter text={draft[lang]} />
-      </span>
-      <textarea
-        value={draft[lang]}
-        onChange={(e) => setDraft((d) => ({ ...d, [lang]: e.target.value }))}
-        rows={3}
-        className="w-full p-3 rounded-[16px] bg-white border border-[rgba(31,74,52,0.18)] text-[12.5px] text-[#17271D] focus:outline-none focus:border-[#1F4A34] resize-none"
-      />
-    </label>
-  );
+  if (!template || !draft) return null;
+
+  // Every blank must stay in both languages, otherwise part of the message is lost for some farmers
+  const problems = LANGS.flatMap((l) => {
+    const now = blanksIn(draft[l.id]);
+    const before = blanksIn(template[l.id]);
+    const lost = before.filter((b) => !now.includes(b));
+    const unknown = now.filter((b) => !before.includes(b));
+    return [
+      draft[l.id].trim() === '' && `${l.label}: write a message`,
+      draft[l.id].trim() !== '' && lost.length > 0 && `${l.label}: put back ${lost.join(', ')}`,
+      unknown.length > 0 && `${l.label}: ${unknown.join(', ')} cannot be filled in`,
+    ].filter(Boolean) as string[];
+  });
+  const isChanged = draft.en !== template.en || draft.rw !== template.rw;
+
   return (
-    <div className={`${CARD_CLASS} p-5 space-y-3`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-[15px] font-semibold text-[#17271D]">{template.name}</h3>
-          <NeutralChip tone="outline">{template.kind}</NeutralChip>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" disabled={!changed} onClick={() => setDraft(template)} className={SECONDARY_BUTTON}>
-            Discard
+    <CoopModal
+      isOpen
+      onClose={onClose}
+      title={`Change: ${template.name}`}
+      subtitle="Keep the words in {braces}: they are filled in for each farmer."
+      icon={MessageSquare}
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
+            Cancel
           </button>
-          <button type="button" disabled={!changed} onClick={() => onSave(draft)} className={PRIMARY_BUTTON}>
+          <button type="button" disabled={!isChanged || problems.length > 0} onClick={() => onSave(draft)} className={PRIMARY_BUTTON}>
             Save
           </button>
+        </>
+      }
+    >
+      {LANGS.map((l) => (
+        <label key={l.id} className="block">
+          <span className="flex items-center justify-between mb-1.5 text-[13px]">
+            <span className="font-semibold text-[#17271D]">{l.label}</span>
+            <span className="text-[#5B665E] tabular-nums">
+              {draft[l.id].length} letters{draft[l.id].length > SMS_MAX_CHARS ? `, over ${SMS_MAX_CHARS}: sent as 2 SMS` : ''}
+            </span>
+          </span>
+          <textarea
+            lang={l.id}
+            value={draft[l.id]}
+            onChange={(e) => setDraft((d) => (d ? { ...d, [l.id]: e.target.value } : d))}
+            rows={4}
+            className="w-full p-3.5 rounded-[16px] bg-white border border-[rgba(31,74,52,0.18)] text-[14px] text-[#17271D] focus:outline-none focus:border-[#1F4A34] focus:ring-1 focus:ring-[#1F4A34] resize-none"
+          />
+        </label>
+      ))}
+      {problems.length > 0 && (
+        <div role="alert" className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D]">
+          {problems.map((p) => (
+            <span key={p} className="block">{p}</span>
+          ))}
         </div>
-      </div>
-      {field('rw', 'Kinyarwanda')}
-      {field('en', 'English')}
-      <p className="text-[12px] text-[#5B665E]">Words in {'{braces}'} are filled in when the message is sent.</p>
-    </div>
+      )}
+    </CoopModal>
   );
 };
-
-const TemplatesTab: React.FC<{
-  templates: MessageTemplate[];
-  voiceSettings: VoiceSettings;
-  onSaveTemplate: (t: MessageTemplate) => void;
-  onSaveVoiceSettings: (v: VoiceSettings) => void;
-}> = ({ templates, voiceSettings, onSaveTemplate, onSaveVoiceSettings }) => {
-  const [voice, setVoice] = useState(voiceSettings);
-  useEffect(() => setVoice(voiceSettings), [voiceSettings]);
-  const voiceChanged = JSON.stringify(voice) !== JSON.stringify(voiceSettings);
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="lg:col-span-8 grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {templates.map((t) => (
-          <TemplateCard key={t.id} template={t} onSave={onSaveTemplate} />
-        ))}
-      </div>
-      <div className={`${CARD_CLASS} p-5 lg:col-span-4 space-y-4`}>
-        <div className="flex items-center gap-2 pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <PhoneCall className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Voice messages</h3>
-        </div>
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="block text-[13px] font-medium text-[#17271D]">Call farmers who choose voice</span>
-            <span className="block text-[12px] text-[#5B665E]">The message is read in Kinyarwanda.</span>
-          </div>
-          <Toggle checked={voice.enabled} onChange={(v) => setVoice((s) => ({ ...s, enabled: v }))} label="Voice calls" />
-        </div>
-        <PillSelect label="Voice" value={voice.voice} onChange={(v) => setVoice((s) => ({ ...s, voice: v as VoiceSettings['voice'] }))} options={['Female voice', 'Male voice'].map((v) => ({ value: v, label: v }))} />
-        <PillSelect label="Call again if no answer" value={String(voice.retries)} onChange={(v) => setVoice((s) => ({ ...s, retries: Number(v) }))} options={[0, 1, 2, 3].map((n) => ({ value: String(n), label: n === 0 ? 'Do not call again' : `${n} more ${n === 1 ? 'time' : 'times'}` }))} />
-        <PillSelect label="Call hours" value={voice.callWindow} onChange={(v) => setVoice((s) => ({ ...s, callWindow: v }))} options={['06:00–20:00', '07:00–19:00', '08:00–18:00'].map((v) => ({ value: v, label: v, hint: 'Warnings of High or Critical level call at any hour' }))} />
-        <div className="flex justify-end gap-2">
-          <button type="button" disabled={!voiceChanged} onClick={() => setVoice(voiceSettings)} className={SECONDARY_BUTTON}>
-            Discard
-          </button>
-          <button type="button" disabled={!voiceChanged} onClick={() => onSaveVoiceSettings(voice)} className={PRIMARY_BUTTON}>
-            Save voice settings
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------------------
-const OptOutsTab: React.FC<{ optOuts: typeof SEEDED_SMS_OPT_OUTS }> = ({ optOuts }) => (
-  <div className={`${CARD_CLASS} p-5 md:p-6 space-y-3`}>
-    <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-      <h3 className="text-[16px] font-semibold text-[#17271D]">Farmers who stopped SMS</h3>
-      <p className="text-[12px] text-[#5B665E]">They still see warnings in the app. Reply START or switch SMS on in Settings to rejoin.</p>
-    </div>
-    {optOuts.length === 0 ? (
-      <EmptyState icon={UserX} text="Nobody has stopped SMS." />
-    ) : (
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
-          <thead>
-            <tr className="border-b border-[rgba(31,74,52,0.08)] text-[12px] text-[#5B665E]">
-              <th className="py-2.5 pr-3 font-semibold">Farmer</th>
-              <th className="py-2.5 px-3 font-semibold">Sector</th>
-              <th className="py-2.5 px-3 font-semibold">Since</th>
-              <th className="py-2.5 pl-3 font-semibold">How</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-            {optOuts.map((o) => (
-              <tr key={o.id}>
-                <td className="py-2.5 pr-3">
-                  <span className="block font-semibold text-[#17271D]">{o.name}</span>
-                  <span className="block text-[11.5px] text-[#5B665E]">{maskPhone(o.phone)}</span>
-                </td>
-                <td className="py-2.5 px-3 text-[#17271D]">{o.sector}</td>
-                <td className="py-2.5 px-3 text-[#17271D]">{o.since}</td>
-                <td className="py-2.5 pl-3 text-[#5B665E]">{o.via}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </div>
-);
-
-// ---------------------------------------------------------------------------
-const MEANING_ICON = { Acknowledged: Check, Question: HelpCircle, 'Stop SMS': UserX };
-
-const InboxTab: React.FC = () => {
-  const counts = (['Acknowledged', 'Question', 'Stop SMS'] as const).map((m) => ({
-    m,
-    n: SMS_REPLIES.filter((r) => r.meaning === m).length,
-  }));
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-8 space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Replies today</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {counts.map((c) => (
-              <NeutralChip key={c.m} tone="outline">
-                {c.m} {c.n}
-              </NeutralChip>
-            ))}
-          </div>
-        </div>
-        <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-          {[...SMS_REPLIES].sort((a, b) => dmKey(b.at) - dmKey(a.at)).map((r) => {
-            const Icon = MEANING_ICON[r.meaning];
-            return (
-              <div key={r.id} className="py-3 flex items-start gap-3">
-                <IconCircle icon={Icon} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-[#17271D]">{r.fromName}</span>
-                    <span className="text-[12px] text-[#5B665E] tabular-nums">{r.at}</span>
-                  </div>
-                  <span className="block text-[13px] text-[#17271D]">“{r.text}”</span>
-                  <span className="block text-[12px] text-[#5B665E]">
-                    {maskPhone(r.phone)} · {r.meaning} · {r.relatedTo}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <div className={`${CARD_CLASS} p-5 lg:col-span-4 space-y-3`}>
-        <div className="flex items-center gap-2">
-          <Inbox className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-          <h3 className="text-[16px] font-semibold text-[#17271D]">How replies are recorded</h3>
-        </div>
-        {[
-          ['1', 'Counts as "acknowledged" for the latest warning sent to that phone. Officers and cooperative leaders see it in the acknowledgement counts.'],
-          ['STOP', 'Stops SMS for that farmer. They move to the opt-out list and still see warnings in the app.'],
-          ['Any other text', 'Goes to the officer for the farmer\'s sector as a question.'],
-        ].map(([k, v]) => (
-          <div key={k} className="p-3 rounded-xl bg-[#F4F6EF]/60 border border-[rgba(31,74,52,0.06)]">
-            <span className="block text-[13px] font-semibold text-[#17271D]">{k}</span>
-            <span className="block text-[12px] text-[#5B665E]">{v}</span>
-          </div>
-        ))}
-        <p className="text-[12px] text-[#5B665E]">Replies are simulated in the prototype.</p>
-      </div>
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------------------
-const ScheduledTab: React.FC<{ items: { id: string; at: string; title: string; audience: string; channel: string }[] }> = ({
-  items,
-}) => (
-  <div className={`${CARD_CLASS} p-5 md:p-6 space-y-3`}>
-    <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-      <h3 className="text-[16px] font-semibold text-[#17271D]">Waiting to be sent</h3>
-      <p className="text-[12px] text-[#5B665E]">Meeting reminders go out at 18:00 the day before.</p>
-    </div>
-    {items.length === 0 ? (
-      <EmptyState icon={CalendarClock} text="Nothing is scheduled." />
-    ) : (
-      <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-        {items.map((s) => (
-          <div key={s.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <IconCircle icon={CalendarClock} />
-              <div>
-                <span className="block text-[13px] font-semibold text-[#17271D]">{s.title}</span>
-                <span className="block text-[12px] text-[#5B665E]">{s.audience}</span>
-              </div>
-            </div>
-            <div className="text-right">
-              <span className="block text-[13px] text-[#17271D] tabular-nums">{s.at}</span>
-              <NeutralChip tone="outline">{s.channel}</NeutralChip>
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
-  </div>
-);

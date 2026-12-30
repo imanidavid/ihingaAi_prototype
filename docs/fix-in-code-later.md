@@ -19,7 +19,7 @@ Found during Task A (07/10/2026):
 
 Found during Task 1 (08/10/2026):
 - [ ] Farmer warning drawer [Acknowledge warning] is local state only; it does not set `acknowledged` on Jean-Baptiste's member record, so cooperative acknowledgement counts do not move. Wire it when fixing the acknowledgement item above.
-- [ ] Meeting SMS invitations are a flag on the meeting (`smsInvite`); they are not added to the message history. Task 5 (Notifications) should list them with the other messages.
+- [ ] Meeting SMS invitations are a flag on the meeting (`smsInvite`): Notifications lists them with the number invited, but when they were sent and whether they arrived is not recorded.
 - [ ] Farmer bell shows a cooperative message's English text as the subtitle; the drawer shows Kinyarwanda first. Decide one order for both.
 - [ ] Kinyarwanda strings added in Task 1 (training share messages in `TRAINING_MATERIALS`) need the owner's review.
 - [x] `farmerMyReports` matched reports on the full name, so officer feedback never reached the farmer bell — fixed (matches `reportNameOf()` + sector).
@@ -115,3 +115,5 @@ Found during the admin dashboard (30/12/2026):
 - [ ] The administrator's bell lists only access requests; the dashboard also counts sign-in alerts and late data sources (bell 2, dashboard 4).
 - [ ] Observations › To review shows the first report without the officer tapping it; that view is not recorded as "Opened farmer report" (only a tap, Verify or Ask for more is).
 - [ ] On a phone-width browser (375 px) the desktop sidebar stays full width, so every page of the desktop shell is squeezed to about 155 px and scrolls sideways. Staff roles are specified as desktop; farmers have the phone view. A menu button that hides the sidebar on small screens would fix all roles at once.
+- [ ] SMS templates and call settings (Notifications › Wording and calls) are saved only: the warning form and the message composer do not use them yet. The page says so.
+- [ ] A new farmer question by SMS shows on the officer's Messages page but not in the officer's bell or dashboard.

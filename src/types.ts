@@ -836,6 +836,7 @@ export interface SmsReply {
   fromName: string;
   phone: string;
   text: string;
+  sector: string;
   meaning: 'Acknowledged' | 'Question' | 'Stop SMS';
   relatedTo: string;
 }

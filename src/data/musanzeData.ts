@@ -3611,7 +3611,7 @@ export const AUDIT_KINDS: { id: AuditKind; label: string; about: string; match: 
   { id: 'sign_ins', label: 'Sign-ins', about: 'Who signed in or signed up.', match: /^Signed |sign-in alert/ },
   { id: 'farmer_data', label: 'Farmer reports', about: "Who opened, confirmed or rejected a farmer's report.", match: /report$/ },
   { id: 'files', label: 'Downloads and uploads', about: 'Files taken out of the system or put into it.', match: /^(Exported|Uploaded|Imported)/ },
-  { id: 'warnings', label: 'Warnings and advice', about: 'What was sent to farmers, and the rules behind it.', match: /warning|risk type|threshold|message|advice|plan-ahead|lesson|told in person/ },
+  { id: 'warnings', label: 'Warnings and advice', about: 'What was sent to farmers, and the rules behind it.', match: /warning|risk type|threshold|question|message|advice|plan-ahead|lesson|told in person/ },
   { id: 'people', label: 'People and access', about: 'Who was let in, changed or suspended.', match: /access|user|invitation|role|permissions|request|profile|register/ },
   { id: 'system', label: 'Settings and other', about: 'Settings, data processing, meetings and bookings.', match: /.*/ },
 ];
@@ -3970,24 +3970,73 @@ export const INITIAL_VOICE_SETTINGS: VoiceSettings = {
 /** Farmers who replied STOP before the demo (Jean-Baptiste joins when he stops SMS in Settings). */
 export const SEEDED_SMS_OPT_OUTS: SmsOptOut[] = [
   { id: 'opt-1', name: 'Theogene Bagirishya', phone: '+250 783 220 194', sector: 'Muhoza', since: '14/09/2026', via: 'Replied STOP' },
-  { id: 'opt-2', name: 'Valens Munyaneza', phone: '+250 785 607 332', sector: 'Busogo', since: '19/09/2026', via: 'Replied STOP' },
   { id: 'opt-3', name: 'Speciose Nyiraharerimana', phone: '+250 782 941 058', sector: 'Kinigi', since: '23/09/2026', via: 'Asked the officer' },
 ];
 
 /** Two-way SMS: replies received today. "1" = acknowledged. */
 export const SMS_REPLIES: SmsReply[] = [
-  { id: 'sms-1', at: '28/09/2026 13:44', fromName: 'Jean-Baptiste Ndayisaba', phone: '+250 788 000 012', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
-  { id: 'sms-2', at: '28/09/2026 13:47', fromName: 'Odette Mukeshimana', phone: '+250 781 240 417', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
-  { id: 'sms-3', at: '28/09/2026 13:52', fromName: 'Marie Uwase', phone: '+250 785 410 233', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
-  { id: 'sms-4', at: '28/09/2026 13:09', fromName: 'Eric Habyarimana', phone: '+250 784 318 650', text: 'Can I spray on Wednesday morning?', meaning: 'Question', relatedTo: 'Late Blight Threat' },
-  { id: 'sms-5', at: '28/09/2026 13:21', fromName: 'Josiane Uwamariya', phone: '+250 786 113 902', text: '1', meaning: 'Acknowledged', relatedTo: 'Late Blight Threat' },
-  { id: 'sms-6', at: '28/09/2026 13:58', fromName: 'Valens Munyaneza', phone: '+250 785 607 332', text: 'STOP', meaning: 'Stop SMS', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-1', at: '28/09/2026 13:44', fromName: 'Jean-Baptiste Ndayisaba', phone: '+250 788 000 012', sector: 'Kinigi', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-2', at: '28/09/2026 13:47', fromName: 'Odette Mukeshimana', phone: '+250 781 240 417', sector: 'Kinigi', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-3', at: '28/09/2026 13:52', fromName: 'Marie Uwase', phone: '+250 785 410 233', sector: 'Busogo', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-4', at: '28/09/2026 13:09', fromName: 'Eric Habyarimana', phone: '+250 784 318 650', sector: 'Muhoza', text: 'Can I spray on Wednesday morning?', meaning: 'Question', relatedTo: 'Late Blight Threat' },
+  { id: 'sms-5', at: '28/09/2026 13:21', fromName: 'Josiane Uwamariya', phone: '+250 786 113 902', sector: 'Muhoza', text: '1', meaning: 'Acknowledged', relatedTo: 'Late Blight Threat' },
+  { id: 'sms-6', at: '28/09/2026 13:58', fromName: 'Valens Munyaneza', phone: '+250 785 607 332', sector: 'Busogo', text: 'STOP', meaning: 'Stop SMS', relatedTo: 'Heavy Rain Influx' },
 ];
 
-/** Messages queued for later (meeting reminders are added from the meetings store). */
+/** Everyone who stopped SMS: before the demo, plus each STOP reply. */
+export const SMS_OPT_OUTS: SmsOptOut[] = [
+  ...SMS_REPLIES.filter((r) => r.meaning === 'Stop SMS').map((r) => ({
+    id: `opt-${r.id}`,
+    name: r.fromName,
+    phone: r.phone,
+    sector: r.sector,
+    since: r.at.slice(0, 10),
+    via: 'Replied STOP',
+  })),
+  ...SEEDED_SMS_OPT_OUTS,
+];
+
+/** Audit action recorded when an officer has answered a farmer's SMS question. */
+export const SMS_QUESTION_ANSWERED = "Answered a farmer's question";
+export const smsQuestionTarget = (r: SmsReply) => `${r.fromName}: ${r.text}`;
+
+/** Questions farmers sent by SMS, each with the event that closed it (officer Messages, admin Notifications). */
+export function computeSmsQuestions(events: AuditEvent[]): { reply: SmsReply; answered?: AuditEvent }[] {
+  return SMS_REPLIES.filter((r) => r.meaning === 'Question').map((reply) => ({
+    reply,
+    answered: events.find((e) => e.action === SMS_QUESTION_ANSWERED && e.target === smsQuestionTarget(reply)),
+  }));
+}
+
+/** What a farmer can answer to any SMS. */
+export const SMS_REPLY_CODES = [
+  { code: '1', means: 'I got the warning' },
+  { code: '2', means: 'Please call me' },
+  { code: 'STOP', means: 'No more SMS' },
+  { code: 'Any other words', means: 'A question for the officer' },
+];
+
+/** The blanks in a message text, in words. */
+export const TEMPLATE_BLANKS: Record<string, string> = {
+  level: 'risk level',
+  sector: 'sector',
+  hazard: 'danger',
+  time: 'time',
+  action: 'what to do',
+  crop: 'crop',
+  advice: 'advice',
+  reason: 'reason',
+  cooperative: 'cooperative',
+  message: 'message',
+  title: 'meeting name',
+  day: 'day',
+  place: 'place',
+};
+
+/** Reminders queued for a warning; they are only sent while that warning is active (meeting reminders come from the meetings). */
 export const SCHEDULED_MESSAGES = [
-  { id: 'sch-1', at: '29/09/2026 06:00', title: 'Reminder: heavy rain until 14:00 today', audience: 'Kinigi, Busogo, Remera · 1,640 farmers', channel: 'SMS + voice' },
-  { id: 'sch-2', at: '29/09/2026 14:30', title: 'Spray window is open (potato growers)', audience: 'Kinigi, Muhoza potato growers · 690 farmers', channel: 'SMS' },
+  { id: 'sch-1', at: '29/09/2026 06:00', title: 'Reminder: heavy rain until 14:00 today', warningId: 'alert-rain', channel: 'SMS and calls' },
+  { id: 'sch-2', at: '29/09/2026 14:30', title: 'You can spray potatoes now', warningId: 'alert-blight', channel: 'SMS' },
 ];
 
 // =========================================================================

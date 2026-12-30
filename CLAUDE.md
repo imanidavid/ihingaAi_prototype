@@ -78,7 +78,7 @@ actions: "Uploaded station readings", "Uploaded rain forecast". `SECTOR_BASE_FOR
   `INITIAL_ROLE_PERMISSIONS`, `INITIAL_AUDIT_EVENTS`, `INITIAL_LOGIN_ATTEMPTS`,
   `INITIAL_SECURITY_SETTINGS`, `INITIAL_DATA_SOURCES`, `INITIAL_PROCESSING_RUNS`,
   `INITIAL_PROCESSING_SETTINGS`, `PROCESSING_STAGES`, `simulateProcessingRun`, `INITIAL_MESSAGE_TEMPLATES`,
-  `INITIAL_VOICE_SETTINGS`, `SEEDED_SMS_OPT_OUTS`, `SMS_REPLIES`, `SCHEDULED_MESSAGES`,
+  `INITIAL_VOICE_SETTINGS`, `SMS_OPT_OUTS`, `SMS_REPLIES`, `SCHEDULED_MESSAGES`,
   `SAMPLE_RAIN_GAUGE_CSV` / `parseRainGaugeCsv`, `computeSignInAnomalies`.
 
 Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a component.
@@ -236,7 +236,7 @@ Task 2 (admin) added: the administrator role and shell, Users & access (Users ·
 requests · Permission matrix · Bulk import), and one role naming (`'cooperative_leader'` is
 gone). Tasks 3–5 followed in the same branch: `AdminSecurityView` (Audit log · Login
 activity · Data access · Security settings), `AdminDataSourcesView`, `AdminProcessingView`,
-`AdminNotificationsView` (Message history · Templates · Opt-outs · SMS inbox · Scheduled).
+`AdminNotificationsView` (Messages · From farmers · Wording and calls).
 `auditEvents` records sign-ins, warnings, report decisions and opens, exports, messages,
 meetings, bookings and every admin action. Security settings are live: the two-step roles,
 lock-after-N-failures and the inactivity timeouts drive sign-in and the session timer.
@@ -362,6 +362,12 @@ Data processing (30/12/2026): when the forecast was last updated, the seven step
 found, earlier updates, and the cleaning rules as questions. Updates started by hand come from
 `simulateProcessingRun`; each `ProcessingRun` stores the `rules` it used, and "Redo today's data" shows only
 when the saved rules differ from those. `UnsavedChangesBar` is shared with Safety rules.
+
+Notifications (30/12/2026): Messages (already sent, going out next) · From farmers (SMS questions, confirmations,
+who stopped SMS) · Wording and calls (saved only). SMS questions come from `computeSmsQuestions(auditEvents)`: the
+officer answers on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
+(STOP replies + seeded). `SCHEDULED_MESSAGES` belong to a warning and show only while it is active. The
+`message_members` permission hides New message for admin and officer.
 
 Admin dashboard (30/12/2026) answers "What needs me today?": open sign-in alerts
 (`computeOpenSignInAlerts`: closed by suspending the account or by the audit event

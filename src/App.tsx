@@ -161,6 +161,9 @@ import {
   INITIAL_DATA_SOURCES,
   INITIAL_PROCESSING_RUNS,
   INITIAL_PROCESSING_SETTINGS,
+  SMS_QUESTION_ANSWERED,
+  computeSmsQuestions,
+  smsQuestionTarget,
   simulateProcessingRun,
   INITIAL_MESSAGE_TEMPLATES,
   INITIAL_VOICE_SETTINGS,
@@ -1502,6 +1505,8 @@ export default function App() {
     showToast(`${eq?.name} booked · ${formatDayShort(booking.date)} ${booking.slot}`);
   };
 
+  const smsQuestions = useMemo(() => computeSmsQuestions(auditEvents), [auditEvents]);
+
   const openComposer = (prefill: { audience?: string; en?: string; rw?: string }) => {
     setMessageComposerPrefill(prefill);
     setIsMessageComposerOpen(true);
@@ -1660,9 +1665,9 @@ export default function App() {
     showToast(`${template.name} template saved`);
   };
 
-  const handleSaveVoiceSettings = (next: VoiceSettings) => {
+  const handleSaveVoiceSettings = (next: VoiceSettings, changes: string[]) => {
     setVoiceSettings(next);
-    logAudit('Saved voice settings', next.enabled ? `${next.voice} · ${next.callWindow}` : 'Voice calls off');
+    logAudit('Saved voice settings', changes.join(' · '));
     showToast('Voice settings saved');
   };
 
@@ -2126,7 +2131,9 @@ export default function App() {
                 voiceSettings={voiceSettings}
                 onSaveTemplate={handleSaveTemplate}
                 onSaveVoiceSettings={handleSaveVoiceSettings}
-                onOpenComposer={() => openComposer({ audience: 'All sectors' })}
+                onOpenComposer={rolePermissions[role].includes('message_members') ? () => openComposer({ audience: 'All sectors' }) : undefined}
+                questions={smsQuestions}
+                officers={accounts.filter((a) => a.role === 'officer' && a.status === 'active')}
               />
             )}
 
@@ -2355,7 +2362,12 @@ export default function App() {
             {currentView === 'messages' && (
               <OfficerMessagesView
                 messages={messages}
-                onOpenMessageComposer={() => openComposer({ audience: 'All sectors' })}
+                onOpenMessageComposer={rolePermissions[role].includes('message_members') ? () => openComposer({ audience: 'All sectors' }) : undefined}
+                questions={smsQuestions}
+                onQuestionAnswered={(reply) => {
+                  logAudit(SMS_QUESTION_ANSWERED, smsQuestionTarget(reply));
+                  showToast(`Question from ${reply.fromName} is answered`);
+                }}
                 onSelectMessage={(msg) => {
                   setDrawerContent({ type: 'coop_message', data: msg });
                 }}
