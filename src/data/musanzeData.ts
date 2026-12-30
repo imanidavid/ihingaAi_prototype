@@ -2742,6 +2742,14 @@ export function daysBeforeNow(dmy: string): number {
   return Math.round((startOfToday.getTime() - parseDMY(dmy).getTime()) / 86400000);
 }
 
+/** "today", "tomorrow", "in 3 days" — for a day to come, computed from NOW. */
+export function formatDaysAhead(dmy: string): string {
+  const days = -daysBeforeNow(dmy);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return `in ${days} days`;
+}
+
 /** "Today", "Yesterday", "5 days ago" — computed from NOW. */
 export function formatDaysAgo(dmy: string): string {
   const days = daysBeforeNow(dmy);

@@ -1503,9 +1503,18 @@ export default function App() {
     const invited = meetingInviteeCount(meeting, coopMembers);
     showToast(
       meeting.smsInvite
-        ? `Meeting scheduled · SMS invitation to ${invited} members`
-        : `Meeting scheduled for ${invited} members`
+        ? `Meeting planned · SMS invitation to ${invited} members`
+        : `Meeting planned for ${invited} members`
     );
+  };
+
+  const handleCancelMeeting = (meetingId: string) => {
+    const meeting = meetings.find((m) => m.id === meetingId);
+    if (!meeting) return;
+    setMeetings((prev) => prev.filter((m) => m.id !== meetingId));
+    logAudit('Cancelled meeting', `${meeting.title} · ${meeting.date}`);
+    const invited = meetingInviteeCount(meeting, coopMembers);
+    showToast(meeting.smsInvite ? `Meeting cancelled · SMS to ${invited} members` : 'Meeting cancelled');
   };
 
   const handleBookEquipment = (booking: EquipmentBooking) => {
@@ -2381,6 +2390,7 @@ export default function App() {
                 members={coopMembers}
                 groupRecords={coopGroupRecords}
                 onScheduleMeeting={() => setIsScheduleMeetingOpen(true)}
+                onCancelMeeting={handleCancelMeeting}
               />
             )}
 

@@ -191,7 +191,7 @@ sign-up and Settings.
 
 Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
 `CooperativeMembersView` (Members · Groups · How we are doing · Other cooperatives, sub-parts in
-`src/components/coop/`), `CooperativeMeetingsView` (shared calendar + upcoming list) and
+`src/components/coop/`), `CooperativeMeetingsView` (list of what is coming + calendar) and
 `CooperativeTrainingView` (Materials · Shared equipment). Meetings show on the farmer's
 `CropCalendarView` under "Cooperative events" and in the farmer bell (type `meeting`).
 
@@ -336,7 +336,10 @@ the page and the next meeting. Her warning bell opens this dashboard, never the 
 Groups · How we are doing · Other cooperatives. The hero names who has gone quiet (`isQuietMember`, `QUIET_MEMBER_DAYS`)
 and the group most of them are in; each row has one Open button (`MemberModal`: warnings, role, remove); group cards show
 lead, quiet members and the members' reports by type, and "See members" filters the list. There is no group drawer. Who
-has not confirmed a warning is only on the dashboard. The leader's menu has
+has not confirmed a warning is only on the dashboard. Meetings (30/12/2026): the hero names the next
+meeting; one list of days to come (meetings, crop dates, sprayer bookings) beside a five-week calendar from this week,
+where a tap on a day filters the list. She plans a meeting and can cancel one (`handleCancelMeeting`, audit "Cancelled
+meeting"), which also takes it off the farmer's season plan and bell. Sprayers are booked under Training. The leader's menu has
 no Risk forecast or Early warnings pages. A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
 is gone.
 
