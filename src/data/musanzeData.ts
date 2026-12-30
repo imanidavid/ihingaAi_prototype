@@ -858,6 +858,15 @@ export function alertImage(w: Pick<WarningItem, 'crops'>): string {
   return crop ? CROP_IMAGES[crop] : farmlandImg;
 }
 
+/** A lesson's photo until its own picture is added: the crop it names, else terraces or farmland. */
+export function lessonImage(m: Pick<TrainingMaterial, 'title' | 'summary'>): string {
+  const text = `${m.title} ${m.summary}`.toLowerCase();
+  if (/potato|blight/.test(text)) return potatoImg;
+  if (/bean/.test(text)) return beansImg;
+  if (/maize/.test(text)) return maizeImg;
+  return /terrace|drain|soil/.test(text) ? heroImg : farmlandImg;
+}
+
 // =========================================================================
 // PLAN AHEAD (store field `planAheadItems`) — written by the agricultural officer
 // (Warnings → Plan ahead). A farmer sees an item when it is for "All crops" or a crop they grow.
@@ -3297,6 +3306,27 @@ export function isSlotInPast(date: string, slot: string): boolean {
   return parseDMY(date, slotStart(slot)).getTime() < NOW_DATE.getTime();
 }
 
+/** Is it still raining when this slot starts? Spray would wash off before the spray window opens. */
+export function isSlotInRain(date: string, slot: string): boolean {
+  const opens = COOP_CROP_WINDOWS.find((w) => w.id === 'cw-spray-window');
+  return !!opens && parseDMY(date, slotStart(slot)).getTime() < parseDMY(opens.date, opens.time).getTime();
+}
+
+/** The first dry slot in `dates` with a free sprayer, and the sprayers that are free then. */
+export function firstFreeDrySlot(
+  bookings: EquipmentBooking[],
+  dates: string[]
+): { date: string; slot: string; free: CoopEquipment[] } | undefined {
+  for (const date of dates) {
+    for (const slot of BOOKING_SLOTS) {
+      if (isSlotInPast(date, slot) || isSlotInRain(date, slot)) continue;
+      const free = COOP_EQUIPMENT.filter((e) => !findBookingConflict(bookings, e.id, date, slot));
+      if (free.length > 0) return { date, slot, free };
+    }
+  }
+  return undefined;
+}
+
 export function bookedForLabel(
   booking: EquipmentBooking,
   members: CoopMember[],
@@ -3395,16 +3425,6 @@ export const INITIAL_TRAINING_MATERIALS: TrainingMaterial[] = [
 export const INITIAL_TRAINING_SHARES: TrainingShare[] = [
   { id: 'share-1', materialId: 'tm-late-blight', audience: ['grp-kinigi'], sharedOn: '27/09/2026' },
 ];
-
-/** The message the leader sends when sharing a lesson. */
-export function trainingShareText(m: TrainingMaterial): { en: string; rw: string } {
-  const verb = m.format === 'Audio' ? 'Listen to' : m.format === 'Video' ? 'Watch' : 'Read';
-  const verbRw = m.format === 'Audio' ? 'Umva' : m.format === 'Video' ? 'Reba' : 'Soma';
-  return {
-    en: `Training: ${verb.toLowerCase()} "${m.title}" (${m.length}) in IHINGA AI → Recommendations.`,
-    rw: `Amahugurwa: ${verbRw.toLowerCase()} "${m.title}" (${m.length}) muri IHINGA AI.`,
-  };
-}
 
 /** Lessons shared with a group (or all), newest share first, each lesson once. */
 export function lessonsForGroup(

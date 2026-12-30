@@ -192,7 +192,7 @@ sign-up and Settings.
 Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
 `CooperativeMembersView` (Members · Groups · How we are doing · Other cooperatives, sub-parts in
 `src/components/coop/`), `CooperativeMeetingsView` (list of what is coming + calendar) and
-`CooperativeTrainingView` (Materials · Shared equipment). Meetings show on the farmer's
+`CooperativeTrainingView` (book a sprayer + lessons). Meetings show on the farmer's
 `CropCalendarView` under "Cooperative events" and in the farmer bell (type `meeting`).
 
 ## Key data (must stay consistent everywhere)
@@ -339,18 +339,21 @@ lead, quiet members and the members' reports by type, and "See members" filters 
 has not confirmed a warning is only on the dashboard. Meetings (30/12/2026): the hero names the next
 meeting; one list of days to come (meetings, crop dates, sprayer bookings) beside a five-week calendar from this week,
 where a tap on a day filters the list. She plans a meeting and can cancel one (`handleCancelMeeting`, audit "Cancelled
-meeting"), which also takes it off the farmer's season plan and bell. Sprayers are booked under Training. The leader's menu has
+meeting"), which also takes it off the farmer's season plan and bell. Sprayers are booked under Sprayers & training. The leader's menu has
 no Risk forecast or Early warnings pages. A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
 is gone.
 
 Training (13/10/2026): the agricultural officer writes lessons (sidebar Training →
 `OfficerTrainingView`: title, format Guide · Audio · Video, language, length, one-line summary,
-steps one per line) in `trainingMaterials`. The cooperative leader shares a lesson from Training →
-Lessons; it opens the message composer (`trainingShareText`) and sending records a
-`trainingShares` entry for the chosen groups. A farmer whose group received a lesson gets a bell
+steps one per line) in `trainingMaterials`. The officer also
+publishes it (all farmers or one sector), which records a `trainingShares` entry; the leader reads lessons and sees which
+of her groups have them, but does not send them. A farmer whose group received a lesson gets a bell
 item ("New lesson") and a "Learn" row in Recommendations (`lessonsForGroup`); `LessonModal`
 shows the steps. Audio and video files are planned media; until then the steps are their script.
 `TRAINING_MATERIALS` is gone.
+Sprayers & training (30/12/2026, `CooperativeTrainingView`): the hero names the next sprayer that is free after the rain
+(`firstFreeDrySlot`, `isSlotInRain`), one table per day where a tap on a free time books it and a booking can be cancelled
+(audit "Cancelled sprayer booking"), then the lessons. A lesson without its own picture shows `lessonImage`.
 
 Risk forecast (13/10/2026, reworked 17/12/2026): farmers get `FarmerRiskForecastView` (weather in plain
 words + their crops). Officers and researchers get `RiskForecastView`: a hero answering "which sectors

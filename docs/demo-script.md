@@ -36,9 +36,10 @@ Roles can be shown in one tab (floating switcher) or in several tabs side by sid
 11. As Cooperative leader: Dashboard → "Farmers who want to join" → accept Vestine (Kinigi growers, suggested) and
     Pacifique (choose Muhoza growers) → 188 members. Muhoza growers → See who to tell → tick 2 → Save →
     Late Blight confirmed 28 → 30 of 51, and Members → Open on one of them says "You told them".
-12. As Officer: Training → Add lesson "Storing seed potatoes" (Guide, 2 pages, three steps). As
-    Cooperative leader: Training → Share it → Kinigi growers → Send. As Farmer: bell "New lesson"
-    → Recommendations opens it; Learn shows it above "Recognising late blight early".
+12. As Officer: Training → Add a lesson "Storing seed potatoes" (Guide, 2 pages, three steps) →
+    Publish → Kinigi growers. As Cooperative leader: Sprayers & training shows it "Sent to Kinigi
+    growers". As Farmer: bell "New lesson" opens it under Advice, above "Recognising late blight
+    early". As Cooperative leader: tap a free time → choose a group → Book sprayer.
 13. As Admin: Users & access → Add user → Eric Habimana, Agricultural officer, eric.h@ihinga.demo,
     +250 788 000 091 → Send invitation (email shown). Sign out → Sign in with eric.h@ihinga.demo →
     set a password → code 246810 → officer dashboard. Sign up shows the farmer option only.

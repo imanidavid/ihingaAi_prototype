@@ -292,9 +292,9 @@ const COOP_APP_VIEWS: {
   },
   {
     id: 'training',
-    title: 'Training',
-    subtitle: 'Agronomic workshops and cooperative training',
-    keywords: ['training', 'workshop', 'field day'],
+    title: 'Sprayers & training',
+    subtitle: 'Book a shared sprayer, read the lessons from your officer',
+    keywords: ['training', 'lesson', 'sprayer', 'booking', 'equipment'],
     icon: <Sprout className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
   {

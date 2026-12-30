@@ -99,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'members', label: 'Members & groups', icon: Users },
     { id: 'meetings', label: 'Meetings', icon: CalendarDays },
-    { id: 'training', label: 'Training', icon: GraduationCap },
+    { id: 'training', label: 'Sprayers & training', icon: GraduationCap },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

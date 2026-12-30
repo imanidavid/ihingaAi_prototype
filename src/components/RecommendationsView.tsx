@@ -36,7 +36,7 @@ interface RecommendationsViewProps {
   advisories: CropAdvisory[];
   /** Officer's plan-ahead items for the crops this farmer grows. */
   planItems: PlanAheadItem[];
-  /** Lessons the farmer's cooperative shared with their group (newest first). */
+  /** Lessons the officer sent to the farmer's group (newest first). */
   lessons: TrainingMaterial[];
   /** Lesson to open straight away (from the bell). */
   initialLessonId?: string;
@@ -200,7 +200,7 @@ function planAheadToAdvisory(item: PlanAheadItem): CropAdvisory {
         <section className="space-y-4">
           <div>
             <h2 className="text-[20px] font-semibold text-[#17271D]">Listen and learn</h2>
-            <p className="text-[15px] text-[#5B665E]">Short lessons from your cooperative.</p>
+            <p className="text-[15px] text-[#5B665E]">Short lessons from your agricultural officer.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {lessons.map((l) => {

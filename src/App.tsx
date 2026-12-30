@@ -491,7 +491,7 @@ export default function App() {
   const [equipmentBookings, setEquipmentBookings] = useState<EquipmentBooking[]>(INITIAL_EQUIPMENT_BOOKINGS);
   // Farmers asking to join a cooperative (sign-up or Settings); the cooperative leader accepts them
   const [coopJoinRequests, setCoopJoinRequests] = useState<CoopJoinRequest[]>(INITIAL_COOP_JOIN_REQUESTS);
-  // Lessons the officer writes (sidebar Training) and the ones the cooperative leader shared
+  // Lessons the officer writes (sidebar Training) and which groups they were sent to
   const [trainingMaterials, setTrainingMaterials] = useState<TrainingMaterial[]>(INITIAL_TRAINING_MATERIALS);
   const [trainingShares, setTrainingShares] = useState<TrainingShare[]>(INITIAL_TRAINING_SHARES);
 
@@ -787,7 +787,7 @@ export default function App() {
           id: notifId,
           type: 'lesson' as const,
           title: `New lesson: ${material.title}`,
-          subtitle: `From your cooperative · ${material.format} · ${material.length}`,
+          subtitle: `From your agricultural officer · ${material.format} · ${material.length}`,
           time: formatDayShort(share.sharedOn),
           isRead: readNotificationIds.includes(notifId),
           targetId: material.id,
@@ -1522,6 +1522,15 @@ export default function App() {
     logAudit('Booked sprayer', `${booking.date} ${booking.slot}`);
     const eq = COOP_EQUIPMENT.find((e) => e.id === booking.equipmentId);
     showToast(`${eq?.name} booked · ${formatDayShort(booking.date)} ${booking.slot}`);
+  };
+
+  const handleCancelBooking = (bookingId: string) => {
+    const booking = equipmentBookings.find((b) => b.id === bookingId);
+    if (!booking) return;
+    setEquipmentBookings((prev) => prev.filter((b) => b.id !== bookingId));
+    logAudit('Cancelled sprayer booking', `${booking.date} ${booking.slot}`);
+    const eq = COOP_EQUIPMENT.find((e) => e.id === booking.equipmentId);
+    showToast(`Booking cancelled · ${eq?.name} is free ${formatDayShort(booking.date)} ${booking.slot}`);
   };
 
   const smsQuestions = useMemo(() => computeSmsQuestions(auditEvents), [auditEvents]);
@@ -2412,6 +2421,7 @@ export default function App() {
                 members={coopMembers}
                 groupRecords={coopGroupRecords}
                 onBook={handleBookEquipment}
+                onCancelBooking={handleCancelBooking}
                 materials={trainingMaterials}
                 shares={trainingShares}
               />
