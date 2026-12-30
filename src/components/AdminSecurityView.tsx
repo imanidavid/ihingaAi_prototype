@@ -20,11 +20,11 @@ import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
 import { AUDIT_KIND_ICON } from './admin/auditIcons';
 import { SignInAlertCard } from './admin/SignInAlertCard';
+import { UnsavedChangesBar } from './admin/UnsavedChangesBar';
 import {
   CARD_CLASS,
   ConfirmModal,
   EmptyState,
-  PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   SegmentedTabs,
   Toggle,
@@ -448,26 +448,7 @@ const SafetyRulesTab: React.FC<{ settings: SecuritySettings; onSave: (s: Securit
         <p className="text-[13.5px] text-[#5B665E]">Change a rule, then save. Nothing changes until you save.</p>
       </div>
 
-      {changes.length > 0 && (
-        <div role="status" className={`${CARD_CLASS} p-4 flex flex-wrap items-center justify-between gap-3 border-[#1F4A34]/40`}>
-          <div className="min-w-0 text-[14px] text-[#17271D]">
-            <span className="block font-semibold">
-              {changes.length} {changes.length === 1 ? 'change' : 'changes'} not saved yet
-            </span>
-            {changes.map((c) => (
-              <span key={c} className="block">{c}</span>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setDraft(settings)} className={SECONDARY_BUTTON}>
-              Undo
-            </button>
-            <button type="button" onClick={() => setConfirm(true)} className={PRIMARY_BUTTON}>
-              Save
-            </button>
-          </div>
-        </div>
-      )}
+      <UnsavedChangesBar changes={changes} onUndo={() => setDraft(settings)} onSave={() => setConfirm(true)} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <div className="space-y-4">

@@ -161,6 +161,7 @@ import {
   INITIAL_DATA_SOURCES,
   INITIAL_PROCESSING_RUNS,
   INITIAL_PROCESSING_SETTINGS,
+  simulateProcessingRun,
   INITIAL_MESSAGE_TEMPLATES,
   INITIAL_VOICE_SETTINGS,
   INITIAL_RISK_TYPES,
@@ -1630,16 +1631,16 @@ export default function App() {
     showToast(`${source.name} connected`);
   };
 
-  const handleProcessingRun = (run: ProcessingRun) => {
+  const handleProcessingRun = (trigger: ProcessingRun['trigger']) => {
+    const run = simulateProcessingRun(trigger, processingSettings, dataSources, processingRuns);
     setProcessingRuns((prev) => [...prev, run]);
-    logAudit(run.trigger === 'Reprocess' ? 'Reprocessed data' : 'Ran processing', `${run.recordsIn} records`);
-    showToast(`Processing finished · ${run.recordsIn} records ready for the forecast`);
+    logAudit(trigger === 'Reprocess' ? 'Redid the data update with new rules' : 'Started a data update', `${run.recordsIn} readings`);
   };
 
-  const handleSaveProcessingSettings = (next: ProcessingSettings) => {
+  const handleSaveProcessingSettings = (next: ProcessingSettings, changes: string[]) => {
     setProcessingSettings(next);
-    logAudit('Saved processing settings', `${next.gapMethod} · ${next.outlierThresholdSd} SD`);
-    showToast('Processing settings saved');
+    logAudit('Changed the data rules', changes.join(' · '));
+    showToast('Data rules saved');
   };
 
   const handleSignInChecked = (name: string) => {
@@ -2107,7 +2108,7 @@ export default function App() {
               <AdminProcessingView
                 runs={processingRuns}
                 settings={processingSettings}
-                dataSources={dataSources}
+                sectorsForecast={rainForecasts.length}
                 onRun={handleProcessingRun}
                 onSaveSettings={handleSaveProcessingSettings}
               />

@@ -803,6 +803,8 @@ export interface ProcessingRun {
   recordsIn: number;
   gapsFilled: number;
   outliersFlagged: number;
+  /** The data rules this update used. */
+  rules: ProcessingSettings;
 }
 
 export interface ProcessingSettings {

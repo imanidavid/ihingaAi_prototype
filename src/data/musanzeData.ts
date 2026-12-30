@@ -3753,21 +3753,58 @@ export const ENCRYPTION_STATUS = [
 // DATA PROCESSING
 // =========================================================================
 export const PROCESSING_STAGES = [
-  { id: 'ingest', label: 'Collect', detail: 'Bring in new readings from every source' },
-  { id: 'clean', label: 'Check', detail: 'Remove repeated and impossible readings' },
-  { id: 'gaps', label: 'Fill missing', detail: 'Estimate readings that did not arrive' },
-  { id: 'outliers', label: 'Set aside odd readings', detail: 'Hold back readings far from nearby stations' },
-  { id: 'aggregate', label: 'Add up', detail: 'Totals per day, 10 days and month' },
-  { id: 'normals', label: 'Compare with normal', detail: 'Compare with the long-term average' },
-  { id: 'ready', label: 'Update forecast', detail: 'The forecast model makes the new 15 sector forecasts' },
+  { id: 'ingest', label: 'Collect', detail: 'New readings come in from every source' },
+  { id: 'clean', label: 'Clean', detail: 'Repeated and impossible readings are removed' },
+  { id: 'gaps', label: 'Fill missing', detail: 'Readings a station did not send are estimated' },
+  { id: 'outliers', label: 'Set aside odd readings', detail: 'Readings very different from nearby stations are not used' },
+  { id: 'aggregate', label: 'Add up', detail: 'Rain is added up into totals' },
+  { id: 'normals', label: 'Compare with normal', detail: 'Totals are compared with the usual rain' },
+  { id: 'ready', label: 'Update the forecast', detail: 'Farmers and officers see the new forecast' },
 ] as const;
 
+export const INITIAL_PROCESSING_SETTINGS: ProcessingSettings = {
+  gapMethod: 'Linear between neighbours',
+  outlierThresholdSd: 3,
+  interpolation: 'Inverse distance',
+  aggregation: 'Daily',
+};
+
 export const INITIAL_PROCESSING_RUNS: ProcessingRun[] = [
-  { id: 'run-1', startedAt: '27/09/2026 18:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 412, gapsFilled: 6, outliersFlagged: 1 },
-  { id: 'run-2', startedAt: '28/09/2026 00:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 398, gapsFilled: 3, outliersFlagged: 0 },
-  { id: 'run-3', startedAt: '28/09/2026 06:00', trigger: 'Scheduled', status: 'Completed with warnings', durationMin: 5, recordsIn: 405, gapsFilled: 11, outliersFlagged: 2 },
-  { id: 'run-4', startedAt: '28/09/2026 12:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 381, gapsFilled: 4, outliersFlagged: 1 },
+  { id: 'run-1', startedAt: '27/09/2026 18:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 412, gapsFilled: 6, outliersFlagged: 1, rules: INITIAL_PROCESSING_SETTINGS },
+  { id: 'run-2', startedAt: '28/09/2026 00:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 398, gapsFilled: 3, outliersFlagged: 0, rules: INITIAL_PROCESSING_SETTINGS },
+  { id: 'run-3', startedAt: '28/09/2026 06:00', trigger: 'Scheduled', status: 'Completed with warnings', durationMin: 5, recordsIn: 405, gapsFilled: 11, outliersFlagged: 2, rules: INITIAL_PROCESSING_SETTINGS },
+  { id: 'run-4', startedAt: '28/09/2026 12:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 381, gapsFilled: 4, outliersFlagged: 1, rules: INITIAL_PROCESSING_SETTINGS },
 ];
+
+/** More filled-in readings than this and an update is marked "some data missing". */
+const MANY_GAPS = 10;
+/** Odd readings an update sets aside at each strictness (simulated; "Normal" is what the last automatic update found). */
+export const ODD_READINGS_SET_ASIDE: Record<number, number> = { 2: 3, 3: 1, 4: 0 };
+
+/**
+ * An update started by the administrator (simulated). It reads what the sources have sent so far. The same
+ * gaps are filled as in the last automatic update: a file an officer has not sent is missing, not filled in.
+ */
+export function simulateProcessingRun(
+  trigger: ProcessingRun['trigger'],
+  settings: ProcessingSettings,
+  sources: DataSourceStatus[],
+  runs: ProcessingRun[]
+): ProcessingRun {
+  const lastAutomatic = [...runs].reverse().find((x) => x.trigger === 'Scheduled');
+  const gapsFilled = lastAutomatic?.gapsFilled ?? 0;
+  return {
+    id: `run-demo-${runs.length + 1}`,
+    startedAt: NOW_STAMP,
+    trigger,
+    status: gapsFilled > MANY_GAPS ? 'Completed with warnings' : 'Completed',
+    durationMin: lastAutomatic?.durationMin ?? 0,
+    recordsIn: sources.reduce((sum, d) => sum + d.recordsToday, 0),
+    gapsFilled,
+    outliersFlagged: ODD_READINGS_SET_ASIDE[settings.outlierThresholdSd],
+    rules: settings,
+  };
+}
 
 export const PROCESSING_SCHEDULE = { every: 'Every 6 hours', nextAt: '28/09/2026 18:00' };
 
@@ -3778,23 +3815,22 @@ export const PROCESSING_LABELS = {
     'Nearest station': 'Copy the nearest station',
     'Climatology for the day': 'Use the normal for that day',
   } as Record<ProcessingSettings['gapMethod'], string>,
-  outlier: { 2: 'Strict (sets aside more)', 3: 'Normal', 4: 'Relaxed (sets aside fewer)' } as Record<number, string>,
+  outlier: { 2: 'Strict, set aside more', 3: 'Normal', 4: 'Relaxed, set aside fewer' } as Record<number, string>,
   interpolation: {
     'Inverse distance': 'Blend nearby stations (closer counts more)',
     'Nearest station': 'Use the nearest station',
     'Kriging (simulated)': 'Advanced blending (simulated)',
   } as Record<ProcessingSettings['interpolation'], string>,
   aggregation: { Daily: 'Day', Dekadal: '10 days', Monthly: 'Month' } as Record<ProcessingSettings['aggregation'], string>,
-  trigger: { Scheduled: 'Automatic', 'Run now': 'By the administrator', Reprocess: 'Redone by the administrator' } as Record<ProcessingRun['trigger'], string>,
+  trigger: { Scheduled: 'By itself', 'Run now': 'Started by an administrator', Reprocess: 'Done again with new rules' } as Record<ProcessingRun['trigger'], string>,
   status: { Completed: 'Done', 'Completed with warnings': 'Done, some data missing' } as Record<ProcessingRun['status'], string>,
+  /** The same missing reading under each rule (illustrative). */
+  gapExample: {
+    'Linear between neighbours': 'The station sent 12 mm, nothing, then 14 mm. The missing one becomes 13 mm.',
+    'Nearest station': 'The nearest station sent 11 mm. The missing one becomes 11 mm.',
+    'Climatology for the day': 'It usually rains 9 mm on this day. The missing one becomes 9 mm.',
+  } as Record<ProcessingSettings['gapMethod'], string>,
   sourceStatus: { Healthy: 'Up to date', Delayed: 'Late', Error: 'Not working' } as Record<DataSourceStatus['status'], string>,
-};
-
-export const INITIAL_PROCESSING_SETTINGS: ProcessingSettings = {
-  gapMethod: 'Linear between neighbours',
-  outlierThresholdSd: 3,
-  interpolation: 'Inverse distance',
-  aggregation: 'Daily',
 };
 
 /** Sample manual station upload: 4 valid rows, 2 with problems. Kinigi's 13:58 reading becomes the latest. */

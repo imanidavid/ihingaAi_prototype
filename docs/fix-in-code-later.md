@@ -34,7 +34,7 @@ Found during Task 2 (08/10/2026):
 
 Found during Tasks 3–5 (08/10/2026):
 - [ ] SMS inbox replies are seeded and read-only; a "1" reply does not yet set `acknowledged` on the member record (same gap as the farmer drawer's Acknowledge button).
-- [ ] Data processing runs are simulated: "Run now" walks the stages and records a run, but does not change forecast numbers. The climate normal shown (13 mm/day) is still the undecided value.
+- [ ] Data processing runs are simulated: "Update now" walks the steps and records an update, but does not change forecast numbers (the page says so). The data rules only change how many readings are set aside and the label of the totals. The climate normal shown (13 mm/day) is still the undecided value.
 - [ ] Message templates are stored and editable but the composers don't use them yet.
 - [ ] Data retention and password policy settings are recorded only (no data is deleted, passwords are not re-checked).
 
@@ -114,3 +114,4 @@ Officer Observations (25/12/2026):
 Found during the admin dashboard (30/12/2026):
 - [ ] The administrator's bell lists only access requests; the dashboard also counts sign-in alerts and late data sources (bell 2, dashboard 4).
 - [ ] Observations › To review shows the first report without the officer tapping it; that view is not recorded as "Opened farmer report" (only a tap, Verify or Ask for more is).
+- [ ] On a phone-width browser (375 px) the desktop sidebar stays full width, so every page of the desktop shell is squeezed to about 155 px and scrolls sideways. Staff roles are specified as desktop; farmers have the phone view. A menu button that hides the sidebar on small screens would fix all roles at once.

@@ -77,7 +77,7 @@ actions: "Uploaded station readings", "Uploaded rain forecast". `SECTOR_BASE_FOR
   Admin data in `musanzeData.ts`: `ROLE_LABELS`, `ROLE_ORDER`, `PERMISSIONS`,
   `INITIAL_ROLE_PERMISSIONS`, `INITIAL_AUDIT_EVENTS`, `INITIAL_LOGIN_ATTEMPTS`,
   `INITIAL_SECURITY_SETTINGS`, `INITIAL_DATA_SOURCES`, `INITIAL_PROCESSING_RUNS`,
-  `INITIAL_PROCESSING_SETTINGS`, `PROCESSING_STAGES`, `INITIAL_MESSAGE_TEMPLATES`,
+  `INITIAL_PROCESSING_SETTINGS`, `PROCESSING_STAGES`, `simulateProcessingRun`, `INITIAL_MESSAGE_TEMPLATES`,
   `INITIAL_VOICE_SETTINGS`, `SEEDED_SMS_OPT_OUTS`, `SMS_REPLIES`, `SCHEDULED_MESSAGES`,
   `SAMPLE_RAIN_GAUGE_CSV` / `parseRainGaugeCsv`, `computeSignInAnomalies`.
 
@@ -357,6 +357,11 @@ endorsement). "Check for new data" checks every automatic source at once. A sour
 `expectedToday` 0: show it as waiting, never as received. Admin pages use plain words:
 `PROCESSING_LABELS` maps the stored technical values (gap method, outlier threshold,
 interpolation, aggregation, run trigger and result, source status) to everyday labels.
+
+Data processing (30/12/2026): when the forecast was last updated, the seven steps with what the last update
+found, earlier updates, and the cleaning rules as questions. Updates started by hand come from
+`simulateProcessingRun`; each `ProcessingRun` stores the `rules` it used, and "Redo today's data" shows only
+when the saved rules differ from those. `UnsavedChangesBar` is shared with Safety rules.
 
 Admin dashboard (30/12/2026) answers "What needs me today?": open sign-in alerts
 (`computeOpenSignInAlerts`: closed by suspending the account or by the audit event
