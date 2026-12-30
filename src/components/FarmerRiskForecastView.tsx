@@ -1,6 +1,6 @@
-import { speakText } from './PageHero';
+import { ListenButton } from './ListenButton';
 import React, { useMemo } from 'react';
-import { ArrowRight, CloudRain, CloudRainWind, Sprout, Sun, Thermometer, Volume2 } from 'lucide-react';
+import { ArrowRight, CloudRain, CloudRainWind, Sprout, Sun, Thermometer } from 'lucide-react';
 import { CropAdvisory, RiskLevel, SectorRainForecast, ThresholdRuleItem } from '../types';
 import {
   CROP_IMAGES,
@@ -107,14 +107,10 @@ export const FarmerRiskForecastView: React.FC<FarmerRiskForecastViewProps> = ({
           <p className="mt-2 text-[16px] text-white/90 leading-snug max-w-xl">
             What weather is coming, and what it means for your crops.
           </p>
-          <button
-            type="button"
-            onClick={() => speakText(listenText)}
+          <ListenButton
+            text={listenText}
             className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/15 border border-white/25 text-white text-[13px] font-semibold hover:bg-white/25 transition-colors cursor-pointer"
-          >
-            <Volume2 className="w-4 h-4" strokeWidth={1.75} />
-            <span>Listen</span>
-          </button>
+          />
 
           {/* Four weather tiles */}
           {weather.length === 0 ? (

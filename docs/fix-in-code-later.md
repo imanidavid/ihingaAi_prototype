@@ -5,7 +5,8 @@
 - [ ] Warning drawer: confirm [Acknowledge warning] changes state to "Acknowledged ✓" and updates counts.
 - [ ] Kinyarwanda strings in `src/translations/` (sign-in strings and about 2,950 texts in `rw/`) are a first draft: to be read and corrected by the owner (native speaker). Start with `farmer.ts` and `data.ts`, which farmers read.
 - [ ] Still English when Kinyarwanda is chosen: the landing page and FAQ, CSV and Excel files, and field report descriptions (shown as the farmer wrote them).
-- [ ] Listen reads the Kinyarwanda text, but few phones and computers have a Kinyarwanda voice (`rw-RW`); planned audio recordings would solve it.
+- [ ] Kinyarwanda has no Listen button on devices without a Kinyarwanda voice (most of them): needs recordings by a Kinyarwanda speaker for the farmer pages (Module 10, "voice message support for illiterate farmers").
+- [ ] Demo bar: going from M1 straight to M2 stays on the phone Home; the switch above the phone works.
 - [ ] Farmer Settings accepts a farm size of 0 ha (a farmer who signed up with Google starts at 0); ask for a size above 0 or allow "Not sure".
 - [ ] Verify all cell names per sector against the official administrative list.
 

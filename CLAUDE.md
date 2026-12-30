@@ -441,7 +441,8 @@ in development `[...window.__untranslated]` lists those seen so far. App sets th
 (`language`, from the account; the farmer's `userSettings`; the sign-in page's choice before that). An element with a
 `lang` prop is left as written: use it for the two versions of a message. Text used outside JSX (speech, search) calls
 `t()` itself. A file starting with `/** @jsxImportSource react */` stays English (the demo bar). The landing page, FAQ
-and CSV/Excel files are English only. Never compare or store translated text: the store stays English.
+and CSV/Excel files are English only. Read text aloud only with `ListenButton`: it hides when the device has no
+voice for the language on screen (most have none for Kinyarwanda), never another language's voice. Never compare or store translated text: the store stays English.
 
 Smaller deferred items live in `docs/fix-in-code-later.md`.
 

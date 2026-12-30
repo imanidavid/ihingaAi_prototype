@@ -1,4 +1,5 @@
-import { speakText } from './PageHero';
+import { HeroListenButton } from './PageHero';
+import { ListenButton } from './ListenButton';
 import React, { useState } from 'react';
 import {
   AlertTriangle,
@@ -7,7 +8,6 @@ import {
   ChevronUp,
   CloudRain,
   Sprout,
-  Volume2,
   ArrowRight,
   History,
   Clock,
@@ -69,11 +69,6 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
     .sort((a, b) => RISK_LEVEL_WEIGHT[b.severity as RiskLevel] - RISK_LEVEL_WEIGHT[a.severity as RiskLevel]);
   const warningHistory = allAlerts.filter((a) => a.status === 'Expired');
 
-  const speak = (e: React.MouseEvent, text: string) => {
-    e.stopPropagation();
-    speakText(text);
-  };
-
   return (
     <div className="space-y-6">
       {/* Hero: what this page is for, answered right away */}
@@ -93,20 +88,12 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
             Warnings about weather and crop disease{farmerSector ? ` in ${farmerSector}` : ''}, and what to do.
           </p>
           {activeWarnings.length > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                speakText(
-                  activeWarnings
-                    .map((w) => `${w.farmerTitle ?? w.title}. ${w.farmerAction ?? w.recommendedActions[0] ?? ''}`)
-                    .join(' ')
-                )
-              }
-              className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
-            >
-              <Volume2 className="w-4 h-4" strokeWidth={1.75} />
-              <span>Listen to all</span>
-            </button>
+            <HeroListenButton
+              label="Listen to all"
+              text={activeWarnings
+                .map((w) => `${w.farmerTitle ?? w.title}. ${w.farmerAction ?? w.recommendedActions[0] ?? ''}`)
+                .join(' ')}
+            />
           )}
         </div>
       </section>
@@ -189,14 +176,11 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
                   )}
 
                   <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
-                    <button
-                      type="button"
-                      onClick={(e) => speak(e, `${title}. ${steps.length ? steps.join('. ') : action}`)}
+                    <ListenButton
+                      text={`${title}. ${steps.length ? steps.join('. ') : action}`}
+                      strokeWidth={1.5}
                       className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[14px] font-semibold hover:bg-[#d8e3ce] transition-colors cursor-pointer"
-                    >
-                      <Volume2 className="w-4 h-4" strokeWidth={1.5} />
-                      <span>Listen</span>
-                    </button>
+                    />
                     <button
                       type="button"
                       onClick={(e) => {

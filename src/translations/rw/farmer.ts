@@ -270,8 +270,6 @@ export const farmer: Record<string, string> = {
   'I have seen this': 'Nabibonye',
   'Thank you. Your officer knows you saw it.': 'Murakoze. Ushinzwe ubuhinzi azi ko wabibonye.',
   'Back': 'Subira inyuma',
-  'Playing ({}s of 20s)': 'Birasomwa (amasegonda {1} kuri 20)',
-  'Listen in Kinyarwanda · 0:20': 'Umva mu Kinyarwanda · 0:20',
   'Why this advice?': "Impamvu y'iyi nama?",
   'Did this help?': 'Ibi byagufashije?',
   'Thank you. Your officer will see this.': 'Murakoze. Ushinzwe ubuhinzi azabibona.',

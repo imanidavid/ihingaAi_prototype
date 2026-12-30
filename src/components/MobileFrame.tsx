@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -19,15 +19,12 @@ import {
   Home,
   Leaf,
   MapPin,
-  Pause,
-  Play,
   Plus,
   Sprout,
   Sun,
   Thermometer,
   ThumbsDown,
   ThumbsUp,
-  Volume2,
   Wheat,
   X,
 } from 'lucide-react';
@@ -76,7 +73,7 @@ import {
   WeatherForecastDay,
 } from '../types';
 import { ReportFlow } from './ReportObservationModal';
-import { speakText } from './PageHero';
+import { ListenButton } from './ListenButton';
 
 interface MobileFrameProps {
   /** The farmer's warnings (active and past). */
@@ -150,18 +147,12 @@ const PhoneHero: React.FC<{ badge: string; icon: Icon; title: React.ReactNode; s
   </section>
 );
 
-const ListenPill: React.FC<{ text: string; label?: string }> = ({ text, label = 'Listen' }) => (
-  <button
-    type="button"
-    onClick={(e) => {
-      e.stopPropagation();
-      speakText(text);
-    }}
+const ListenPill: React.FC<{ text: string; label?: string }> = ({ text, label }) => (
+  <ListenButton
+    text={text}
+    label={label}
     className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#17271D] text-[14px] font-semibold cursor-pointer active:scale-98"
-  >
-    <Volume2 className="w-4 h-4" strokeWidth={1.75} />
-    {label}
-  </button>
+  />
 );
 
 const RiskChip: React.FC<{ level: RiskLevel }> = ({ level }) => (
@@ -220,8 +211,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   const [toast, setToast] = useState<string | null>(null);
 
   // M2 (advice detail) state
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playSec, setPlaySec] = useState(0);
   const [isWhyOpen, setIsWhyOpen] = useState(false);
   const [feedback, setFeedback] = useState<'yes' | 'no' | null>(null);
 
@@ -229,21 +218,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
   };
-
-  // Simulated 20-second voice note
-  useEffect(() => {
-    if (!isPlaying) return;
-    const timer = setInterval(() => {
-      setPlaySec((s) => {
-        if (s >= 20) {
-          setIsPlaying(false);
-          return 0;
-        }
-        return s + 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isPlaying]);
 
   const goTab = (t: Tab) => {
     setTab(t);
@@ -449,13 +423,10 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                 <p className="mt-2 text-[15px] font-semibold text-[#1F4A34]">{w.farmerAction ?? 'Check your field.'}</p>
               )}
               <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => speakText(`${title}. ${todoSteps.join('. ')}`)}
+                <ListenButton
+                  text={`${title}. ${todoSteps.join('. ')}`}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[14px] font-semibold cursor-pointer"
-                >
-                  <Volume2 className="w-4 h-4" /> Listen
-                </button>
+                />
                 <button
                   type="button"
                   onClick={() => setSheetWarning(w)}
@@ -935,21 +906,13 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                   <h2 className="text-[21px] font-semibold text-[#17271D] leading-tight">{activeAdvisory.oneLineAdvice}</h2>
                   <p className="text-[16px] font-semibold text-[#1F4A34] mt-1 leading-snug">{activeAdvisory.title}</p>
                 </div>
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setIsPlaying((p) => !p)}
-                    className="w-full py-3 px-4 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[15px] font-semibold flex items-center gap-2 cursor-pointer"
-                  >
-                    {isPlaying ? <Pause className="w-5 h-5 fill-[#1F4A34]" /> : <Play className="w-5 h-5 fill-[#1F4A34]" />}
-                    {isPlaying ? `Playing (${playSec}s of 20s)` : 'Listen in Kinyarwanda · 0:20'}
-                  </button>
-                  {isPlaying && (
-                    <div className="mt-1.5 h-1.5 bg-[#E4ECDB] rounded-full overflow-hidden">
-                      <div className="h-full bg-[#1F4A34] rounded-full transition-all" style={{ width: `${(playSec / 20) * 100}%` }} />
-                    </div>
-                  )}
-                </div>
+                <ListenButton
+                  text={[activeAdvisory.oneLineAdvice, ...activeAdvisory.mitigationSteps]
+                    .map((s) => s.replace(/\.?$/, '.'))
+                    .join(' ')}
+                  iconClassName="w-5 h-5"
+                  className="w-full py-3 px-4 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.15)] text-[#1F4A34] text-[15px] font-semibold flex items-center gap-2 cursor-pointer"
+                />
                 <div>
                   <h3 className="text-[16px] font-semibold text-[#17271D] mb-2">What to do</h3>
                   <ol className="space-y-2">

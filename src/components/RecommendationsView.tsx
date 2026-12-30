@@ -8,7 +8,6 @@ import {
   Wheat,
   Check,
   Play,
-  Volume2,
   CalendarClock,
 } from 'lucide-react';
 import { CropAdvisory, PlanAheadCategory, PlanAheadItem, TrainingMaterial, UserProfileSettings, WarningItem } from '../types';
@@ -132,7 +131,7 @@ function planAheadToAdvisory(item: PlanAheadItem): CropAdvisory {
         image={OFFICER_DATA.heroPhoto}
         imageAlt="Musanze farms from above"
       >
-        <HeroListenButton text={listenText} icon={Volume2} />
+        <HeroListenButton text={listenText} />
       </PageHero>
 
       {/* Act this week: big photo cards, most urgent first */}
