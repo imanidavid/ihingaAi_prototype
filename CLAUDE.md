@@ -401,7 +401,11 @@ report has confirmed yet (`tooEarly`), and `computeReportValidation` leaves out 
 then the said / fell chart with wrong days marked, "Did the warnings come true?", "How far ahead can you trust
 it?" and "Do farmers' reports agree?" (only sectors that differ are listed). `FORECAST_VS_OBSERVED` compares with the
 forecast made the day before, so its score is for **tomorrow**, never for 10 days ahead; month and season are
-illustrative. `ResultMark` (right · wrong · too early) is shared with the dashboard.
+illustrative. `ResultMark` (right · wrong · too early) is shared with the dashboard. Field data (30/12/2026): type
+buttons with counts, sector and forecast-check filters, one Download of exactly the chosen rows. Rows come only from
+`anonymiseReports` (no name, cell, photo, description, nor the words typed for "Other") and the file from
+`fieldReportsToCsv`; a report nobody has checked is "Not checked yet". Use `isReportReceived` for "reached an officer"
+and `REPORT_TYPE_ICON` (`reportTypeIcons.ts`) for report icons.
 
 Landing (14/10/2026): the app opens signed out on the owner's landing page, ported as-is from the
 landing project into `src/components/landing/` (`LandingPage` + its sections, her design, video,

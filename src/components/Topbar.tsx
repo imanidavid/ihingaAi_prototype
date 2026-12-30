@@ -249,7 +249,7 @@ const RESEARCHER_APP_VIEWS: {
   {
     id: 'field_data',
     title: 'Field data',
-    subtitle: 'Anonymised field reports and CSV export',
+    subtitle: 'Farmers\' reports without names, to download',
     keywords: ['field', 'data', 'reports', 'export', 'csv', 'anonymised'],
     icon: <FileText className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },

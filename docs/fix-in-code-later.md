@@ -123,3 +123,4 @@ Found during the admin dashboard (30/12/2026):
 
 Researcher (30/12/2026):
 - [ ] The forecast check covers one day ahead only (`FORECAST_VS_OBSERVED`, Kinigi gauge, 14 days). To say how good the 10-day forecast is, the seed needs forecasts made 2 to 10 days before each day.
+- [ ] The officer's Observations page counts 52 reports in 7 days, including one that never left the farmer's phone (status "Not sent"); the researcher pages count the 51 received. Decide which number is the key figure, then use `isReportReceived` everywhere.

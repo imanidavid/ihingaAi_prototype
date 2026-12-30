@@ -2771,6 +2771,11 @@ export function reportNameOf(fullName: string): string {
 
 const UNSENT_REPORT_STATUSES = ['Not sent', 'Waiting to send'];
 
+/** The report left the farmer's phone and reached an officer. */
+export function isReportReceived(r: Pick<ReportItem, 'status'>): boolean {
+  return !UNSENT_REPORT_STATUSES.includes(r.status);
+}
+
 /** Field reports in the store sent by these members (the same records the officer sees). */
 export function memberReportsFor(members: CoopMember[], reports: ObservationItem[]): ObservationItem[] {
   const keys = new Set(members.map((m) => `${reportNameOf(m.fullName)}|${m.sector}`));
@@ -4133,7 +4138,7 @@ export function computeReportValidation(reports: ObservationItem[]) {
     (r) =>
       VALIDATION_REPORT_TYPES.includes(r.type) &&
       r.isConsistent !== undefined &&
-      !['Not sent', 'Waiting to send'].includes(r.status)
+      isReportReceived(r)
   );
   const matched = used.filter((r) => r.isConsistent).length;
   return { used: used.length, matched, pct: used.length > 0 ? Math.round((matched / used.length) * 100) : 0, reports: used };
@@ -4157,6 +4162,49 @@ export function anonymisedReportId(reportId: string): string {
   let h = 0;
   for (let i = 0; i < reportId.length; i++) h = (h * 31 + reportId.charCodeAt(i)) >>> 0;
   return `R-${String(h % 100000).padStart(5, '0')}`;
+}
+
+export type FieldReportCheck = 'agrees' | 'differs' | 'not_checked';
+
+/** One field report as a researcher sees it: nothing in it can point to the farmer. */
+export interface AnonymisedReport {
+  id: string;
+  sector: string;
+  type: ReportItem['type'];
+  /** 'DD/MM/YYYY HH:MM' */
+  date: string;
+  status: ReportItem['status'];
+  check: FieldReportCheck;
+}
+
+/**
+ * Received reports, newest first, without name, cell, photo or the farmer's own words
+ * (the description and the words typed for "Other" could name someone).
+ */
+export function anonymiseReports(reports: ReportItem[]): AnonymisedReport[] {
+  return reports
+    .filter(isReportReceived)
+    .sort((a, b) => issuedAtSortKey(b.date) - issuedAtSortKey(a.date))
+    .map((r) => ({
+      id: anonymisedReportId(r.id),
+      sector: r.sector,
+      type: r.type,
+      // Report dates are stored as "DD/MM HH:MM" in NOW's year
+      date: r.date.replace(/^(\d{2}\/\d{2})(?!\/)/, `$1/${NOW_DATE.getFullYear()}`),
+      status: r.status,
+      check: r.isConsistent === undefined ? 'not_checked' : r.isConsistent ? 'agrees' : 'differs',
+    }));
+}
+
+/** The chosen field reports as a CSV file (opens in Excel). */
+export function fieldReportsToCsv(rows: AnonymisedReport[]): string {
+  const agrees: Record<FieldReportCheck, string> = { agrees: 'yes', differs: 'no', not_checked: 'not checked yet' };
+  return [
+    ['report_id', 'sector', 'type', 'date', 'officer_review', 'agrees_with_forecast'],
+    ...rows.map((r) => [r.id, r.sector, r.type, r.date, r.status, agrees[r.check]]),
+  ]
+    .map((line) => line.map((c) => `"${c.replace(/"/g, '""')}"`).join(','))
+    .join('\n');
 }
 
 // =========================================================================

@@ -10,6 +10,7 @@ import {
   forecastsToCsv,
   formatDayShort,
   heroImg,
+  isReportReceived,
   reportTypeLabel,
 } from '../data/musanzeData';
 import { CARD_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
@@ -68,7 +69,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
   const allTooDry = missedDays.length > 0 && missedDays.every((d) => d.observedMm > d.forecastMm);
   const allTooWet = missedDays.length > 0 && missedDays.every((d) => d.observedMm < d.forecastMm);
   const disagreeing = validation.reports.filter((r) => !r.isConsistent);
-  const receivedReports = reports.filter((r) => !['Not sent', 'Waiting to send'].includes(r.status)).length;
+  const receivedReports = reports.filter(isReportReceived).length;
 
   const downloadForecasts = () => {
     const url = URL.createObjectURL(new Blob([forecastsToCsv(rainForecasts)], { type: 'text/csv' }));
