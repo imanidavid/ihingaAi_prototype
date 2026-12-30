@@ -4,7 +4,6 @@ import {
   Share2,
   Bookmark,
   Check,
-  AlertTriangle,
   Clock,
   MapPin,
   Calendar,
@@ -13,7 +12,6 @@ import {
   ShieldCheck,
   Camera,
   AlertCircle,
-  Users,
   MessageSquare,
   Smartphone,
   PhoneCall,
@@ -24,16 +22,14 @@ import {
   AlertItem,
   CropAdvisory,
   ObservationItem,
-  CoopGroup,
   CoopMessage,
 } from '../types';
-import { RISK_LEVEL_COLORS, farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
+import { farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
 
 export type DrawerContent =
   | { type: 'alert'; data: AlertItem }
   | { type: 'advisory'; data: CropAdvisory }
   | { type: 'observation'; data: ObservationItem }
-  | { type: 'coop_group'; data: CoopGroup }
   | { type: 'coop_message'; data: CoopMessage }
   | null;
 
@@ -66,12 +62,10 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   const isAlert = content.type === 'alert';
   const isAdvisory = content.type === 'advisory';
   const isObservation = content.type === 'observation';
-  const isCoopGroup = content.type === 'coop_group';
   const isCoopMessage = content.type === 'coop_message';
   const alertData = isAlert ? (content.data as AlertItem) : null;
   const advisoryData = isAdvisory ? (content.data as CropAdvisory) : null;
   const observationData = isObservation ? (content.data as ObservationItem) : null;
-  const groupData = isCoopGroup ? (content.data as CoopGroup) : null;
   const messageData = isCoopMessage ? (content.data as CoopMessage) : null;
 
   const isItemSaved = advisoryData
@@ -172,8 +166,6 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   ? 'Early warning detail'
                   : isObservation
                   ? 'Observation report'
-                  : isCoopGroup
-                  ? 'Group risk & members'
                   : isCoopMessage
                   ? 'Sector broadcast'
                   : 'Agronomic advisory'}
@@ -515,198 +507,6 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </div>
                 )}
               </>
-            )}
-
-            {/* VARIANT 4: COOPERATIVE GROUP DETAIL */}
-            {isCoopGroup && groupData && (
-              <div className="space-y-6">
-                {/* Group header */}
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[11px] font-semibold">
-                    <Users className="w-3.5 h-3.5" />
-                    <span>{groupData.sector} sector</span>
-                  </div>
-                  <h2 className="text-[22px] font-bold text-[#17271D] tracking-tight">
-                    {groupData.name}
-                  </h2>
-                  <p className="text-[12.5px] text-[#5B665E]">
-                    {groupData.membersCount} members · Lead: {groupData.leadName || 'no group lead yet'}
-                  </p>
-                </div>
-
-                {/* Active Warnings for this group */}
-                <div className="space-y-2.5">
-                  <h3 className="text-[13.5px] font-semibold text-[#17271D]">
-                    Active warnings covering this group
-                  </h3>
-                  <div className="space-y-2">
-                    {groupData.warnings.length === 0 && (
-                      <p className="text-[16px] text-[#5B665E]">No active warnings cover this group.</p>
-                    )}
-                    {groupData.warnings.map((w) => (
-                      <div
-                        key={w.id}
-                        className="p-3.5 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] flex items-start gap-2.5"
-                      >
-                        <AlertTriangle
-                          className="w-4 h-4 flex-shrink-0 mt-0.5"
-                          style={{ color: RISK_LEVEL_COLORS[w.level] }}
-                        />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-[13px] text-[#17271D]">
-                              {w.title}
-                            </span>
-                            <span
-                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold text-[#17271D] border"
-                              style={{
-                                backgroundColor: `${RISK_LEVEL_COLORS[w.level]}1F`,
-                                borderColor: `${RISK_LEVEL_COLORS[w.level]}4D`,
-                              }}
-                            >
-                              {w.level}
-                            </span>
-                          </div>
-                          <p className="text-[11.5px] text-[#5B665E] mt-0.5">
-                            Covers {groupData.sector} sector, where this group farms.
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Acknowledgement Status */}
-                <div className="space-y-2.5">
-                  <h3 className="text-[13.5px] font-semibold text-[#17271D]">
-                    Acknowledgement by warning
-                  </h3>
-                  <div className="space-y-2">
-                    {groupData.acknowledgement.map((ack, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] flex items-center justify-between"
-                      >
-                        <div className="flex items-center gap-2 text-[12px]">
-                          <span
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: ack.dotColor }}
-                          />
-                          <span className="font-medium text-[#17271D]">{ack.warningTitle}</span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-[13px] font-bold text-[#1F4A34]">
-                            {ack.pct}%
-                          </span>
-                          <span className="text-[11px] text-[#5B665E] block">
-                            {ack.acknowledgedCount} of {ack.totalCount} members
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Unacknowledged Members List */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[13.5px] font-semibold text-[#17271D]">
-                      Members pending acknowledgement
-                    </h3>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] font-semibold text-[11px]">
-                      {groupData.unacknowledgedCount} members
-                    </span>
-                  </div>
-                  {groupData.unacknowledgedWarningTitle && (
-                    <p className="text-[11.5px] text-[#5B665E]">
-                      Latest warning: {groupData.unacknowledgedWarningTitle}
-                    </p>
-                  )}
-
-                  <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.10)] divide-y divide-[rgba(31,74,52,0.06)] max-h-48 overflow-y-auto">
-                    {groupData.unacknowledgedMembers.map((m, idx) => (
-                      <div key={idx} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between text-[12px]">
-                        <span className="font-medium text-[#17271D]">{m}</span>
-                        <span className="text-[10.5px] text-[#5B665E] bg-white px-2 py-0.5 rounded-full border border-[rgba(31,74,52,0.16)]">
-                          Not acknowledged
-                        </span>
-                      </div>
-                    ))}
-                    {groupData.unacknowledgedCount > groupData.unacknowledgedMembers.length && (
-                      <div className="py-2 last:pb-0 text-[16px] text-[#5B665E]">
-                        +{groupData.unacknowledgedCount - groupData.unacknowledgedMembers.length} other members
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* All members of the group */}
-            {isCoopGroup && groupData && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[13.5px] font-semibold text-[#17271D]">Members</h3>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] font-semibold text-[11px] tabular-nums">
-                    {groupData.membersCount}
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.10)] divide-y divide-[rgba(31,74,52,0.06)] max-h-48 overflow-y-auto">
-                  {groupData.memberNames.map((name) => (
-                    <div key={name} className="py-1.5 first:pt-0 last:pb-0 text-[12px] text-[#17271D]">
-                      {name}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Group field reports: the same records the officer reviews */}
-            {isCoopGroup && groupData && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[13.5px] font-semibold text-[#17271D]">Member field reports</h3>
-                  <span className="text-[11.5px] text-[#5B665E] tabular-nums">
-                    {groupData.reports7Days} in 7 days · {groupData.reportsThisSeason} this season
-                  </span>
-                </div>
-                {groupData.memberReports.length === 0 ? (
-                  <p className="text-[16px] text-[#5B665E]">No member reports in the last 7 days.</p>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(
-                        groupData.memberReports.reduce<Record<string, number>>((acc, r) => {
-                          acc[r.type] = (acc[r.type] || 0) + 1;
-                          return acc;
-                        }, {})
-                      ).map(([type, count]) => (
-                        <span
-                          key={type}
-                          className="px-2.5 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[11px] font-medium border border-[rgba(31,74,52,0.12)] tabular-nums"
-                        >
-                          {type} {count}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.10)] divide-y divide-[rgba(31,74,52,0.06)]">
-                      {groupData.memberReports.slice(0, 3).map((r) => (
-                        <div key={r.id} className="py-2 first:pt-0 last:pb-0 text-[12px]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-[#17271D]">{r.title}</span>
-                            <span className="text-[10.5px] text-[#5B665E] bg-white px-2 py-0.5 rounded-full border border-[rgba(31,74,52,0.16)] whitespace-nowrap">
-                              {r.status}
-                            </span>
-                          </div>
-                          <span className="text-[11.5px] text-[#5B665E] tabular-nums">
-                            {r.farmer} · {r.cell} · {reportTypeLabel(r)} · {r.date}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
             )}
 
             {/* VARIANT 5: COOPERATIVE MESSAGE DETAIL */}

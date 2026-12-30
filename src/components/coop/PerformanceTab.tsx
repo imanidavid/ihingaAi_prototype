@@ -1,106 +1,76 @@
 import React, { useMemo } from 'react';
 import { CheckCircle2, FileText, Users } from 'lucide-react';
 import { CoopGroup, CoopMember } from '../../types';
-import { LOW_RESPONSE_PCT, NOW, computeCoopPerformance } from '../../data/musanzeData';
-import { CARD_CLASS, IconCircle, NeutralChip } from './CoopUi';
+import { FIELD_REPORT_WINDOW_DAYS, QUIET_MEMBER_DAYS, computeCoopPerformance } from '../../data/musanzeData';
+import { CARD_CLASS } from './CoopUi';
 
+/** How the cooperative is doing: members active each week, then three facts. Group by group is on the dashboard. */
 export const PerformanceTab: React.FC<{
   members: CoopMember[];
   groups: CoopGroup[];
 }> = ({ members, groups }) => {
   const perf = useMemo(() => computeCoopPerformance(members, groups), [members, groups]);
   const reports7d = groups.reduce((sum, g) => sum + g.reports7Days, 0);
+  const firstWeek = perf.weeklyActive[0];
+  const lastWeek = perf.weeklyActive[perf.weeklyActive.length - 1];
+  const change = lastWeek.count - firstWeek.count;
 
-  const kpis = [
+  const facts = [
     {
       icon: Users,
-      label: 'Active members, 30 days',
-      value: `${perf.active30} of ${perf.totalMembers}`,
-      caption: `${perf.active30Pct}% of members`,
+      value: `${perf.active30} of ${perf.totalMembers} members active`,
+      text: `At least once in the last ${QUIET_MEMBER_DAYS} days (${perf.active30Pct}%).`,
     },
     {
       icon: CheckCircle2,
-      label: 'Average acknowledgement',
-      value: perf.ackPct === null ? '—' : `${perf.ackPct}%`,
-      caption:
-        perf.ackPct === null ? 'No active warnings' : `${perf.acknowledged} of ${perf.deliveries} warning deliveries`,
+      value: perf.ackPct === null ? 'No active warnings' : `${perf.ackPct}% of warnings confirmed`,
+      text:
+        perf.ackPct === null
+          ? 'Nothing for your members to confirm now.'
+          : `${perf.acknowledged} of ${perf.deliveries}. A member with two warnings counts twice.`,
     },
     {
       icon: FileText,
-      label: 'Member reports this season',
-      value: `${perf.reportsThisSeason}`,
-      caption: `${reports7d} in the last 7 days · ${NOW.season}`,
+      value: `${perf.reportsThisSeason} farm reports this season`,
+      text: `${reports7d} of them in the last ${FIELD_REPORT_WINDOW_DAYS} days.`,
     },
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {kpis.map((k) => (
-          <div key={k.label} className={`${CARD_CLASS} p-5 flex items-start gap-3`}>
-            <IconCircle icon={k.icon} />
-            <div className="min-w-0">
-              <span className="block text-[12px] text-[#5B665E]">{k.label}</span>
-              <span className="block text-[22px] font-semibold text-[#17271D] tabular-nums leading-tight mt-0.5">
-                {k.value}
-              </span>
-              <span className="block text-[12px] text-[#5B665E] mt-0.5">{k.caption}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-7`}>
-          <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-            <div>
-              <h3 className="text-[16px] font-semibold text-[#17271D]">Weekly active members</h3>
-              <p className="text-[12px] text-[#5B665E]">Members active in each of the last four weeks</p>
-            </div>
-            {perf.weeklyActive.length > 1 && (
-              <NeutralChip>
-                +{perf.weeklyActive[perf.weeklyActive.length - 1].count - perf.weeklyActive[0].count} since W1
-              </NeutralChip>
-            )}
-          </div>
+    <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="coop-performance">
+      <h2 id="coop-performance" className="text-[19px] font-semibold text-[#17271D]">
+        {change > 0 ? 'More members are active each week' : change < 0 ? 'Fewer members are active each week' : 'As many members are active as before'}
+      </h2>
+      <p className="text-[13.5px] text-[#5B665E]">
+        {firstWeek.count} in the week from {firstWeek.startsOn.slice(0, 5)}, {lastWeek.count} in the week from {lastWeek.startsOn.slice(0, 5)}.
+      </p>
+      <div className="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div className="lg:col-span-7">
           <WeeklyActiveChart data={perf.weeklyActive} />
         </div>
-
-        <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-5`}>
-          <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-            <h3 className="text-[16px] font-semibold text-[#17271D]">Acknowledgement by group</h3>
-            <p className="text-[12px] text-[#5B665E]">All active warnings covering each group</p>
-          </div>
-          <div className="space-y-4 mt-4">
-            {perf.byGroup.map((g) => (
-              <div key={g.id} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                  <span className="font-medium text-[#17271D]">{g.name}</span>
-                  <span className="flex items-center gap-2">
-                    {g.pct !== null && g.pct < LOW_RESPONSE_PCT && <NeutralChip tone="outline">Low response</NeutralChip>}
-                    <span className="font-semibold text-[#17271D] tabular-nums">{g.pct === null ? '—' : `${g.pct}%`}</span>
-                  </span>
-                </div>
-                <div className="w-full h-2 bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.08)]">
-                  <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${g.pct ?? 0}%` }} />
-                </div>
-                <span className="block text-[11.5px] text-[#5B665E] tabular-nums">
-                  {g.pct === null ? 'No active warning' : `${g.acknowledged} of ${g.deliveries} deliveries`}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ul className="lg:col-span-5 divide-y divide-[rgba(31,74,52,0.08)]">
+          {facts.map(({ icon: FIcon, value, text }) => (
+            <li key={value} className="py-4 flex items-start gap-3">
+              <span className="w-10 h-10 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                <FIcon className="w-5 h-5" strokeWidth={1.5} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[17px] font-semibold text-[#17271D] leading-snug">{value}</span>
+                <span className="block text-[14px] text-[#5B665E]">{text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </section>
   );
 };
 
 const WeeklyActiveChart: React.FC<{ data: { label: string; startsOn: string; count: number }[] }> = ({ data }) => {
   const width = 560;
   const height = 220;
-  const padL = 40;
-  const padR = 20;
+  const padL = 44;
+  const padR = 28;
   const padT = 20;
   const padB = 40;
   const step = 50;
@@ -122,7 +92,7 @@ const WeeklyActiveChart: React.FC<{ data: { label: string; startsOn: string; cou
   const area = `${line} L ${points[points.length - 1].x},${padT + chartH} L ${points[0].x},${padT + chartH} Z`;
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto mt-3" role="img" aria-label="Weekly active members line chart">
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto mt-3" role="img" aria-label={`Active members per week: ${data.map((d) => `from ${d.startsOn.slice(0, 5)} ${d.count}`).join('; ')}`}>
       <defs>
         <linearGradient id="weeklyActiveFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#3E8E55" stopOpacity="0.22" />
@@ -134,7 +104,7 @@ const WeeklyActiveChart: React.FC<{ data: { label: string; startsOn: string; cou
         return (
           <g key={t}>
             <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="rgba(31,74,52,0.12)" strokeDasharray="3 4" />
-            <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="12" fill="#5B665E" className="tabular-nums">
+            <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="14" fill="#5B665E" className="tabular-nums">
               {t}
             </text>
           </g>
@@ -145,13 +115,10 @@ const WeeklyActiveChart: React.FC<{ data: { label: string; startsOn: string; cou
       {points.map((p) => (
         <g key={p.d.label}>
           <circle cx={p.x} cy={p.y} r="4" fill="#FBFCF8" stroke="#3E8E55" strokeWidth="2" />
-          <text x={p.x} y={p.y - 10} textAnchor="middle" fontSize="12" fontWeight="600" fill="#17271D" className="tabular-nums">
+          <text x={p.x} y={p.y - 10} textAnchor="middle" fontSize="14" fontWeight="600" fill="#17271D" className="tabular-nums">
             {p.d.count}
           </text>
-          <text x={p.x} y={height - 20} textAnchor="middle" fontSize="12" fill="#5B665E">
-            {p.d.label}
-          </text>
-          <text x={p.x} y={height - 6} textAnchor="middle" fontSize="12" fill="#5B665E" className="tabular-nums">
+          <text x={p.x} y={height - 12} textAnchor="middle" fontSize="14" fill="#5B665E" className="tabular-nums">
             {p.d.startsOn.slice(0, 5)}
           </text>
         </g>

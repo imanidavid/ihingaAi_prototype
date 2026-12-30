@@ -35,7 +35,7 @@ Roles can be shown in one tab (floating switcher) or in several tabs side by sid
     19/11 – 04/12; the dashboard's Seasonal calendar footer follows.
 11. As Cooperative leader: Dashboard → "Farmers who want to join" → accept Vestine (Kinigi growers, suggested) and
     Pacifique (choose Muhoza growers) → 188 members. Muhoza growers → See who to tell → tick 2 → Save →
-    Late Blight confirmed 28 → 30 of 51, shown "Yes · told by leader" in Members.
+    Late Blight confirmed 28 → 30 of 51, and Members → Open on one of them says "You told them".
 12. As Officer: Training → Add lesson "Storing seed potatoes" (Guide, 2 pages, three steps). As
     Cooperative leader: Training → Share it → Kinigi growers → Send. As Farmer: bell "New lesson"
     → Recommendations opens it; Learn shows it above "Recognising late blight early".

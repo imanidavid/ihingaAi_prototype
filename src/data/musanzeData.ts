@@ -3076,8 +3076,6 @@ export function computeCoopGroups(
       };
     });
 
-    const latest = acknowledgement[0];
-    const notAcknowledged = latest ? groupMembers.filter((m) => !memberAcknowledged(m, latest.warningId)) : [];
     const memberReports = memberReportsFor(groupMembers, reports);
 
     return {
@@ -3086,17 +3084,11 @@ export function computeCoopGroups(
       sector: g.sector,
       membersCount: groupMembers.length,
       leadName: lead ? lead.fullName : null,
-      memberNames: [...groupMembers]
-        .sort((x, y) => COOP_MEMBER_ROLES.indexOf(x.role) - COOP_MEMBER_ROLES.indexOf(y.role))
-        .map((m) => (m.role === 'Member' ? `${m.fullName} (${m.cell})` : `${m.fullName} (${m.cell}) · ${m.role}`)),
       warnings: active.map((w) => ({ id: w.id, title: w.title, level: w.level ?? w.severity })),
       acknowledgement,
       memberReports,
       reports7Days: memberReports.length,
       reportsThisSeason: memberReports.length + g.reportsEarlierThisSeason,
-      unacknowledgedWarningTitle: latest ? latest.warningTitle : null,
-      unacknowledgedCount: notAcknowledged.length,
-      unacknowledgedMembers: notAcknowledged.map((m) => `${m.fullName} (${m.cell})`),
     };
   });
 }
@@ -3155,15 +3147,21 @@ export const COOP_ACTIVITY_WEEKS = [
   { id: 4, label: 'W4', startsOn: '21/09/2026' },
 ] as const;
 
-/** Below this acknowledgement rate a group gets a neutral "Low response" chip. */
+/** Below this acknowledgement rate a sector needs a reminder. */
 export const LOW_RESPONSE_PCT = 50;
+
+/** A member not active for this many days may need a visit or a call. */
+export const QUIET_MEMBER_DAYS = 30;
+export function isQuietMember(m: Pick<CoopMember, 'lastActive'>): boolean {
+  return daysBeforeNow(m.lastActive) > QUIET_MEMBER_DAYS;
+}
 
 /** Cooperative performance metrics, computed from the store. */
 export function computeCoopPerformance(
   members: CoopMember[],
   groups: CoopGroup[]
 ) {
-  const active30 = members.filter((m) => daysBeforeNow(m.lastActive) <= 30).length;
+  const active30 = members.filter((m) => !isQuietMember(m)).length;
   const weeklyActive = COOP_ACTIVITY_WEEKS.map((w) => ({
     label: w.label,
     startsOn: w.startsOn,
@@ -3177,17 +3175,6 @@ export function computeCoopPerformance(
     (sum, g) => sum + g.acknowledgement.reduce((s, a) => s + a.totalCount, 0),
     0
   );
-  const byGroup = groups.map((g) => {
-    const acked = g.acknowledgement.reduce((s, a) => s + a.acknowledgedCount, 0);
-    const total = g.acknowledgement.reduce((s, a) => s + a.totalCount, 0);
-    return {
-      id: g.id,
-      name: g.name,
-      acknowledged: acked,
-      deliveries: total,
-      pct: total > 0 ? Math.round((acked / total) * 100) : null,
-    };
-  });
   return {
     totalMembers: members.length,
     active30,
@@ -3197,7 +3184,6 @@ export function computeCoopPerformance(
     deliveries,
     ackPct: deliveries > 0 ? Math.round((acknowledged / deliveries) * 100) : null,
     reportsThisSeason: groups.reduce((sum, g) => sum + g.reportsThisSeason, 0),
-    byGroup,
   };
 }
 

@@ -517,8 +517,6 @@ export interface CoopGroup {
   sector: string;
   membersCount: number;
   leadName: string | null;
-  /** "Name (Cell)" of every member, officers of the group first. */
-  memberNames: string[];
   warnings: {
     id: string;
     title: string;
@@ -540,11 +538,6 @@ export interface CoopGroup {
   memberReports: ReportItem[];
   reports7Days: number;
   reportsThisSeason: number;
-  /** Latest active warning covering the group; "not acknowledged" refers to it. */
-  unacknowledgedWarningTitle: string | null;
-  unacknowledgedCount: number;
-  /** "Name (Cell)" of every member who has not acknowledged the latest warning. */
-  unacknowledgedMembers: string[];
 }
 
 /** 'all' = every member of the cooperative. */

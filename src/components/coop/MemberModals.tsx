@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Search, UserCog, UserPlus, Users } from 'lucide-react';
-import { CoopGroupRecord, CoopMember, CoopMemberRole, RegisteredFarmer } from '../../types';
-import { COOP_MEMBER_ROLES } from '../../data/musanzeData';
+import { Check, Clock, MapPin, Phone, Search, Sprout, UserMinus, UserPlus, UserRound, Users } from 'lucide-react';
+import { CoopGroup, CoopGroupRecord, CoopMember, CoopMemberRole, RegisteredFarmer } from '../../types';
+import { COOP_MEMBER_ROLES, RISK_LEVEL_COLORS, formatDaysAgo } from '../../data/musanzeData';
 import { maskPhone } from '../../data/rwandaAdminData';
 import { PillSelect } from '../PillSelect';
 import { CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from './CoopUi';
@@ -83,7 +83,7 @@ export const AddMemberModal: React.FC<{
 
       <div className="rounded-[16px] border border-[rgba(31,74,52,0.10)] bg-white divide-y divide-[rgba(31,74,52,0.06)] max-h-64 overflow-y-auto">
         {results.length === 0 && (
-          <p className="p-4 text-[12.5px] text-[#5B665E]">
+          <p className="p-4 text-[14px] text-[#5B665E]">
             {candidates.length === 0
               ? 'Every registered farmer is already a member.'
               : 'No registered farmer matches this search.'}
@@ -101,8 +101,8 @@ export const AddMemberModal: React.FC<{
               }`}
             >
               <div className="min-w-0">
-                <span className="block text-[13px] font-semibold text-[#17271D]">{f.fullName}</span>
-                <span className="block text-[12px] text-[#5B665E]">
+                <span className="block text-[14.5px] font-semibold text-[#17271D]">{f.fullName}</span>
+                <span className="block text-[13.5px] text-[#5B665E]">
                   {f.sector} · {f.cell} · {f.crops.join(', ')} · {maskPhone(f.phone)}
                 </span>
               </div>
@@ -125,15 +125,16 @@ export const AddMemberModal: React.FC<{
 };
 
 // ---------------------------------------------------------------------------
-// Change role (one group lead per group; one secretary and one treasurer)
+// One member: contact, crops, warnings, role (one group lead per group; one secretary and one treasurer), remove
 // ---------------------------------------------------------------------------
-export const ChangeRoleModal: React.FC<{
+export const MemberModal: React.FC<{
   member: CoopMember | null;
   members: CoopMember[];
-  groupRecords: CoopGroupRecord[];
+  group?: CoopGroup;
   onClose: () => void;
-  onSave: (memberId: string, role: CoopMemberRole) => void;
-}> = ({ member, members, groupRecords, onClose, onSave }) => {
+  onSaveRole: (memberId: string, role: CoopMemberRole) => void;
+  onRemove: (member: CoopMember) => void;
+}> = ({ member, members, group, onClose, onSaveRole, onRemove }) => {
   const [role, setRole] = useState<CoopMemberRole>('Member');
 
   useEffect(() => {
@@ -142,53 +143,98 @@ export const ChangeRoleModal: React.FC<{
 
   if (!member) return null;
 
-  const groupName = groupRecords.find((g) => g.id === member.groupId)?.name || '';
+  const isLeader = member.role === 'Leader';
+  const groupName = group?.name || '';
   const currentHolder =
     role === 'Group lead'
       ? members.find((m) => m.groupId === member.groupId && m.role === 'Group lead' && m.id !== member.id)
       : role === 'Secretary' || role === 'Treasurer'
       ? members.find((m) => m.role === role && m.id !== member.id)
       : undefined;
+  const facts = [
+    { icon: MapPin, text: `${member.sector}, ${member.cell}` },
+    { icon: Phone, text: maskPhone(member.phone) },
+    { icon: Sprout, text: member.crops.join(', ') || 'No crops yet' },
+    { icon: Clock, text: `Last active ${formatDaysAgo(member.lastActive).toLowerCase()} (${member.lastActive})` },
+  ];
 
   return (
     <CoopModal
       isOpen
       onClose={onClose}
-      title="Change role"
-      subtitle={`${member.fullName} · ${groupName}`}
-      icon={UserCog}
-      maxWidth="max-w-[460px]"
+      title={member.fullName}
+      subtitle={groupName}
+      icon={UserRound}
+      maxWidth="max-w-[480px]"
       footer={
-        <>
+        isLeader ? (
           <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
-            Cancel
+            Close
           </button>
-          <button
-            type="button"
-            disabled={role === member.role}
-            onClick={() => onSave(member.id, role)}
-            className={PRIMARY_BUTTON}
-          >
-            Save role
-          </button>
-        </>
+        ) : (
+          <>
+            <button type="button" onClick={() => onRemove(member)} className={`${SECONDARY_BUTTON} mr-auto`}>
+              <UserMinus className="w-4 h-4" strokeWidth={1.75} />
+              Remove member
+            </button>
+            <button type="button" disabled={role === member.role} onClick={() => onSaveRole(member.id, role)} className={PRIMARY_BUTTON}>
+              Save role
+            </button>
+          </>
+        )
       }
     >
-      <PillSelect
-        label="Role"
-        value={role}
-        onChange={(v) => setRole(v as CoopMemberRole)}
-        options={COOP_MEMBER_ROLES.filter((r) => r !== 'Leader').map((r) => ({
-          value: r,
-          label: r,
-          hint: r === 'Group lead' ? `One per group (${groupName})` : r === 'Member' ? undefined : 'One per cooperative',
-        }))}
-      />
-      {currentHolder && (
-        <p className="text-[12.5px] text-[#5B665E] leading-relaxed">
-          {currentHolder.fullName} is the {role.toLowerCase()} now and will become a member.
-        </p>
+      <ul className="space-y-2 text-[14.5px] text-[#17271D]">
+        {facts.map(({ icon: FIcon, text }) => (
+          <li key={text} className="flex items-center gap-2.5">
+            <FIcon className="w-4 h-4 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+            {text}
+          </li>
+        ))}
+      </ul>
+
+      {!!group?.warnings.length && (
+        <div className="pt-4 border-t border-[rgba(31,74,52,0.08)]">
+          <h3 className="text-[14px] font-semibold text-[#17271D]">Active warnings</h3>
+          <ul className="mt-2 space-y-2 text-[14.5px] text-[#17271D]">
+            {group.warnings.map((w) => (
+              <li key={w.id} className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2">
+                  <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: RISK_LEVEL_COLORS[w.level] }} />
+                  {w.title}
+                </span>
+                <span className="font-semibold">
+                  {member.acknowledged[w.id] ? 'Confirmed' : member.toldInPerson?.includes(w.id) ? 'You told them' : 'Not confirmed yet'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
+
+      <div className="pt-4 border-t border-[rgba(31,74,52,0.08)]">
+        {isLeader ? (
+          <p className="text-[14.5px] text-[#17271D]">Leads the cooperative. This role cannot be changed here.</p>
+        ) : (
+          <>
+            <PillSelect
+              label="Role"
+              value={role}
+              onChange={(v) => setRole(v as CoopMemberRole)}
+              options={COOP_MEMBER_ROLES.filter((r) => r !== 'Leader').map((r) => ({
+                value: r,
+                label: r,
+                hint: r === 'Group lead' ? `One per group (${groupName})` : r === 'Member' ? undefined : 'One per cooperative',
+              }))}
+            />
+            {currentHolder && (
+              <p className="mt-2 text-[14px] text-[#5B665E]">
+                {currentHolder.fullName} is the {role.toLowerCase()} now and will become a member.
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </CoopModal>
   );
 };
@@ -258,14 +304,14 @@ export const CreateGroupModal: React.FC<{
       }
     >
       <label className="block">
-        <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Group name</span>
+        <span className="block text-[13.5px] font-semibold text-[#17271D] mb-1.5">Group name</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Bisoke seed growers"
           className={TEXT_INPUT}
         />
-        {nameTaken && <span className="block mt-1 text-[12px] text-[#17271D]">A group with this name already exists.</span>}
+        {nameTaken && <span className="block mt-1 text-[13.5px] text-[#17271D]">A group with this name already exists.</span>}
       </label>
 
       <PillSelect
@@ -283,8 +329,8 @@ export const CreateGroupModal: React.FC<{
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[12px] font-semibold text-[#17271D]">Members</span>
-          <span className="text-[12px] text-[#5B665E] tabular-nums">{memberIds.length} selected</span>
+          <span className="text-[13.5px] font-semibold text-[#17271D]">Members</span>
+          <span className="text-[13.5px] text-[#5B665E] tabular-nums">{memberIds.length} selected</span>
         </div>
         <div className="relative mb-2">
           <Search className="w-4 h-4 text-[#5B665E] absolute left-4 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
@@ -297,7 +343,7 @@ export const CreateGroupModal: React.FC<{
           />
         </div>
         <div className="rounded-[16px] border border-[rgba(31,74,52,0.10)] bg-white divide-y divide-[rgba(31,74,52,0.06)] max-h-52 overflow-y-auto">
-          {pool.length === 0 && <p className="p-4 text-[12.5px] text-[#5B665E]">No members match this search.</p>}
+          {pool.length === 0 && <p className="p-4 text-[14px] text-[#5B665E]">No members match this search.</p>}
           {pool.map((m) => {
             const isSelected = memberIds.includes(m.id);
             return (
@@ -312,8 +358,8 @@ export const CreateGroupModal: React.FC<{
                 }`}
               >
                 <span className="min-w-0">
-                  <span className="block text-[13px] text-[#17271D]">{m.fullName}</span>
-                  <span className="block text-[11.5px] text-[#5B665E]">
+                  <span className="block text-[14.5px] text-[#17271D]">{m.fullName}</span>
+                  <span className="block text-[13.5px] text-[#5B665E]">
                     {groupName(m.groupId)} · {m.cell} · {m.role}
                   </span>
                 </span>

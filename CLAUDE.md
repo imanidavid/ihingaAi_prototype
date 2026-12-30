@@ -183,14 +183,14 @@ Cooperative members (`coopMembers`) are the one record of who is in which group,
 and which warnings they acknowledged. Group records (`coopGroupRecords`) hold only name,
 sector and earlier-season report counts. Everything else is **computed** by
 `computeCoopGroups()`: member counts, lead, active warnings and levels (from `warnings`),
-acknowledgement (from members), "not acknowledged" names, and member field reports (from
+acknowledgement (from members), and member field reports (from
 `reports`, matched on "First L." name + sector, the same records the officer sees). A warning
 issued in the demo starts at 0 acknowledged. Risk colours come from `RISK_LEVEL_COLORS`.
 `COOPERATIVE_OPTIONS` (`rwandaAdminData.ts`) is the one list of Musanze cooperatives, used by
 sign-up and Settings.
 
 Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
-`CooperativeMembersView` (Members · Groups · Performance · Directory, sub-parts in
+`CooperativeMembersView` (Members · Groups · How we are doing · Other cooperatives, sub-parts in
 `src/components/coop/`), `CooperativeMeetingsView` (shared calendar + upcoming list) and
 `CooperativeTrainingView` (Materials · Shared equipment). Meetings show on the farmer's
 `CropCalendarView` under "Cooperative events" and in the farmer bell (type `meeting`).
@@ -332,7 +332,11 @@ the group of their sector). The dashboard (30/12/2026) answers "which members ne
 (climate risk from `computeSectorClimateRisk`, each active warning with "N of M confirmed", most serious first) and
 "See who to tell": the officer's `recommendedActions` as "What to tell them", then ticks for who she told — stored in
 `CoopMember.toldInPerson`, counted by `memberAcknowledged`, shown "told by leader". Beside it, join requests decided on
-the page and the next meeting. Her warning bell opens this dashboard, never the farmer's drawer. The leader's menu has
+the page and the next meeting. Her warning bell opens this dashboard, never the farmer's drawer. Members & groups (30/12/2026): Members ·
+Groups · How we are doing · Other cooperatives. The hero names who has gone quiet (`isQuietMember`, `QUIET_MEMBER_DAYS`)
+and the group most of them are in; each row has one Open button (`MemberModal`: warnings, role, remove); group cards show
+lead, quiet members and the members' reports by type, and "See members" filters the list. There is no group drawer. Who
+has not confirmed a warning is only on the dashboard. The leader's menu has
 no Risk forecast or Early warnings pages. A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
 is gone.
 

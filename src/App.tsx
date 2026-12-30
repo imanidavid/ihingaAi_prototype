@@ -2355,7 +2355,6 @@ export default function App() {
                 onChangeRole={handleChangeCoopRole}
                 onRemoveMember={handleRemoveCoopMember}
                 onCreateGroup={handleCreateCoopGroup}
-                onOpenGroup={(group) => setDrawerContent({ type: 'coop_group', data: group })}
               />
             )}
 
