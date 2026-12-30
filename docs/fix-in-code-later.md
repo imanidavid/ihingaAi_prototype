@@ -27,7 +27,7 @@ Found during Task 1 (08/10/2026):
 
 Found during Task 2 (08/10/2026):
 - [ ] An approved second officer (e.g. Esther) lands on the officer dashboard that greets "Claudine" (`OFFICER_DATA.profile`); the topbar already uses the signed-in account. Same for a second cooperative leader, who sees Aline's cooperative.
-- [ ] Settings shows Jean-Baptiste's farmer profile for every role (officer, cooperative, admin, researcher). Give non-farmer roles their own profile section.
+- [x] ~~Settings shows Jean-Baptiste's farmer profile for every role.~~ Staff have their own page (30/12/2026).
 - [ ] Saved permissions (`rolePermissions`) are recorded and audited but not enforced in the UI yet (e.g. hiding "Issue warning" when an officer loses it). Decide in Task 3.
 - [ ] The floating role switcher signs in as the demo account without updating "Last sign-in", the audit log or login activity (only the real sign-in form does). Intentional so demo shortcuts don't flood the log.
 - [ ] Imported farmers get `farmSizeHa: 0` (the CSV has no farm size column).
@@ -36,7 +36,9 @@ Found during Tasks 3–5 (08/10/2026):
 - [ ] SMS inbox replies are seeded and read-only; a "1" reply does not yet set `acknowledged` on the member record (same gap as the farmer drawer's Acknowledge button).
 - [ ] Data processing runs are simulated: "Update now" walks the steps and records an update, but does not change forecast numbers (the page says so). The data rules only change how many readings are set aside and the label of the totals. The climate normal shown (13 mm/day) is still the undecided value.
 - [ ] Message templates are stored and editable but the composers don't use them yet.
-- [ ] Data retention and password policy settings are recorded only (no data is deleted, passwords are not re-checked).
+- [ ] Data retention is recorded only (no data is deleted). The password rules now apply in staff Settings (30/12/2026), but not yet in sign-up, invitations, "Forgot password" or the farmer's Settings.
+- [ ] Farmer Settings: "Change password" and "Sign out on your other phones" only show a message; nothing is saved. Reuse the staff password check.
+- [ ] Staff language is kept on the account, but staff pages exist in English only. The page says so.
 
 Found during Task 6 (08/10/2026):
 - [ ] Report-based validation is computed from the store: weather reports (rainfall, flood/damage) that reached an officer = 34, matched 33 (97%). The task spec said 38 / 33 / 87%; the seeded reports don't support that. Decide whether to change the seed data or keep the computed figure.
@@ -77,7 +79,7 @@ Farmer observations (12/10/2026):
 - [ ] A report's "matched the forecast" flag (`isConsistent`) is seeded; new reports never get one, so they count as used but not matched.
 
 Settings and report types (13/10/2026):
-- [x] ~~Settings for other roles read the farmer's details.~~ Settings now shows the signed-in account and saves to `accounts` (13/10/2026). Message switches for non-farmers are not stored yet.
+- [x] ~~Settings for other roles read the farmer's details.~~ Settings now shows the signed-in account and saves to `accounts` (13/10/2026). The message switches for staff were removed 30/12/2026 (nothing used them).
 - [ ] Added crops (e.g. Sorghum) have no crop growth model or risk-matrix profile, so Crop phases shows "No growth model" for them.
 
 Cooperative (13/10/2026):

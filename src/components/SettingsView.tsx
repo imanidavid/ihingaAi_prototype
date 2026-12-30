@@ -1,519 +1,425 @@
 import React, { useState } from 'react';
-import { Check, KeyRound, Plus, Smartphone, X } from 'lucide-react';
-import { UserProfileSettings, AppRole } from '../types';
-import { MUSANZE_RECORD, MUSANZE_SECTORS_CELLS, ROLE_LABELS } from '../data/musanzeData';
-import { COOPERATIVE_OPTIONS, CROP_OPTIONS, maskPhone } from '../data/rwandaAdminData';
-import { PillSelect } from './PillSelect';
-import { TEXT_INPUT, Toggle } from './coop/CoopUi';
+import { Check, CheckCircle2, CircleAlert, Clock, KeyRound, Languages, LogIn, Settings, ShieldCheck, User } from 'lucide-react';
+import { LoginAttempt, SecuritySettings, UserAccount } from '../types';
+import { MUSANZE_RECORD, ROLE_LABELS, ROLE_PURPOSE, forecastHeroImg, plainWhen, stampSortKey } from '../data/musanzeData';
+import { maskPhone, validateRwandaPhone } from '../data/rwandaAdminData';
+import { VerificationCodeInput } from './auth/VerificationCodeInput';
+import { changePhoneKeepingCursor } from './auth/phoneInput';
+import { CARD_CLASS, CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from './coop/CoopUi';
+import { PageHero } from './PageHero';
+
+type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
+export type ProfileChange = Partial<Pick<UserAccount, 'fullName' | 'email' | 'phone' | 'preferredLanguage'>>;
 
 interface SettingsViewProps {
-  settings: UserProfileSettings;
-  onSaveSettings: (newSettings: UserProfileSettings) => void;
-  onUnsavedStateChange: (hasUnsaved: boolean) => void;
-  role?: AppRole;
+  account: UserAccount;
+  /** Every account, so a phone or email is never used twice. */
+  accounts: UserAccount[];
+  loginAttempts: LoginAttempt[];
+  securitySettings: SecuritySettings;
+  onSaveProfile: (change: ProfileChange) => void;
+  onChangePassword: (password: string) => void;
+  /** Administrators only: the safety rules for everyone. */
+  onOpenSafetyRules?: () => void;
 }
 
-type SettingsTab = 'profile' | 'farm' | 'messages' | 'password';
-
-const CARD = 'bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]';
 const LABEL = 'block text-[13px] text-[#5B665E] mb-1.5';
+const LAST_SIGN_INS = 5;
 
-/** Two or three choices as one pill row (language, channel). */
-const Segmented = <T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: { id: T; label: string; disabled?: boolean }[];
-  onChange: (v: T) => void;
-}) => (
-  <div className="inline-flex flex-wrap bg-[#F4F6EF] p-1 rounded-full border border-[rgba(31,74,52,0.08)]">
-    {options.map((o) => (
-      <button
-        key={o.id}
-        type="button"
-        disabled={o.disabled}
-        aria-pressed={value === o.id}
-        onClick={() => onChange(o.id)}
-        className={`px-4 py-2 text-[12px] font-medium rounded-full transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-          value === o.id ? 'bg-[#1F4A34] text-white shadow-xs' : 'text-[#5B665E] hover:text-[#17271D]'
-        }`}
-      >
-        {o.label}
-      </button>
-    ))}
+const CardHead: React.FC<{ id: string; icon: Icon; title: string; about: string; action?: React.ReactNode }> = ({ id, icon: HIcon, title, about, action }) => (
+  <div className="flex items-start justify-between gap-3 mb-4">
+    <div className="flex items-start gap-3">
+      <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+        <HIcon className="w-5 h-5" strokeWidth={1.5} />
+      </span>
+      <div>
+        <h2 id={id} className="text-[19px] font-semibold text-[#17271D] leading-tight">{title}</h2>
+        <p className="text-[13.5px] text-[#5B665E] mt-0.5">{about}</p>
+      </div>
+    </div>
+    {action}
   </div>
 );
 
-/**
- * Settings, kept short on purpose: Profile (who you are, your language), Farm (where, how big,
- * which crops — any crop can be added), Messages (how we reach you, what we send), Password.
- */
-export const SettingsView: React.FC<SettingsViewProps> = ({
-  settings: initialSettings,
-  onSaveSettings,
-  onUnsavedStateChange,
-  role = 'farmer',
-}) => {
-  const isFarmer = role === 'farmer';
-  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
-  const [formData, setFormData] = useState<UserProfileSettings>(initialSettings);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [showSmsModal, setShowSmsModal] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [newCrop, setNewCrop] = useState('');
+const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className="py-3 sm:flex sm:items-baseline sm:gap-4">
+    <dt className="text-[13.5px] text-[#5B665E] sm:w-32 flex-shrink-0">{label}</dt>
+    <dd className="text-[15px] font-semibold text-[#17271D] break-words min-w-0">{children}</dd>
+  </div>
+);
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+const digits = (phone: string) => phone.replace(/\D/g, '').slice(-9);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+/** Name, email and phone. A new phone number is confirmed with a code before anything is saved. */
+const ProfileModal: React.FC<{
+  account: UserAccount;
+  accounts: UserAccount[];
+  onClose: () => void;
+  onSave: (change: ProfileChange) => void;
+}> = ({ account, accounts, onClose, onSave }) => {
+  const [name, setName] = useState(account.fullName);
+  const [email, setEmail] = useState(account.email ?? '');
+  const [phone, setPhone] = useState(account.phone);
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  const others = accounts.filter((a) => a.id !== account.id);
+  const cleanEmail = email.trim().toLowerCase();
+  // Cooperative leaders sign in with their phone; everyone else on this page signs in with their email
+  const emailNeeded = account.role !== 'cooperative';
+  const emailProblem = !cleanEmail
+    ? emailNeeded
+      ? 'You need an email to sign in.'
+      : ''
+    : !/^\S+@\S+\.\S+$/.test(cleanEmail)
+    ? 'This email is not complete.'
+    : others.some((a) => a.email?.toLowerCase() === cleanEmail)
+    ? 'Someone else uses this email.'
+    : '';
+  const phoneProblem = !validateRwandaPhone(phone)
+    ? 'Write a Rwandan number: +250 7…'
+    : others.some((a) => digits(a.phone) === digits(phone))
+    ? 'Someone else uses this number.'
+    : '';
+  const nameProblem = name.trim() ? '' : 'Write your name.';
+  const phoneChanged = digits(phone) !== digits(account.phone);
+  const change: ProfileChange = {
+    ...(name.trim() !== account.fullName && { fullName: name.trim() }),
+    ...(cleanEmail !== (account.email ?? '').toLowerCase() && { email: cleanEmail || undefined }),
+    ...(phoneChanged && { phone }),
   };
+  const canSave = !nameProblem && !emailProblem && !phoneProblem && Object.keys(change).length > 0;
+  const problem = (text: string) => text && <span className="block mt-1.5 text-[13px] text-[#17271D]">{text}</span>;
 
-  const markChanged = (updated: UserProfileSettings) => {
-    setFormData(updated);
-    setHasChanges(true);
-    onUnsavedStateChange(true);
-  };
+  return (
+    <CoopModal
+      isOpen
+      onClose={onClose}
+      title={isConfirming ? 'Is this your number?' : 'Change your details'}
+      subtitle={isConfirming ? 'Type the code we sent to the new number.' : undefined}
+      icon={User}
+      maxWidth="max-w-[480px]"
+      footer={
+        isConfirming ? (
+          <button type="button" onClick={() => setIsConfirming(false)} className={SECONDARY_BUTTON}>
+            Back
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
+              Cancel
+            </button>
+            <button type="button" disabled={!canSave} onClick={() => (phoneChanged ? setIsConfirming(true) : onSave(change))} className={PRIMARY_BUTTON}>
+              {phoneChanged ? 'Next: confirm the number' : 'Save'}
+            </button>
+          </>
+        )
+      }
+    >
+      {isConfirming ? (
+        <VerificationCodeInput
+          expectedCode="246810"
+          demoHintCode="246810"
+          destinationMasked={maskPhone(phone)}
+          destinationType="sms"
+          buttonLabel="Confirm and save"
+          onSuccess={() => onSave(change)}
+        />
+      ) : (
+        <>
+          <label className="block">
+            <span className={LABEL}>Full name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} className={TEXT_INPUT} />
+            {problem(nameProblem)}
+          </label>
+          <label className="block">
+            <span className={LABEL}>{emailNeeded ? 'Email (you sign in with it)' : 'Email (you can leave it empty)'}</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={TEXT_INPUT} />
+            {problem(emailProblem)}
+          </label>
+          <label className="block">
+            <span className={LABEL}>{emailNeeded ? 'Phone number' : 'Phone number (you sign in with it)'}</span>
+            <input type="tel" value={phone} onChange={(e) => changePhoneKeepingCursor(e, phone, setPhone)} className={TEXT_INPUT} />
+            {problem(phoneProblem)}
+          </label>
+        </>
+      )}
+    </CoopModal>
+  );
+};
 
-  const handleCancelChanges = () => {
-    setFormData(initialSettings);
-    setHasChanges(false);
-    onUnsavedStateChange(false);
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-  };
-
-  const handleSaveChanges = () => {
-    onSaveSettings(formData);
-    setHasChanges(false);
-    onUnsavedStateChange(false);
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    showToast('Settings saved');
-  };
-
-  const setPasswordField = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setter(e.target.value);
-    setHasChanges(true);
-    onUnsavedStateChange(true);
-  };
-
-  const handleSectorChange = (sector: string) => {
-    const cells = MUSANZE_SECTORS_CELLS[sector] || [];
-    markChanged({ ...formData, sector, cell: cells[0] || '' });
-  };
-
-  // Crops: the common Musanze crops plus anything the farmer adds
-  const cropChoices = [...CROP_OPTIONS, ...formData.cropsGrown.filter((c) => !CROP_OPTIONS.includes(c))];
-  const toggleCrop = (crop: string) => {
-    const has = formData.cropsGrown.includes(crop);
-    markChanged({ ...formData, cropsGrown: has ? formData.cropsGrown.filter((c) => c !== crop) : [...formData.cropsGrown, crop] });
-  };
-  const addCrop = () => {
-    const name = newCrop.trim().replace(/\s+/g, ' ');
-    if (!name) return;
-    const existing = cropChoices.find((c) => c.toLowerCase() === name.toLowerCase());
-    const crop = existing || name.charAt(0).toUpperCase() + name.slice(1);
-    if (!formData.cropsGrown.includes(crop)) markChanged({ ...formData, cropsGrown: [...formData.cropsGrown, crop] });
-    setNewCrop('');
-  };
-
-  // Same initials as the top bar ("Jean-Baptiste Ndayisaba" → JB)
-  const initials = formData.fullName
-    .split(/[\s-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
-  const cells = formData.sector ? MUSANZE_SECTORS_CELLS[formData.sector] || [] : [];
-  const passwordsMismatch = confirmPassword !== '' && confirmPassword !== newPassword;
-  const tabs: { id: SettingsTab; label: string }[] = [
-    { id: 'profile', label: 'Profile' },
-    ...(isFarmer ? [{ id: 'farm' as const, label: 'Farm' }] : []),
-    { id: 'messages', label: 'Messages' },
-    { id: 'password', label: 'Password' },
+/** New password, checked against the rules the administrator set in Security & audit. */
+const PasswordModal: React.FC<{
+  account: UserAccount;
+  rules: SecuritySettings;
+  onClose: () => void;
+  onSave: (password: string) => void;
+}> = ({ account, rules, onClose, onSave }) => {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [isWrong, setIsWrong] = useState(false);
+  const checks = [
+    { label: `At least ${rules.passwordMinLength} letters or numbers`, ok: next.length >= rules.passwordMinLength },
+    ...(rules.passwordNeedsNumber ? [{ label: 'At least one number', ok: /\d/.test(next) }] : []),
+    { label: 'Not the same as now', ok: next !== '' && next !== current },
+    { label: 'Written the same twice', ok: next !== '' && next === again },
   ];
 
   return (
-    <div className="space-y-6 pb-24">
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-[#1F4A34] text-white text-[13px] font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 animate-in fade-in">
-          <Check className="w-4 h-4 text-[#E4ECDB]" strokeWidth={2} />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      <div>
-        <h1 className="text-[24px] font-semibold text-[#17271D]">Settings</h1>
-        <p className="text-[13px] text-[#5B665E] mt-1">
-          {isFarmer ? 'Your details, your farm and how we reach you.' : 'Your details and how we reach you.'}
-        </p>
-      </div>
-
-      {/* Who is signed in */}
-      <div className={`${CARD} !p-5 flex items-center gap-4`}>
-        <div className="w-14 h-14 rounded-full bg-[#1F4A34] text-white flex items-center justify-center text-[18px] font-semibold flex-shrink-0">
-          {initials}
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[18px] font-semibold text-[#17271D] leading-tight">{formData.fullName}</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[11px] font-semibold border border-[rgba(31,74,52,0.10)]">
-              {ROLE_LABELS[role]}
-            </span>
-          </div>
-          <p className="mt-1 text-[12px] text-[#5B665E]">
-            {maskPhone(formData.phone)}
-            {isFarmer && ` · ${formData.cooperative}`}
-          </p>
-        </div>
-      </div>
-
-      <div className="inline-flex bg-[#F4F6EF] p-1 rounded-full border border-[rgba(31,74,52,0.08)]">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-all cursor-pointer ${
-              activeTab === tab.id ? 'bg-[#3E8E55] text-white shadow-xs' : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            {tab.label}
+    <CoopModal
+      isOpen
+      onClose={onClose}
+      title="Change your password"
+      subtitle="You use the new one the next time you sign in."
+      icon={KeyRound}
+      maxWidth="max-w-[480px]"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
+            Cancel
           </button>
+          <button
+            type="button"
+            disabled={!current || checks.some((c) => !c.ok)}
+            onClick={() => (account.password && current !== account.password ? setIsWrong(true) : onSave(next))}
+            className={PRIMARY_BUTTON}
+          >
+            Save password
+          </button>
+        </>
+      }
+    >
+      <label className="block">
+        <span className={LABEL}>Your password now</span>
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={current}
+          onChange={(e) => {
+            setCurrent(e.target.value);
+            setIsWrong(false);
+          }}
+          className={TEXT_INPUT}
+        />
+        {isWrong && (
+          <span role="alert" className="block mt-1.5 text-[13px] font-semibold text-[#17271D]">
+            This is not your password now. Try again.
+          </span>
+        )}
+      </label>
+      <label className="block">
+        <span className={LABEL}>New password</span>
+        <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={TEXT_INPUT} />
+      </label>
+      <label className="block">
+        <span className={LABEL}>New password again</span>
+        <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} className={TEXT_INPUT} />
+      </label>
+      <ul className="p-3.5 rounded-[16px] bg-[#F4F6EF] space-y-1.5">
+        {checks.map((c) => (
+          <li key={c.label} className={`flex items-center gap-2 text-[13.5px] ${c.ok ? 'text-[#1F4A34] font-semibold' : 'text-[#5B665E]'}`}>
+            <span className={`w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 ${c.ok ? 'bg-[#1F4A34] border-[#1F4A34] text-white' : 'border-[#5B665E]/50'}`}>
+              {c.ok && <Check className="w-3 h-3" strokeWidth={3} />}
+            </span>
+            {c.label}
+          </li>
         ))}
-      </div>
+      </ul>
+    </CoopModal>
+  );
+};
 
-      {/* PROFILE */}
-      {activeTab === 'profile' && (
-        <div className={`${CARD} grid grid-cols-1 md:grid-cols-2 gap-5`}>
-          <label className="block">
-            <span className={LABEL}>Full name</span>
-            <input value={formData.fullName} onChange={(e) => markChanged({ ...formData, fullName: e.target.value })} className={TEXT_INPUT} />
-          </label>
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[13px] text-[#5B665E]">Phone number</span>
-              <button
-                type="button"
-                onClick={() => showToast('We will send a code to your new number')}
-                className="text-[12px] text-[#1F4A34] hover:underline cursor-pointer"
-              >
-                Change
-              </button>
-            </div>
-            <div className="relative">
-              <input value={formData.phone} readOnly className={`${TEXT_INPUT} pr-24`} />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[11px] font-medium">
-                Verified
-              </span>
-            </div>
-          </div>
-          <label className="block">
-            <span className={LABEL}>Email (optional)</span>
-            <input
-              type="email"
-              value={formData.email}
-              onChange={(e) => markChanged({ ...formData, email: e.target.value })}
-              className={TEXT_INPUT}
-            />
-          </label>
-          <div>
-            <span className={LABEL}>Language</span>
-            {/* One language for the app and for SMS / voice messages */}
-            <Segmented
-              value={formData.preferredLanguage}
-              options={[
-                { id: 'Kinyarwanda', label: 'Kinyarwanda' },
-                { id: 'English', label: 'English' },
-              ]}
-              onChange={(lang) => markChanged({ ...formData, preferredLanguage: lang, messageLanguage: lang })}
-            />
-            <p className="text-[12px] text-[#5B665E] mt-1.5">Used in the app and in your messages.</p>
-          </div>
-        </div>
-      )}
+/**
+ * Settings for staff (administrator, officer, cooperative leader, researcher): your own details, your
+ * language, how your account is kept safe and your last sign-ins. Farmers have FarmerSettingsView.
+ */
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  account,
+  accounts,
+  loginAttempts,
+  securitySettings,
+  onSaveProfile,
+  onChangePassword,
+  onOpenSafetyRules,
+}) => {
+  const [editing, setEditing] = useState<'profile' | 'password' | null>(null);
 
-      {/* FARM (farmers only) */}
-      {activeTab === 'farm' && isFarmer && (
-        <div className={`${CARD} space-y-5`}>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <PillSelect
-              label={`Sector (${formData.district || MUSANZE_RECORD.districtName})`}
-              value={formData.sector}
-              onChange={handleSectorChange}
-              placeholder="Choose sector"
-              options={MUSANZE_RECORD.allSectors.map((s) => ({ value: s, label: s }))}
-            />
-            <PillSelect
-              label="Cell"
-              value={formData.cell}
-              onChange={(cell) => markChanged({ ...formData, cell })}
-              placeholder="Choose cell"
-              disabled={!formData.sector}
-              options={cells.map((c) => ({ value: c, label: c }))}
-            />
-            <label className="block">
-              <span className={LABEL}>Farm size (hectares)</span>
-              <input
-                inputMode="decimal"
-                value={String(formData.farmSizeHa)}
-                onChange={(e) => markChanged({ ...formData, farmSizeHa: parseFloat(e.target.value.replace(',', '.')) || 0 })}
-                className={TEXT_INPUT}
-              />
-            </label>
-          </div>
+  const mine = loginAttempts
+    .filter(
+      (a) =>
+        a.accountName === account.fullName ||
+        a.identifier.toLowerCase() === account.email?.toLowerCase() ||
+        (!a.identifier.includes('@') && digits(a.identifier) === digits(account.phone))
+    )
+    .map((a, order) => ({ a, order }))
+    .sort((x, y) => stampSortKey(y.a.at) - stampSortKey(x.a.at) || y.order - x.order)
+    .map((x) => x.a);
+  // A new password settles the failed tries before it
+  const settledAt = account.passwordChangedAt ? stampSortKey(account.passwordChangedAt) : 0;
+  const failed = mine.filter((a) => !a.success && stampSortKey(a.at) > settledAt).length;
+  const hasCode = securitySettings.twoStepRoles.includes(account.role);
+  const firstName = account.fullName.split(' ')[0];
+  const sectors = account.scope?.sectors ?? [];
+  const area = account.coopDetails?.cooperativeName ?? account.scope?.cooperative ?? (sectors.length > 0 ? sectors.join(', ') : `${account.district}, all ${MUSANZE_RECORD.allSectors.length} sectors`);
 
-          <PillSelect
-            label="Cooperative"
-            value={formData.cooperative}
-            onChange={(cooperative) => markChanged({ ...formData, cooperative })}
-            options={COOPERATIVE_OPTIONS.map((c) => ({ value: c, label: c }))}
-          />
+  return (
+    <div className="space-y-6">
+      <PageHero
+        badge="Settings"
+        badgeIcon={Settings}
+        title={
+          failed > 0
+            ? `${failed} ${failed === 1 ? 'try' : 'tries'} to sign in to your account did not work.`
+            : `Your account is in order, ${firstName}.`
+        }
+        subtitle={
+          failed > 0
+            ? 'If that was not you, change your password below. Here you also change your details and language.'
+            : 'Here you change your own details, language and password.'
+        }
+        image={forecastHeroImg}
+        imageAlt="Misty farm hills at dawn"
+      />
 
-          <div>
-            <span className={LABEL}>Crops you grow</span>
-            <div className="flex flex-wrap gap-2">
-              {cropChoices.map((crop) => {
-                const on = formData.cropsGrown.includes(crop);
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div className="space-y-6">
+          <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="settings-you">
+            <CardHead
+              id="settings-you"
+              icon={User}
+              title="About you"
+              about="Other people see your name on what you do."
+              action={
+                <button type="button" onClick={() => setEditing('profile')} aria-label="Change your details" className={SECONDARY_BUTTON}>
+                  Change
+                </button>
+              }
+            />
+            <dl className="divide-y divide-[rgba(31,74,52,0.08)]">
+              <Row label="Name">{account.fullName}</Row>
+              <Row label="Email">{account.email || 'Not added'}</Row>
+              <Row label="Phone">{maskPhone(account.phone)}</Row>
+              <Row label="Your role">
+                {ROLE_LABELS[account.role]}
+                <span className="block text-[13.5px] font-normal text-[#5B665E]">{ROLE_PURPOSE[account.role]}</span>
+              </Row>
+              <Row label={account.role === 'cooperative' ? 'Cooperative' : 'Your area'}>{area}</Row>
+            </dl>
+          </section>
+
+          <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="settings-language">
+            <CardHead id="settings-language" icon={Languages} title="Your language" about="Kept on your account. Staff pages are in English for now." />
+            <div role="radiogroup" aria-labelledby="settings-language" className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  { id: 'rw', label: 'Kinyarwanda' },
+                  { id: 'en', label: 'English' },
+                ] as const
+              ).map((l) => {
+                const on = account.preferredLanguage === l.id;
                 return (
                   <button
-                    key={crop}
+                    key={l.id}
                     type="button"
-                    aria-pressed={on}
-                    onClick={() => toggleCrop(crop)}
-                    className={`px-3.5 h-9 rounded-full text-[12.5px] border flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      on
-                        ? 'bg-[#E4ECDB] text-[#17271D] border-[rgba(31,74,52,0.25)] font-semibold'
-                        : 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.12)] hover:text-[#17271D]'
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => !on && onSaveProfile({ preferredLanguage: l.id })}
+                    className={`h-12 px-4 rounded-[16px] border text-[15px] font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                      on ? 'bg-[#E4ECDB] border-[#1F4A34] text-[#17271D]' : 'bg-white border-[rgba(31,74,52,0.18)] text-[#17271D] hover:border-[#1F4A34]'
                     }`}
                   >
-                    {on && <Check className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={2} />}
-                    {crop}
+                    {l.label}
+                    {on && <Check className="w-4 h-4 text-[#1F4A34]" strokeWidth={2.5} />}
                   </button>
                 );
               })}
             </div>
-            {/* Any other crop */}
-            <div className="mt-3 flex items-center gap-2 max-w-sm">
-              <input
-                value={newCrop}
-                onChange={(e) => setNewCrop(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addCrop();
-                  }
-                }}
-                placeholder="Another crop, e.g. Sorghum"
-                aria-label="Add another crop"
-                className={TEXT_INPUT}
-              />
-              <button
-                type="button"
-                onClick={addCrop}
-                disabled={!newCrop.trim()}
-                className="h-11 px-4 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.20)] text-[12.5px] font-medium hover:bg-[#E4ECDB] flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Plus className="w-4 h-4" strokeWidth={2} />
-                Add
-              </button>
-            </div>
-          </div>
+          </section>
         </div>
-      )}
 
-      {/* MESSAGES */}
-      {activeTab === 'messages' && (
-        <div className={`${CARD} space-y-6`}>
-          {formData.isSmsStopped && (
-            <div className="p-4 rounded-xl bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)] flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-[13px] font-semibold text-[#17271D] block">SMS is off</span>
-                <span className="text-[12px] text-[#5B665E]">You still see warnings and advice in the app.</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => markChanged({ ...formData, isSmsStopped: false, alertChannel: 'SMS' })}
-                className="px-4 py-1.5 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] cursor-pointer"
-              >
-                Turn SMS back on
-              </button>
-            </div>
-          )}
-
-          <div>
-            <span className={LABEL}>How should we reach you?</span>
-            <Segmented
-              value={formData.alertChannel}
-              options={[
-                { id: 'SMS', label: 'SMS', disabled: formData.isSmsStopped },
-                { id: 'Voice call', label: 'Voice call' },
-                { id: 'In-app only', label: 'App only' },
-              ]}
-              onChange={(alertChannel) => markChanged({ ...formData, alertChannel })}
+        <div className="space-y-6">
+          <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="settings-safe">
+            <CardHead
+              id="settings-safe"
+              icon={ShieldCheck}
+              title="Keeping your account safe"
+              about="What protects your account today."
+              action={
+                <button type="button" onClick={() => setEditing('password')} className={`${SECONDARY_BUTTON} flex-shrink-0`}>
+                  Change password
+                </button>
+              }
             />
-          </div>
+            <ul className="space-y-3 text-[14.5px] text-[#17271D]">
+              <li className="flex items-start gap-3">
+                <KeyRound className="w-5 h-5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                {account.passwordChangedAt && `You changed your password ${plainWhen(account.passwordChangedAt)}. `}
+                {hasCode ? 'After your password, we ask for a 6-digit code.' : 'You sign in with your password only, no code.'}
+              </li>
+              <li className="flex items-start gap-3">
+                <Clock className="w-5 h-5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                We sign you out after {securitySettings.timeoutMinutes[account.role]} minutes without use.
+              </li>
+            </ul>
+            {onOpenSafetyRules ? (
+              <button type="button" onClick={onOpenSafetyRules} className="mt-4 text-[14px] font-semibold text-[#1F4A34] hover:underline cursor-pointer">
+                Change these rules for everyone
+              </button>
+            ) : (
+              <p className="mt-4 text-[13.5px] text-[#5B665E]">The administrator sets these rules.</p>
+            )}
+          </section>
 
-          <div>
-            <span className={LABEL}>What should we send?</span>
-            <div className="divide-y divide-[rgba(31,74,52,0.06)] rounded-xl border border-[rgba(31,74,52,0.08)] bg-white">
-              {(
-                [
-                  { key: 'notifyEarlyWarnings', label: 'Weather warnings' },
-                  ...(isFarmer
-                    ? ([
-                        { key: 'notifyCropAdvisories', label: 'Crop advice' },
-                        { key: 'notifyCalendarReminders', label: 'Planting and harvest reminders' },
-                        { key: 'notifyCoopMessages', label: 'Messages from your officer' },
-                      ] as const)
-                    : []),
-                ] as const
-              ).map((row) => (
-                <div key={row.key} className="flex items-center justify-between px-4 py-3">
-                  <span className="text-[13px] text-[#17271D]">{row.label}</span>
-                  <Toggle
-                    label={row.label}
-                    checked={formData[row.key]}
-                    onChange={(v) => markChanged({ ...formData, [row.key]: v })}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {!formData.isSmsStopped && (
-            <button
-              type="button"
-              onClick={() => setShowSmsModal(true)}
-              className="text-[13px] font-medium text-[#5B665E] hover:text-[#17271D] hover:underline cursor-pointer"
-            >
-              Stop all SMS
-            </button>
-          )}
+          <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="settings-signins">
+            <CardHead id="settings-signins" icon={LogIn} title="Your last sign-ins" about="See one that was not you? Change your password." />
+            {mine.length === 0 ? (
+              <p className="text-[14px] text-[#5B665E]">{account.lastSignIn ? `Signed in, ${plainWhen(account.lastSignIn)}.` : 'No sign-in written down yet.'}</p>
+            ) : (
+              <ul className="divide-y divide-[rgba(31,74,52,0.08)]">
+                {mine.slice(0, LAST_SIGN_INS).map((a) => (
+                  <li key={a.id} className="py-3 flex items-start gap-3">
+                    {a.success ? (
+                      <CheckCircle2 className="w-5 h-5 text-[#3E8E55] flex-shrink-0" strokeWidth={1.75} />
+                    ) : (
+                      <CircleAlert className="w-5 h-5 text-[#17271D] flex-shrink-0" strokeWidth={1.75} />
+                    )}
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-semibold text-[#17271D]">
+                        {a.success ? 'Signed in' : `Did not work: ${(a.reason ?? 'unknown').toLowerCase()}`}, {plainWhen(a.at)}
+                      </span>
+                      <span className="block text-[13.5px] text-[#5B665E]">
+                        {a.device} · {a.location}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
+      </div>
+
+      {editing === 'profile' && (
+        <ProfileModal
+          account={account}
+          accounts={accounts}
+          onClose={() => setEditing(null)}
+          onSave={(change) => {
+            onSaveProfile(change);
+            setEditing(null);
+          }}
+        />
       )}
-
-      {/* PASSWORD */}
-      {activeTab === 'password' && (
-        <div className={`${CARD} space-y-6`}>
-          <div className="space-y-4 max-w-md">
-            <label className="block">
-              <span className={LABEL}>Current password</span>
-              <input type="password" value={currentPassword} onChange={setPasswordField(setCurrentPassword)} className={TEXT_INPUT} />
-            </label>
-            <label className="block">
-              <span className={LABEL}>New password</span>
-              <input type="password" value={newPassword} onChange={setPasswordField(setNewPassword)} className={TEXT_INPUT} />
-              {/* Strength: greens only (not a risk level) */}
-              <span className="mt-2 flex items-center gap-2">
-                <span className="flex-1 h-1.5 bg-[#F4F6EF] rounded-full overflow-hidden">
-                  <span
-                    className="block h-full bg-[#3E8E55] rounded-full transition-all"
-                    style={{ width: `${Math.min(100, (newPassword.length / 12) * 100)}%` }}
-                  />
-                </span>
-                <span className="text-[11.5px] text-[#5B665E]">
-                  {newPassword.length >= 12 ? 'Strong' : newPassword.length >= 8 ? 'Good' : 'At least 8 characters'}
-                </span>
-              </span>
-            </label>
-            <label className="block">
-              <span className={LABEL}>Confirm new password</span>
-              <input type="password" value={confirmPassword} onChange={setPasswordField(setConfirmPassword)} className={TEXT_INPUT} />
-              {passwordsMismatch && <span className="block mt-1.5 text-[12px] font-medium text-[#17271D]">Passwords do not match.</span>}
-            </label>
-          </div>
-
-          {(role === 'officer' || role === 'admin') && (
-            <div className="flex items-center gap-3 p-3.5 bg-[#F4F6EF]/60 rounded-xl border border-[rgba(31,74,52,0.06)]">
-              <KeyRound className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-              <span className="text-[13px] text-[#17271D]">Two-step verification is on for your account.</span>
-            </div>
-          )}
-
-          <div className="pt-4 border-t border-[rgba(31,74,52,0.06)] flex flex-wrap items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-[13px] text-[#17271D]">
-              <Smartphone className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-              Signed in on this device and 1 other
-            </span>
-            <button
-              type="button"
-              onClick={() => showToast('Signed out of other devices')}
-              className="px-4 py-2 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.20)] text-[12px] font-medium hover:bg-[#E4ECDB] cursor-pointer"
-            >
-              Sign out other devices
-            </button>
-          </div>
-        </div>
-      )}
-
-      {hasChanges && (
-        <div className="fixed bottom-0 inset-x-0 bg-[#FBFCF8] border-t border-[rgba(31,74,52,0.15)] shadow-2xl p-4 z-30">
-          <div className="max-w-4xl mx-auto flex items-center justify-between">
-            <span className="text-[13px] font-medium text-[#17271D]">You have unsaved changes</span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleCancelChanges}
-                className="px-5 py-2 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.20)] text-[13px] font-medium hover:bg-[#F4F6EF] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveChanges}
-                disabled={passwordsMismatch}
-                className="px-6 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-medium hover:bg-[#2C6343] shadow-xs cursor-pointer disabled:opacity-50"
-              >
-                Save changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showSmsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div onClick={() => setShowSmsModal(false)} className="fixed inset-0 bg-black/40 backdrop-blur-xs" />
-          <div className="relative bg-[#FBFCF8] rounded-[20px] max-w-md w-full p-6 shadow-2xl border border-[rgba(31,74,52,0.12)] z-10 space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="text-[18px] font-semibold text-[#17271D]">Stop all SMS?</h3>
-              <button type="button" aria-label="Close" onClick={() => setShowSmsModal(false)} className="p-1 rounded-full text-[#5B665E] hover:bg-[#E4ECDB] cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-[13px] text-[#5B665E] leading-relaxed">
-              You will not get warnings or advice by SMS. You can still see them in the app, and turn SMS back on here.
-            </p>
-            <div className="pt-2 flex items-center justify-end gap-3 border-t border-[rgba(31,74,52,0.06)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSmsModal(false);
-                  markChanged({ ...formData, isSmsStopped: true, alertChannel: 'In-app only' });
-                }}
-                className="px-4 py-2 rounded-full text-[13px] font-medium text-[#17271D] border border-[rgba(31,74,52,0.20)] hover:bg-[#F4F6EF] cursor-pointer"
-              >
-                Stop SMS
-              </button>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setShowSmsModal(false)}
-                className="px-5 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-medium hover:bg-[#2C6343] shadow-xs cursor-pointer"
-              >
-                Keep SMS
-              </button>
-            </div>
-          </div>
-        </div>
+      {editing === 'password' && (
+        <PasswordModal
+          account={account}
+          rules={securitySettings}
+          onClose={() => setEditing(null)}
+          onSave={(password) => {
+            onChangePassword(password);
+            setEditing(null);
+          }}
+        />
       )}
     </div>
   );

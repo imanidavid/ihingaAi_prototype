@@ -686,6 +686,8 @@ export interface UserAccount {
   /** 'DD/MM/YYYY HH:MM'; undefined = never signed in. */
   lastSignIn?: string;
   twoStepEnabled?: boolean;
+  /** 'DD/MM/YYYY HH:MM' of the last change made in Settings or with "Forgot password". */
+  passwordChangedAt?: string;
   /** Invitation sent by the administrator ('DD/MM/YYYY HH:MM') and who sent it. */
   invitedAt?: string;
   invitedBy?: string;

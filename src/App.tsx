@@ -67,7 +67,7 @@ import { EarlyWarningsView } from './components/EarlyWarningsView';
 import { OfficerWarningsView } from './components/OfficerWarningsView';
 import { OfficerObservationsView } from './components/OfficerObservationsView';
 import { CropCalendarView } from './components/CropCalendarView';
-import { SettingsView } from './components/SettingsView';
+import { ProfileChange, SettingsView } from './components/SettingsView';
 import { FarmerSettingsView } from './components/FarmerSettingsView';
 import { RecommendationsView } from './components/RecommendationsView';
 import { ObservationsView } from './components/ObservationsView';
@@ -1230,29 +1230,32 @@ export default function App() {
 
   // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
   const signedInAccount = accounts.find((a) => a.id === currentAccountId);
-  const settingsForSignedIn =
-    role === 'farmer' || !signedInAccount ? userSettings : userSettingsFromAccount(signedInAccount);
 
+  // Staff settings: the account itself is the record
+  const handleSaveOwnProfile = (change: ProfileChange) => {
+    setAccounts((prev) => prev.map((a) => (a.id === currentAccountId ? { ...a, ...change } : a)));
+    const what = [
+      'fullName' in change && 'name',
+      'email' in change && 'email',
+      'phone' in change && 'phone number',
+      'preferredLanguage' in change && 'language',
+    ].filter(Boolean);
+    logAudit('Updated own profile', `Changed ${what.join(', ')}`);
+    showToast('Saved');
+  };
+
+  /** A new password, from Settings or "Forgot password" (then nobody is signed in yet). */
+  const handleChangePassword = (accountId: string, password: string) => {
+    const account = accounts.find((a) => a.id === accountId);
+    if (!account) return;
+    setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, password, passwordChangedAt: NOW_STAMP } : a)));
+    logAudit('Changed own password', ROLE_LABELS[account.role], { name: account.fullName, role: account.role });
+  };
+
+  /** Farmers (FarmerSettingsView). */
   const handleSaveSettings = (newSettings: UserProfileSettings) => {
-    if (role !== 'farmer') {
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === currentAccountId
-            ? {
-                ...a,
-                fullName: newSettings.fullName,
-                email: newSettings.email || a.email,
-                preferredLanguage: newSettings.preferredLanguage === 'English' ? 'en' : 'rw',
-              }
-            : a
-        )
-      );
-      logAudit('Updated own profile', newSettings.fullName);
-      setHasUnsavedSettings(false);
-      return;
-    }
     // Choosing a different cooperative asks that cooperative to accept the farmer
-    if (role === 'farmer' && newSettings.cooperative !== userSettings.cooperative) {
+    if (newSettings.cooperative !== userSettings.cooperative) {
       requestToJoinCooperative({
         accountId: currentAccountId,
         fullName: newSettings.fullName,
@@ -1921,6 +1924,7 @@ export default function App() {
           twoStepRoles={securitySettings.twoStepRoles}
           lockAfterFailed={securitySettings.lockAfterFailed}
           onAcceptInvite={handleAcceptInvite}
+          onResetPassword={handleChangePassword}
         />
 
 
@@ -2445,18 +2449,33 @@ export default function App() {
               role === 'farmer' ? (
                 <FarmerSettingsView
                   key={currentAccountId}
-                  settings={settingsForSignedIn}
+                  settings={userSettings}
                   onSaveSettings={handleSaveSettings}
                   onUnsavedStateChange={setHasUnsavedSettings}
                 />
               ) : (
-              <SettingsView
-                key={currentAccountId}
-                role={role}
-                settings={settingsForSignedIn}
-                onSaveSettings={handleSaveSettings}
-                onUnsavedStateChange={setHasUnsavedSettings}
-              />
+                signedInAccount && (
+                  <SettingsView
+                    key={currentAccountId}
+                    account={signedInAccount}
+                    accounts={accounts}
+                    loginAttempts={loginAttempts}
+                    securitySettings={securitySettings}
+                    onSaveProfile={handleSaveOwnProfile}
+                    onChangePassword={(password) => {
+                      handleChangePassword(currentAccountId, password);
+                      showToast('Password changed');
+                    }}
+                    onOpenSafetyRules={
+                      role === 'admin'
+                        ? () => {
+                            setSecurityTab('settings');
+                            setCurrentView('security');
+                          }
+                        : undefined
+                    }
+                  />
+                )
               )
             )}
 

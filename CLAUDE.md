@@ -316,10 +316,12 @@ Report types (13/10/2026): Rainfall · Flood / damage · Crop condition · Pest 
 with `reportTypeLabel()`. Officers verify reports on Observations → To review; opening a report
 under review from the bell goes there (`reviewReportId`), not to the read-only drawer.
 
-Settings (13/10/2026, kept short on purpose; farmers get `FarmerSettingsView` since 17/12/2026, one page with Language and Warnings first): Profile (name, phone, email, one language for the
-app and messages) · Farm (farmers only: sector, cell, farm size, cooperative, crops — any crop
-can be added beside `CROP_OPTIONS`) · Messages (channel, four plain on/off switches, stop SMS) ·
-Password (change, two-step note for officers and administrators, sign out other devices).
+Settings: farmers have `FarmerSettingsView` (17/12/2026, one page: language, warnings, farm, profile, password;
+any crop can be added beside `CROP_OPTIONS`). Every other role has `SettingsView` (30/12/2026): About you, your
+language, keeping your account safe, your last sign-ins (from `loginAttempts`). It reads and writes the account in
+`accounts`; a new phone number needs the code (246810), a new password must follow `securitySettings` and match
+`account.password` first. Settings and "Forgot password" set `passwordChangedAt`; from then on sign-in accepts only
+that password (seeded accounts stay lenient for the demo). Audit: "Updated own profile", "Changed own password".
 
 Cooperative (13/10/2026): one registered cooperative with groups inside it (a group is a team
 such as "Kinigi growers", not a cooperative). Only the cooperative leader (board president or

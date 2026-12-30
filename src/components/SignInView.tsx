@@ -44,6 +44,8 @@ interface SignInViewProps {
   onBackToHome?: () => void;
   /** An invited official sets their password the first time they sign in. */
   onAcceptInvite?: (accountId: string, password: string) => void;
+  /** "Forgot password" saves the new password on the account. */
+  onResetPassword?: (accountId: string, password: string) => void;
 }
 
 export type AuthMode = 'sign_in' | 'two_step' | 'sign_up' | 'forgot_password' | 'waiting_approval' | 'accept_invite';
@@ -61,6 +63,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
   initialMode = 'sign_in',
   onBackToHome,
   onAcceptInvite = () => {},
+  onResetPassword = () => {},
 }) => {
   const [lang, setLang] = useState<SignInLanguage>(initialLanguage);
   const [authMode, setAuthMode] = useState<AuthMode>(initialMode);
@@ -240,7 +243,11 @@ export const SignInView: React.FC<SignInViewProps> = ({
         return;
       }
 
-      const isValidPassword = password.trim() === 'demo1234' || password.trim().length >= 4;
+      // Once someone has set a new password only that one works; seeded demo accounts stay easy to open
+      const account = resolution?.account;
+      const isValidPassword = account?.passwordChangedAt
+        ? password === account.password
+        : password.trim() === 'demo1234' || password.trim().length >= 4;
 
       if (!resolution || !isValidPassword) {
         onSignInFailed(identifier, resolution ? 'Wrong password' : 'Unknown account', resolution?.account);
@@ -680,6 +687,8 @@ export const SignInView: React.FC<SignInViewProps> = ({
             lang={lang}
             onBackToSignIn={() => setAuthMode('sign_in')}
             onPasswordResetSuccess={(ident, newPass) => {
+              const account = resolveAccount(ident)?.account;
+              if (account) onResetPassword(account.id, newPass);
               setIdentifier(ident);
               setPassword(newPass);
               setErrorMessage(null);
