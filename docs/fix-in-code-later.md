@@ -120,3 +120,6 @@ Found during the admin dashboard (30/12/2026):
 - [ ] On a phone-width browser (375 px) the desktop sidebar stays full width, so every page of the desktop shell is squeezed to about 155 px and scrolls sideways. Staff roles are specified as desktop; farmers have the phone view. A menu button that hides the sidebar on small screens would fix all roles at once.
 - [ ] SMS templates and call settings (Notifications › Wording and calls) are saved only: the warning form and the message composer do not use them yet. The page says so.
 - [ ] A new farmer question by SMS shows on the officer's Messages page but not in the officer's bell or dashboard.
+
+Researcher (30/12/2026):
+- [ ] The forecast check covers one day ahead only (`FORECAST_VS_OBSERVED`, Kinigi gauge, 14 days). To say how good the 10-day forecast is, the seed needs forecasts made 2 to 10 days before each day.

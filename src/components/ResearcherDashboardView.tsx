@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, Check, CloudRain, Download, FlaskConical, Hourglass, Lock, MessageSquareText, ShieldCheck, Table2, X } from 'lucide-react';
+import { ArrowRight, CloudRain, Download, FlaskConical, Lock, MessageSquareText, ShieldCheck, Table2 } from 'lucide-react';
 import { NavView, PermissionId, ReportItem, SectorRainForecast, WarningItem } from '../types';
 import {
   FORECAST_VS_OBSERVED,
@@ -14,6 +14,7 @@ import {
 } from '../data/musanzeData';
 import { CARD_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
 import { PageHero } from './PageHero';
+import { ResultMark } from './research/ResultMark';
 
 type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
@@ -31,20 +32,6 @@ const IconSpot: React.FC<{ icon: Icon }> = ({ icon: SIcon }) => (
     <SIcon className="w-5 h-5" strokeWidth={1.5} />
   </span>
 );
-
-/** Right (green tick), wrong (white cross) or too early (hourglass). Never a risk colour. */
-const Mark: React.FC<{ result: 'right' | 'wrong' | 'early' }> = ({ result }) => {
-  const MIcon = result === 'right' ? Check : result === 'wrong' ? X : Hourglass;
-  return (
-    <span
-      className={`w-7 h-7 rounded-full border flex items-center justify-center flex-shrink-0 ${
-        result === 'right' ? 'bg-[#3E8E55] border-[#3E8E55] text-white' : 'bg-white border-[#17271D]/50 text-[#17271D]'
-      }`}
-    >
-      <MIcon className="w-4 h-4" strokeWidth={result === 'early' ? 1.75 : 2.5} />
-    </span>
-  );
-};
 
 /** One check: what was checked, the result, and what went wrong. */
 const CheckBlock: React.FC<{ icon: Icon; title: string; result: string; children: React.ReactNode }> = ({ icon, title, result, children }) => (
@@ -131,7 +118,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
                   const hit = forecastDayHit(d);
                   return (
                     <li key={d.date} className="flex flex-col items-center gap-1 text-[12.5px] text-[#5B665E] tabular-nums" aria-label={`${formatDayShort(d.date)}: ${hit ? 'right' : 'wrong'}`}>
-                      <Mark result={hit ? 'right' : 'wrong'} />
+                      <ResultMark result={hit ? 'right' : 'wrong'} />
                       {d.date.slice(0, 5)}
                     </li>
                   );
@@ -157,7 +144,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             >
               {hitRate.missed.map((w) => (
                 <p key={w.id} className="flex items-center gap-2.5">
-                  <Mark result="wrong" />
+                  <ResultMark result="wrong" />
                   <span>
                     <span className="font-semibold">{w.title}:</span> no farmer report shows it happened.
                   </span>
@@ -165,7 +152,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
               ))}
               {hitRate.tooEarly.map((w) => (
                 <p key={w.id} className="flex items-center gap-2.5">
-                  <Mark result="early" />
+                  <ResultMark result="early" />
                   <span>
                     <span className="font-semibold">{w.title}:</span> still active, too early to tell.
                   </span>
@@ -179,7 +166,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
                 ? disagreeing.length > 0 && <p>{disagreeing.length === 1 ? '1 does' : `${disagreeing.length} do`} not agree.</p>
                 : disagreeing.slice(0, 3).map((r) => (
                     <p key={r.id} className="flex items-center gap-2.5">
-                      <Mark result="wrong" />
+                      <ResultMark result="wrong" />
                       <span>
                         <span className="font-semibold">
                           {reportTypeLabel(r)} in {r.sector}, {r.date.slice(0, 5)}:

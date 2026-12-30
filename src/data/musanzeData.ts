@@ -4061,15 +4061,33 @@ export const FORECAST_VS_OBSERVED: { date: string; forecastMm: number; observedM
 ];
 
 /** A day "hits" when the forecast is within 3 mm or 20% of what fell. */
+export const FORECAST_HIT_MM = 3;
+export const FORECAST_HIT_SHARE = 0.2;
 export function forecastDayHit(d: { forecastMm: number; observedMm: number }): boolean {
-  return Math.abs(d.forecastMm - d.observedMm) <= Math.max(3, d.observedMm * 0.2);
+  return Math.abs(d.forecastMm - d.observedMm) <= Math.max(FORECAST_HIT_MM, d.observedMm * FORECAST_HIT_SHARE);
+}
+
+/** A day with at least this much measured rain is a "wet day" in the forecast check. */
+export const WET_DAY_MM = 15;
+
+/** Average miss (forecast minus measured) on wet days and on the other days. */
+export function computeWetDayBias(days: { forecastMm: number; observedMm: number }[]) {
+  const mean = (list: typeof days) =>
+    list.length > 0 ? Math.round((list.reduce((s, d) => s + d.forecastMm - d.observedMm, 0) / list.length) * 10) / 10 : 0;
+  const wet = days.filter((d) => d.observedMm >= WET_DAY_MM);
+  const other = days.filter((d) => d.observedMm < WET_DAY_MM);
+  return { wetDays: wet.length, wetBiasMm: mean(wet), otherDays: other.length, otherBiasMm: mean(other) };
 }
 
 export function computeForecastSkill(days: { forecastMm: number; observedMm: number }[]) {
   const last10 = days.slice(-10);
   const hits = last10.filter(forecastDayHit).length;
   const errors = days.map((d) => d.forecastMm - d.observedMm);
+  const misses = errors.map(Math.abs).sort((a, b) => a - b);
   return {
+    /** 9 days in 10 the forecast missed by this much or less (a simple confidence range). */
+    nineInTenMm: misses[Math.max(0, Math.ceil(misses.length * 0.9) - 1)] ?? 0,
+    checkedDays: days.length,
     hits,
     days: last10.length,
     pct: last10.length > 0 ? Math.round((hits / last10.length) * 100) : 0,

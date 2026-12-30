@@ -396,8 +396,12 @@ as ticks and crosses with what was missed, warnings not confirmed, farmer report
 Model performance (averages, chart and full lists live only there), and "Data for your research" (forecast CSV
 needs `export_data`; field data needs `view_research_data`). `computeWarningHitRate` leaves out active warnings no
 report has confirmed yet (`tooEarly`), and `computeReportValidation` leaves out reports not checked yet
-(`isConsistent` undefined): show both as "too early", never as wrong. Model performance uses plain words ("Usual miss", "Too wet or too dry?",
-"Did the warnings work?" with % of farmers who saw each warning).
+(`isConsistent` undefined): show both as "too early", never as wrong. Model performance
+(30/12/2026): the hero states the finding (`computeWetDayBias`: too little rain on wet days, `WET_DAY_MM` 15),
+then the said / fell chart with wrong days marked, "Did the warnings come true?", "How far ahead can you trust
+it?" and "Do farmers' reports agree?" (only sectors that differ are listed). `FORECAST_VS_OBSERVED` compares with the
+forecast made the day before, so its score is for **tomorrow**, never for 10 days ahead; month and season are
+illustrative. `ResultMark` (right · wrong · too early) is shared with the dashboard.
 
 Landing (14/10/2026): the app opens signed out on the owner's landing page, ported as-is from the
 landing project into `src/components/landing/` (`LandingPage` + its sections, her design, video,
