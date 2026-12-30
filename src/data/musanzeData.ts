@@ -4086,21 +4086,36 @@ export const LONG_HORIZON_ACCURACY = [
   { horizon: 'Season', pct: 64, basis: 'Last 4 seasons, onset within 7 days', illustrative: true },
 ];
 
-/** Warning hit rate: warnings later confirmed by farmers' field reports (computed from the store). */
+/** An active warning no farmer report has confirmed yet: too early to say if it came true. */
+export function isWarningTooEarly(w: WarningItem): boolean {
+  return w.status === 'Active' && !w.confirmedByReports;
+}
+
+/** Warning hit rate: warnings later confirmed by farmers' field reports. Warnings too early to judge are left out. */
 export function computeWarningHitRate(warnings: WarningItem[]) {
-  const confirmed = warnings.filter((w) => w.confirmedByReports).length;
-  return { confirmed, total: warnings.length, pct: warnings.length > 0 ? Math.round((confirmed / warnings.length) * 100) : 0 };
+  const judged = warnings.filter((w) => !isWarningTooEarly(w));
+  const confirmed = judged.filter((w) => w.confirmedByReports).length;
+  return {
+    confirmed,
+    total: judged.length,
+    pct: judged.length > 0 ? Math.round((confirmed / judged.length) * 100) : 0,
+    missed: judged.filter((w) => !w.confirmedByReports),
+    tooEarly: warnings.filter(isWarningTooEarly),
+  };
 }
 
 const VALIDATION_REPORT_TYPES = ['Rainfall', 'Flood / damage'];
 
 /**
  * Report-based validation: weather field reports (rainfall, flood/damage) that reached an officer,
- * and how many matched the forecast for that day and sector.
+ * and how many matched the forecast for that day and sector. Reports not checked yet are left out.
  */
 export function computeReportValidation(reports: ObservationItem[]) {
   const used = reports.filter(
-    (r) => VALIDATION_REPORT_TYPES.includes(r.type) && !['Not sent', 'Waiting to send'].includes(r.status)
+    (r) =>
+      VALIDATION_REPORT_TYPES.includes(r.type) &&
+      r.isConsistent !== undefined &&
+      !['Not sent', 'Waiting to send'].includes(r.status)
   );
   const matched = used.filter((r) => r.isConsistent).length;
   return { used: used.length, matched, pct: used.length > 0 ? Math.round((matched / used.length) * 100) : 0, reports: used };

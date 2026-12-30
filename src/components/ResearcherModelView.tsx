@@ -8,6 +8,7 @@ import {
   computeForecastSkill,
   computeReportValidation,
   computeWarningHitRate,
+  isWarningTooEarly,
 } from '../data/musanzeData';
 import { CARD_CLASS, IconCircle, NeutralChip, PageHeader } from './coop/CoopUi';
 import { ForecastObservedChart } from './research/ForecastObservedChart';
@@ -130,8 +131,8 @@ export const ResearcherModelView: React.FC<ResearcherModelViewProps> = ({ warnin
                   </div>
                 </div>
                 <NeutralChip tone={w.confirmedByReports ? 'tint' : 'outline'}>
-                  {w.confirmedByReports ? <Check className="w-3 h-3" strokeWidth={2} /> : <X className="w-3 h-3" strokeWidth={2} />}
-                  {w.confirmedByReports ? 'Confirmed' : 'Not confirmed'}
+                  {w.confirmedByReports ? <Check className="w-3 h-3" strokeWidth={2} /> : !isWarningTooEarly(w) && <X className="w-3 h-3" strokeWidth={2} />}
+                  {w.confirmedByReports ? 'Confirmed' : isWarningTooEarly(w) ? 'Too early to tell' : 'Not confirmed'}
                 </NeutralChip>
               </div>
             ))}

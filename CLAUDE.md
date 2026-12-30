@@ -391,11 +391,12 @@ Security & audit tabs (30/12/2026): Sign-ins · Who did what (audit log, filtere
 farmer data access and exports are two of its filters) · Safety rules. A new audit action must match the
 right kind in `AUDIT_KINDS`. `SignInAlertCard` is shared with the admin dashboard.
 
-Researcher (13/10/2026): the dashboard answers "is IHINGA AI getting it right?" with four cards
-(rain forecast right X of 10 days, warnings that really happened, farmers who saw the active
-warnings from delivery totals, farmer reports that agree) that open Model performance or Field
-data, and "Data for your research" (forecast CSV via `forecastsToCsv`, gated by `export_data`;
-link to field data). Model performance uses plain words ("Usual miss", "Too wet or too dry?",
+Researcher: the dashboard (30/12/2026) answers "where was it right, and where wrong?": the last 10 forecast days
+as ticks and crosses with what was missed, warnings not confirmed, farmer reports that disagree; one button to
+Model performance (averages, chart and full lists live only there), and "Data for your research" (forecast CSV
+needs `export_data`; field data needs `view_research_data`). `computeWarningHitRate` leaves out active warnings no
+report has confirmed yet (`tooEarly`), and `computeReportValidation` leaves out reports not checked yet
+(`isConsistent` undefined): show both as "too early", never as wrong. Model performance uses plain words ("Usual miss", "Too wet or too dry?",
 "Did the warnings work?" with % of farmers who saw each warning).
 
 Landing (14/10/2026): the app opens signed out on the owner's landing page, ported as-is from the

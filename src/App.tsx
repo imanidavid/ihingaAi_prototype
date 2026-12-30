@@ -2152,7 +2152,6 @@ export default function App() {
                 reports={reports}
                 rainForecasts={rainForecasts}
                 permissions={rolePermissions[role]}
-                currentAccount={accounts.find((a) => a.id === currentAccountId)}
                 onNavigateView={setCurrentView}
                 onExport={(what) => logAudit('Exported data', what)}
               />
