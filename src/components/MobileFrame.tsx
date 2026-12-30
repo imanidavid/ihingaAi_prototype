@@ -19,6 +19,7 @@ import {
   Home,
   Leaf,
   MapPin,
+  MessageSquare,
   Plus,
   Sprout,
   Sun,
@@ -74,6 +75,8 @@ import {
 } from '../types';
 import { ReportFlow } from './ReportObservationModal';
 import { ListenButton } from './ListenButton';
+import { ChatView, type ChatViewProps } from './chat/ChatView';
+import { newsChatId } from '../data/chatData';
 
 interface MobileFrameProps {
   /** The farmer's warnings (active and past). */
@@ -101,6 +104,9 @@ interface MobileFrameProps {
   initials: string;
   sector: string;
   cell: string;
+  /** Messages: the same chats as on the computer. */
+  chat: ChatViewProps;
+  unreadChats: number;
 }
 
 type Tab = 'home' | 'alerts' | 'advice' | 'season' | 'forecast';
@@ -196,6 +202,8 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   initials,
   sector,
   cell,
+  chat,
+  unreadChats,
 }) => {
   const [mobileView, setMobileView] = useState<'m1' | 'm2'>(initialSubView);
   const [tab, setTab] = useState<Tab>('home');
@@ -203,6 +211,8 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   const [activeAdvisory, setActiveAdvisory] = useState<CropAdvisory>(advisories[0] || INITIAL_CROP_ADVISORIES[0]);
   const [isBellOpen, setIsBellOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  // Messages cover the whole phone: null = closed, '' = the list, otherwise the chat to open first
+  const [chatOpen, setChatOpen] = useState<string | null>(null);
   const [sheetWarning, setSheetWarning] = useState<AlertItem | null>(null);
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [showPast, setShowPast] = useState(false);
@@ -727,6 +737,22 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                 <span className="text-[15px] font-bold text-[#17271D]">IHINGA AI</span>
               </div>
               <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBellOpen(false);
+                    setChatOpen('');
+                  }}
+                  className="relative w-10 h-10 flex items-center justify-center cursor-pointer"
+                  aria-label="Messages"
+                >
+                  <MessageSquare className="w-6 h-6 text-[#17271D]" strokeWidth={1.5} />
+                  {unreadChats > 0 && (
+                    <span className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1F4A34] text-white text-[11px] font-bold flex items-center justify-center">
+                      {unreadChats}
+                    </span>
+                  )}
+                </button>
                 <button type="button" onClick={() => setIsBellOpen((v) => !v)} className="relative w-10 h-10 flex items-center justify-center cursor-pointer" aria-label="Notifications">
                   <Bell className="w-6 h-6 text-[#17271D]" strokeWidth={1.5} />
                   {unread > 0 && (
@@ -754,7 +780,8 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                         type="button"
                         onClick={() => {
                           setIsBellOpen(false);
-                          onNotificationClick?.(n);
+                          if (n.type === 'message') setChatOpen(newsChatId([sector]));
+                          else onNotificationClick?.(n);
                         }}
                         className="w-full text-left p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.08)] cursor-pointer"
                       >
@@ -803,6 +830,13 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                 <span className="text-[12px] font-bold text-[#1F4A34]">Report</span>
               </button>
             </nav>
+
+            {/* Messages: the whole screen, like a chat app */}
+            {chatOpen !== null && (
+              <div className="absolute inset-0 z-30 pt-8 bg-[#FBFCF8]">
+                <ChatView {...chat} initialChatId={chatOpen || undefined} onClosePhone={() => setChatOpen(null)} />
+              </div>
+            )}
 
             {/* Report: the same three steps as on the computer, as a sheet */}
             {isReportOpen && (

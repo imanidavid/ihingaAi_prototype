@@ -12,7 +12,7 @@ export const shell: Record<string, string> = {
   'Verified: {}': 'Byemejwe: {1}',
   'Feedback: {}': 'Igisubizo: {1}',
   'Verified': 'Byemejwe',
-  'Broadcast from your agricultural officer': "Ubutumwa bw'ushinzwe ubuhinzi",
+  'News from your agricultural officer': "Amakuru y'ushinzwe ubuhinzi",
   'New lesson: {}': 'Isomo rishya: {1}',
   'From your agricultural officer · {} · {}': 'Bivuye ku ushinzwe ubuhinzi · {1} · {2}',
   'Meeting: {}': 'Inama: {1}',

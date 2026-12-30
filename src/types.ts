@@ -589,7 +589,41 @@ export interface CoopMessage {
   sentAt: string;
   channels: ('SMS' | 'Voice' | 'In-app')[];
   deliveredCount: number;
+  /** Farmers who opened it in the app (SMS and calls cannot tell). */
+  appReads?: number;
   isDemo?: boolean;
+}
+
+/**
+ * One message in a sector group or a private chat (store field `chatMessages`). The officer's news to
+ * sectors stays in `messages` (CoopMessage), because it also goes out by SMS and call.
+ */
+export interface ChatMessage {
+  id: string;
+  /** 'group:Kinigi' (farmers of a sector) or 'private:<farmer id>' (that farmer and the officer). */
+  chatId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: 'farmer' | 'officer';
+  /** The words as the person wrote them ('' for a photo or voice message alone). */
+  text: string;
+  /** Sample messages only: the same words in Kinyarwanda. */
+  textRw?: string;
+  /** 'DD/MM/YYYY HH:MM' */
+  sentAt: string;
+  photo?: string;
+  voice?: { src: string; seconds: number };
+  /** The message it answers: another chat message, or a news message. */
+  replyTo?: string;
+  /** This came in as an SMS (id in SMS_REPLIES); the answer goes back by SMS. */
+  smsReplyId?: string;
+  /** Officer: "Good answer". */
+  checkedBy?: string;
+  /** Officer: hidden because the advice is wrong. */
+  hiddenBy?: string;
+  /** Account ids that opened it, and (sample messages) how many other farmers did. */
+  readBy: string[];
+  otherReads?: number;
 }
 
 export interface CoopData {

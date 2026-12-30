@@ -14,8 +14,11 @@ This script uses the English names.
    bell's "Report to review" opens it in Observations → To review, type Hail.
 3. As Officer: issue Excess rain · High · Muhoza. Muhoza and the district become High;
    Jean-Baptiste (Kinigi) stays Watch and does not receive it.
-4. As Cooperative leader: message Kinigi growers → Jean-Baptiste's bell shows it (Kinyarwanda first).
-   Message Busogo growers only → Jean-Baptiste does not receive it.
+4. As Officer: Messages → Kinigi farmers → hide "Yes, spray in the rain", mark "Not tomorrow" as a good answer.
+   Back → Write news → Kinigi → send. As Farmer: Messages → Kinigi farmers shows the hidden and the checked answer;
+   Kinigi news → Answer privately → send a photo or a voice message; the officer sees it (in two tabs: straight away).
+   News for Busogo only does not reach Jean-Baptiste. Eric Habyarimana's SMS question: write back → As Admin:
+   Notifications → From farmers says it is answered.
 5. As Officer: Reports → preview a report; the executive summary reflects step 3.
 6. Sign out. Sign in as esther.n@ihinga.demo → "Waiting for approval". Sign in as Admin
    (grace.i@ihinga.demo, code 246810) → Users & access → approve Esther. Sign out, sign in as

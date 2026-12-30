@@ -3529,6 +3529,7 @@ export const INITIAL_COOP_MESSAGES: CoopMessage[] = [
     sentAt: '26/09 09:30',
     messageEn: 'Heavy rain from Tuesday 02:00. Clear terrace drains today and do not spray until the rain passes.',
     messageRw: "Imvura nyinshi itangira kuwa kabiri saa munani. Sukuramo imiferege y'amazi kandi ntukore imiti kugeza imvura ishize.",
+    appReads: 301,
     isDemo: false,
   },
   {
@@ -3542,6 +3543,7 @@ export const INITIAL_COOP_MESSAGES: CoopMessage[] = [
     sentAt: '24/09 15:00',
     messageEn: 'Late blight risk is high for potato. Check the lower leaves each morning and remove sick leaves.',
     messageRw: "Ingorane y'indwara y'ibibara ku birayi ni nyinshi. Reba amababi yo hasi buri gitondo kandi ukureho abarwaye.",
+    appReads: 88,
     isDemo: false,
   },
   {
@@ -3555,6 +3557,7 @@ export const INITIAL_COOP_MESSAGES: CoopMessage[] = [
     sentAt: '21/09 10:15',
     messageEn: 'Fungicide bulk buying closes Wednesday 17:00 at the sector collection points.',
     messageRw: "Igihe cyo kugurira hamwe imiti yo gutera kirangira kuwa gatatu saa kumi n'imwe ku bigo by'umurenge.",
+    appReads: 79,
     isDemo: false,
   },
 ];

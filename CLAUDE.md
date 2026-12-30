@@ -13,7 +13,7 @@ Stack: React 19 + TypeScript + Vite 8 + Tailwind v4 (`@tailwindcss/vite`), `luci
 |---|---|
 | App shell + the whole store | `src/App.tsx` |
 | Pages / components | `src/components/` (auth wizards in `src/components/auth/`) |
-| Seed data | `src/data/` — four files, see below |
+| Seed data | `src/data/` — five files, see below |
 | Types | `src/types.ts` |
 | Kinyarwanda | `src/translations/rw/` (every page) and `src/translations/signInTranslations.ts` (sign-in, sign-up); how it works: `src/i18n/translate.ts` |
 | Images | Existing five: `src/assets/images/` (imported directly). New media: `public/media/` (served at `/media/…`) |
@@ -28,7 +28,7 @@ installed at the repo root in `.claude/skills/`.
 The "shared store" is React `useState` in `src/App.tsx` (lines ~65–260). There is no store
 module, no context and no reducer; state is passed down as props. Fields:
 
-`warnings` · `reports` · `thresholdRules` · `userSettings` · `messages` · `accounts` ·
+`warnings` · `reports` · `thresholdRules` · `userSettings` · `messages` · `chatMessages` · `accounts` ·
 `accessRequests` · `generatedReports` · `savedItemIds` · `readNotificationIds` ·
 `coopMembers` · `coopGroupRecords` · `meetings` · `equipmentBookings` · `rolePermissions` ·
 `auditEvents` · `loginAttempts` · `securitySettings` · `dataSources` · `processingRuns` ·
@@ -53,7 +53,7 @@ UI-only state alongside them: `role`, `currentAccountId` (who is signed in), `cu
 `searchQuery`, `toastMessage`, `isAuthenticated`, `hasUnsavedSettings`, plus the
 message-composer, schedule-meeting, report-modal and session-timeout flags.
 
-Seed data lives in four files, not one:
+Seed data lives in five files, not one:
 
 - `src/data/musanzeData.ts` — `NOW`, `MUSANZE_RECORD`, `INITIAL_WARNINGS`,
   `INITIAL_THRESHOLD_RULES`, `INITIAL_USER_SETTINGS`, `COOPERATIVE_DATA`,
@@ -71,6 +71,7 @@ actions: "Uploaded station readings", "Uploaded rain forecast". `SECTOR_BASE_FOR
 - `src/data/districtReportsData.ts` — the 52 field reports
   (`INITIAL_52_DISTRICT_REPORTS`, re-exported as `INITIAL_52_REPORTS` from `musanzeData.ts`).
 - `src/data/reportsModuleData.ts` — `INITIAL_GENERATED_REPORTS`.
+- `src/data/chatData.ts` — `INITIAL_CHAT_MESSAGES` and every Messages helper (`computeChatRows`, `chatBubbles`, `shortAgo` …).
 - `src/data/rwandaAdminData.ts` — `INITIAL_USER_ACCOUNTS` (11, incl. two waiting for
   approval), `INITIAL_ACCESS_REQUESTS` (2), `DEMO_ACCOUNT_ID_BY_ROLE`, sector/cell lists,
   `validateRwandaPhone`, `maskPhone`, `maskEmail`, `SAMPLE_MEMBER_IMPORT_CSV`, `parseMemberCsv`.
@@ -126,7 +127,7 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
     keep it at ≥ 96px.
 14. **Reset demo** (`handleResetDemo`, `App.tsx`) must restore every store field to its
     initial value, including anything created during the demo. It currently resets all
-    thirty-five fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
+    thirty-six fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
 15. **Keep it simple — never overwhelm users.** One clear component per question; never show the
     same data twice (e.g. a chart and day cards, a map and per-type bars). Fold extra detail into
     that one component (filter chips, tap for detail) instead of adding sections. Every
@@ -377,9 +378,20 @@ when the saved rules differ from those. `UnsavedChangesBar` is shared with Safet
 
 Notifications (30/12/2026): Messages (already sent, going out next) · From farmers (SMS questions, confirmations,
 who stopped SMS) · Wording and calls (saved only). SMS questions come from `computeSmsQuestions(auditEvents)`: the
-officer answers on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
+officer writes back on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
 (STOP replies + seeded). `SCHEDULED_MESSAGES` belong to a warning and show only while it is active. The
 `message_members` permission hides New message for admin and officer.
+
+Messages (30/12/2026, `src/components/chat/`, officer and farmer, also in the phone behind the icon beside the bell): laid
+out like the chat apps farmers know. Three kinds of chat: `group:<sector>` (its farmers ask and answer each other; the
+officer marks "Good answer" or hides wrong advice, `checkedBy` / `hiddenBy`, both in the audit log), `news:<sectors>`
+(only the officer writes; stored in `messages`, because it also goes out by SMS and call; a farmer's "Answer privately"
+opens the private chat) and `private:<farmer id>`. Groups and private chats are `chatMessages`. Group members are the
+farmers with the app (`groupSize`). A farmer without the app has a private chat by SMS (Eric, from `SMS_REPLIES`);
+writing back records `SMS_QUESTION_ANSWERED`. News and SMS are text only, 160 letters. Voice messages (up to 60 s) and
+photos are real recordings and files, kept as data URLs so open tabs share them. What people write is never translated
+(`Words`); sample messages have `textRw`. The cooperative leader has no Messages. The administrator's "New message" still
+uses `MessageComposerModal`.
 
 Reports (30/12/2026, officer, admin and researcher share `OfficerReportsView`; parts in
 `src/components/reports/`): All reports (drafts to read and send, then sent) · Sent by themselves (store field

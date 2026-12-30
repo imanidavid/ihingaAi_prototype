@@ -39,6 +39,8 @@ interface SidebarProps {
   /** Open sign-in alerts and late data sources, for the administrator (computed in App). */
   openSignInAlerts?: number;
   lateDataSources?: number;
+  /** Chats with something new, for the farmer and the officer (computed in App). */
+  unreadChats?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -52,6 +54,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingAccessRequests = 0,
   openSignInAlerts = 0,
   lateDataSources = 0,
+  unreadChats = 0,
 }) => {
   const isOfficer = role === 'officer';
   const isCoop = role === 'cooperative';
@@ -59,11 +62,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isResearcher = role === 'researcher';
   const isFarmer = !isOfficer && !isCoop && !isAdmin && !isResearcher;
 
-  // Farmer home screen: Home · Alerts · Advice · Crop calendar, everything else under "More", Report at bottom.
+  // Farmer home screen: Home · Alerts · Advice · Messages · Crop calendar, everything else under "More", Report at bottom.
   const farmerTopItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
     { id: 'warnings', label: 'Alerts', icon: AlertTriangle },
     { id: 'recommendations', label: 'Advice', icon: Sprout },
+    { id: 'messages', label: 'Messages', icon: MessageSquare },
     { id: 'calendar', label: 'My season plan', icon: CalendarDays },
   ];
 
@@ -130,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     data_sources: lateDataSources,
   };
   const badgeFor = (id: NavView): number =>
-    isOfficer && id === 'observations' ? reportsToReviewCount : isAdmin ? adminBadges[id] ?? 0 : 0;
+    id === 'messages' ? unreadChats : isOfficer && id === 'observations' ? reportsToReviewCount : isAdmin ? adminBadges[id] ?? 0 : 0;
   const settingsItem = { id: 'settings' as NavView, label: 'Settings', icon: Settings };
 
   const navItems = isOfficer

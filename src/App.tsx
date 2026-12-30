@@ -28,6 +28,7 @@ import {
   CoopMemberRole,
   CoopMeeting,
   CoopMessage,
+  ChatMessage,
   CoopAudience,
   EquipmentBooking,
   RegisteredFarmer,
@@ -74,13 +75,24 @@ import { ObservationsView } from './components/ObservationsView';
 import { OfficerDashboardView } from './components/OfficerDashboardView';
 import { OfficerReportsView } from './components/OfficerReportsView';
 import { CooperativeDashboardView } from './components/CooperativeDashboardView';
-import { OfficerMessagesView } from './components/OfficerMessagesView';
 import { CooperativeMembersView } from './components/CooperativeMembersView';
 import { CooperativeMeetingsView } from './components/CooperativeMeetingsView';
 import { OfficerTrainingView } from './components/officer/OfficerTrainingView';
 import { CooperativeTrainingView } from './components/CooperativeTrainingView';
 import { ScheduleMeetingModal } from './components/coop/ScheduleMeetingModal';
 import { MessageComposerModal } from './components/MessageComposerModal';
+import { ChatView, type ChatViewProps } from './components/chat/ChatView';
+import {
+  ChatBubble,
+  ChatViewer,
+  INITIAL_CHAT_MESSAGES,
+  chatBubbles,
+  chatKind,
+  computeChatRows,
+  newsAudience,
+  newsChatId,
+  newsNotificationId,
+} from './data/chatData';
 import { LandingPage } from './components/landing/LandingPage';
 import { FaqPage } from './components/landing/FaqPage';
 import { SignInView } from './components/SignInView';
@@ -164,6 +176,7 @@ import {
   INITIAL_PROCESSING_RUNS,
   INITIAL_PROCESSING_SETTINGS,
   SMS_QUESTION_ANSWERED,
+  computeChannelSplit,
   computeSmsQuestions,
   smsQuestionTarget,
   simulateProcessingRun,
@@ -202,6 +215,10 @@ export default function App() {
 
   // Officer broadcasts (sidebar Messages): one record per broadcast to one or more sectors
   const [messages, setMessages] = useState<CoopMessage[]>(INITIAL_COOP_MESSAGES);
+  // Sector groups and private chats with the officer (the officer's news is `messages`)
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
+  // The chat the bell asked to open
+  const [openChat, setOpenChat] = useState<{ id?: string; click: number } | undefined>();
   const [isMessageComposerOpen, setIsMessageComposerOpen] = useState(false);
   const [messageComposerPrefill, setMessageComposerPrefill] = useState<{
     audience?: string;
@@ -510,6 +527,7 @@ export default function App() {
       thresholdRules,
       userSettings,
       messages,
+      chatMessages,
       accounts,
       accessRequests,
       generatedReports,
@@ -541,7 +559,7 @@ export default function App() {
       trainingMaterials,
       trainingShares,
     }),
-    [warningRecords, reports, thresholdRules, userSettings, messages, accounts, accessRequests, generatedReports, reportSchedules, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
+    [warningRecords, reports, thresholdRules, userSettings, messages, chatMessages, accounts, accessRequests, generatedReports, reportSchedules, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
   );
   useTabSync(storeSnapshot, (state) => {
     if ('warnings' in state) setWarnings(state.warnings as typeof warningRecords);
@@ -549,6 +567,7 @@ export default function App() {
     if ('thresholdRules' in state) setThresholdRules(state.thresholdRules as typeof thresholdRules);
     if ('userSettings' in state) setUserSettings(state.userSettings as typeof userSettings);
     if ('messages' in state) setMessages(state.messages as typeof messages);
+    if ('chatMessages' in state) setChatMessages(state.chatMessages as typeof chatMessages);
     if ('accounts' in state) setAccounts(state.accounts as typeof accounts);
     if ('accessRequests' in state) setAccessRequests(state.accessRequests as typeof accessRequests);
     if ('generatedReports' in state) setGeneratedReports(state.generatedReports as typeof generatedReports);
@@ -796,7 +815,7 @@ export default function App() {
           return {
             id: notifId,
             type: 'message' as const,
-            title: `Broadcast from your agricultural officer`,
+            title: 'News from your agricultural officer',
             subtitle: language === 'rw' ? m.messageRw : m.messageEn,
             time: m.sentAt || '28/09 14:00',
             isRead: readNotificationIds.includes(notifId),
@@ -948,7 +967,8 @@ export default function App() {
     } else if (item.type === 'feedback' || item.type === 'report_to_review') {
       handleSelectObservation(item.targetData);
     } else if (item.type === 'message') {
-      setDrawerContent({ type: 'coop_message', data: item.targetData });
+      setOpenChat({ id: newsChatId([farmerSector]), click: Date.now() });
+      setCurrentView('messages');
     } else if (item.type === 'lesson') {
       setOpenLessonId(item.targetId);
       setCurrentView('recommendations');
@@ -977,6 +997,7 @@ export default function App() {
   const handleSelectView = (view: NavView) => {
     setSecurityTab(undefined);
     setUsersTab(undefined);
+    setOpenChat({ click: Date.now() }); // Messages always opens on the list from the menu
     setCurrentView(view);
   };
 
@@ -1566,6 +1587,109 @@ export default function App() {
 
   const smsQuestions = useMemo(() => computeSmsQuestions(auditEvents), [auditEvents]);
 
+  // -------------------------------------------------------------------------
+  // Messages: sector groups, the officer's news and private chats
+  // -------------------------------------------------------------------------
+  const chatViewer = useMemo<ChatViewer>(
+    () => ({
+      id: currentAccountId,
+      name: role === 'farmer' ? userSettings.fullName : accounts.find((a) => a.id === currentAccountId)?.fullName || '',
+      role: role === 'farmer' ? 'farmer' : 'officer',
+      sector: role === 'farmer' ? userSettings.sector : '',
+    }),
+    [currentAccountId, role, userSettings.fullName, userSettings.sector, accounts]
+  );
+  const unreadChats = useMemo(
+    () => computeChatRows(chatViewer, messages, chatMessages, readNotificationIds).filter((r) => r.unread > 0).length,
+    [chatViewer, messages, chatMessages, readNotificationIds]
+  );
+
+  const recordNews = (news: CoopMessage) => {
+    setMessages((prev) => [news, ...prev]);
+    logAudit('Sent message', `${news.sectors.join(', ')} · ${news.recipientCount}`);
+  };
+
+  const handleReadChat = (chatId: string) => {
+    if (chatKind(chatId) === 'news') {
+      const ids = chatBubbles(chatId, messages, chatMessages).map((b) => newsNotificationId(b.id));
+      setReadNotificationIds((prev) => [...new Set([...prev, ...ids])]);
+    } else {
+      setChatMessages((prev) =>
+        prev.map((m) => (m.chatId === chatId && !m.readBy.includes(currentAccountId) ? { ...m, readBy: [...m.readBy, currentAccountId] } : m))
+      );
+    }
+  };
+
+  const handleSendChat: ChatViewProps['onSend'] = (chatId, draft) => {
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        ...draft,
+        id: `chat-${Date.now()}`,
+        chatId,
+        senderId: chatViewer.id,
+        senderName: chatViewer.name,
+        senderRole: chatViewer.role,
+        sentAt: NOW_STAMP,
+        readBy: [chatViewer.id],
+      },
+    ]);
+    // Writing back closes the farmer's SMS question (the administrator follows these)
+    if (role === 'officer') {
+      smsQuestions
+        .filter((q) => !q.answered && chatMessages.some((m) => m.chatId === chatId && m.smsReplyId === q.reply.id))
+        .forEach((q) => logAudit(SMS_QUESTION_ANSWERED, smsQuestionTarget(q.reply)));
+    }
+  };
+
+  /** News goes to every farmer of the sectors, on the channel each one uses. */
+  const handleSendNews: ChatViewProps['onSendNews'] = (sectors, words) => {
+    const farmers = newsAudience(sectorRegister, sectors);
+    recordNews({
+      id: `msg-broadcast-demo-${Date.now()}`,
+      senderName: broadcastSender.name,
+      senderRole: role,
+      senderCoop: broadcastSender.title,
+      sectors,
+      recipientCount: farmers,
+      deliveredCount: farmers,
+      channelSplit: computeChannelSplit(farmers),
+      channels: ['SMS', 'Voice', 'In-app'],
+      sentAt: NOW_STAMP.slice(0, 5) + NOW_STAMP.slice(10),
+      messageEn: words.en,
+      messageRw: words.rw,
+      isDemo: true,
+    });
+  };
+
+  const patchChatMessage = (id: string, change: Partial<ChatMessage>) =>
+    setChatMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...change } : m)));
+  const handleCheckAnswer = (b: ChatBubble) => {
+    patchChatMessage(b.id, { checkedBy: b.checkedBy ? undefined : chatViewer.name });
+    logAudit(b.checkedBy ? "Took the check off a farmer's message" : "Checked a farmer's message", reportNameOf(b.senderName));
+  };
+  const handleHideMessage = (b: ChatBubble) => {
+    patchChatMessage(b.id, { hiddenBy: b.hiddenBy ? undefined : chatViewer.name, checkedBy: undefined });
+    logAudit(b.hiddenBy ? "Showed a farmer's message again" : "Hid a farmer's message", reportNameOf(b.senderName));
+  };
+
+  const chatProps: ChatViewProps = {
+    viewer: chatViewer,
+    messages,
+    chatMessages,
+    readNotificationIds,
+    register: sectorRegister,
+    accounts,
+    canWrite: role === 'farmer' || rolePermissions[role].includes('message_members'),
+    onRead: handleReadChat,
+    onSend: handleSendChat,
+    onSendNews: handleSendNews,
+    onCheck: handleCheckAnswer,
+    onHide: handleHideMessage,
+    onOpenReceipt: (m) => setDrawerContent({ type: 'coop_message', data: m }),
+    onOpenWarnings: role === 'officer' ? () => setCurrentView('warnings') : undefined,
+  };
+
   const openComposer = (prefill: { audience?: string; en?: string; rw?: string }) => {
     setMessageComposerPrefill(prefill);
     setIsMessageComposerOpen(true);
@@ -1890,6 +2014,8 @@ export default function App() {
     setGeneratedReports(INITIAL_GENERATED_REPORTS);
     setReportSchedules(INITIAL_SCHEDULED_REPORTS);
     setMessages(INITIAL_COOP_MESSAGES);
+    setChatMessages(INITIAL_CHAT_MESSAGES);
+    setOpenChat(undefined);
     setSavedItemIds(['plan-4']);
     setReadNotificationIds(['feedback-obs-3', 'feedback-obs-5']);
     setCoopMembers(INITIAL_COOP_MEMBERS);
@@ -2009,6 +2135,7 @@ export default function App() {
           coopTotalMembers={coopSummary.totalMembers}
           pendingAccessRequests={accessRequests.filter((r) => r.status === 'pending').length}
           openSignInAlerts={openSignInAlerts.length}
+          unreadChats={unreadChats}
           lateDataSources={dataSources.filter((d) => d.status !== 'Healthy').length}
         />
       )}
@@ -2076,6 +2203,8 @@ export default function App() {
               onSubmitObservation={(r) => handleSubmitObservation(r, { silent: true })}
               notifications={currentRoleNotifications}
               onNotificationClick={handleNotificationClick}
+              chat={chatProps}
+              unreadChats={unreadChats}
             />
           </main>
         ) : (
@@ -2411,20 +2540,8 @@ export default function App() {
               />
             )}
 
-            {currentView === 'messages' && (
-              <OfficerMessagesView
-                messages={messages}
-                onOpenMessageComposer={rolePermissions[role].includes('message_members') ? () => openComposer({ audience: 'All sectors' }) : undefined}
-                questions={smsQuestions}
-                onQuestionAnswered={(reply) => {
-                  logAudit(SMS_QUESTION_ANSWERED, smsQuestionTarget(reply));
-                  showToast(`Question from ${reply.fromName} is answered`);
-                }}
-                onSelectMessage={(msg) => {
-                  setDrawerContent({ type: 'coop_message', data: msg });
-                }}
-                onOpenWarnings={() => setCurrentView('warnings')}
-              />
+            {currentView === 'messages' && (role === 'officer' || role === 'farmer') && (
+              <ChatView key={`${currentAccountId}-${openChat?.click ?? ''}`} {...chatProps} initialChatId={openChat?.id} />
             )}
 
             {currentView === 'meetings' && (
@@ -2606,8 +2723,7 @@ export default function App() {
         isOpen={isMessageComposerOpen}
         onClose={() => setIsMessageComposerOpen(false)}
         onSendMessage={(newMsg) => {
-          setMessages((prev) => [newMsg, ...prev]);
-          logAudit('Sent message', `${newMsg.sectors.join(', ')} · ${newMsg.recipientCount}`);
+          recordNews(newMsg);
           const split = newMsg.channelSplit;
           setToastMessage(
             `Sent to ${newMsg.recipientCount.toLocaleString('en-US')} farmers (SMS ${split.sms.toLocaleString('en-US')} · Voice ${split.voice.toLocaleString('en-US')} · In-app ${split.inApp.toLocaleString('en-US')})`

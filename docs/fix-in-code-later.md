@@ -7,6 +7,7 @@
 - [ ] Still English when Kinyarwanda is chosen: the landing page and FAQ, CSV and Excel files, and field report descriptions (shown as the farmer wrote them).
 - [ ] Kinyarwanda has no Listen button on devices without a Kinyarwanda voice (most of them): needs recordings by a Kinyarwanda speaker for the farmer pages (Module 10, "voice message support for illiterate farmers").
 - [ ] Demo bar: going from M1 straight to M2 stays on the phone Home; the switch above the phone works.
+- [ ] Messages: nobody answers by themselves in the demo (switch role or open a second tab); the administrator still writes with the old form (`MessageComposerModal`); no sample voice message (needs a recording).
 - [ ] Farmer Settings accepts a farm size of 0 ha (a farmer who signed up with Google starts at 0); ask for a size above 0 or allow "Not sure".
 - [ ] Verify all cell names per sector against the official administrative list.
 
