@@ -15,7 +15,7 @@ Stack: React 19 + TypeScript + Vite 8 + Tailwind v4 (`@tailwindcss/vite`), `luci
 | Pages / components | `src/components/` (auth wizards in `src/components/auth/`) |
 | Seed data | `src/data/` — four files, see below |
 | Types | `src/types.ts` |
-| Kinyarwanda / English strings | `src/translations/signInTranslations.ts` |
+| Kinyarwanda | `src/translations/rw/` (every page) and `src/translations/signInTranslations.ts` (sign-in, sign-up); how it works: `src/i18n/translate.ts` |
 | Images | Existing five: `src/assets/images/` (imported directly). New media: `public/media/` (served at `/media/…`) |
 | Docs | `docs/` — `requirements.md`, `remaining-work.md`, `demo-script.md`, `media-manifest.md`, `fix-in-code-later.md` |
 | Skills | `.claude/skills/<name>/SKILL.md` |
@@ -34,7 +34,7 @@ module, no context and no reducer; state is passed down as props. Fields:
 `auditEvents` · `loginAttempts` · `securitySettings` · `dataSources` · `processingRuns` ·
 `processingSettings` · `messageTemplates` · `voiceSettings` · `rainForecasts` ·
 `stationReadings` · `cropAdvisories` · `warningDeliveries` · `riskTypes` · `sectorRegister` ·
-`planAheadItems` · `cropPlantings` · `coopJoinRequests` · `trainingMaterials` · `trainingShares`
+`planAheadItems` · `cropPlantings` · `coopJoinRequests` · `trainingMaterials` · `trainingShares` · `reportSchedules`
 
 Derived once in `App.tsx` and passed down: `coopGroups` (`computeCoopGroups`), `coopSummary`
 (`computeCoopSummary`), `sectorForecastRisk` (`computeSectorForecastRisk`), `affectedSectors`,
@@ -77,8 +77,8 @@ actions: "Uploaded station readings", "Uploaded rain forecast". `SECTOR_BASE_FOR
   Admin data in `musanzeData.ts`: `ROLE_LABELS`, `ROLE_ORDER`, `PERMISSIONS`,
   `INITIAL_ROLE_PERMISSIONS`, `INITIAL_AUDIT_EVENTS`, `INITIAL_LOGIN_ATTEMPTS`,
   `INITIAL_SECURITY_SETTINGS`, `INITIAL_DATA_SOURCES`, `INITIAL_PROCESSING_RUNS`,
-  `INITIAL_PROCESSING_SETTINGS`, `PROCESSING_STAGES`, `INITIAL_MESSAGE_TEMPLATES`,
-  `INITIAL_VOICE_SETTINGS`, `SEEDED_SMS_OPT_OUTS`, `SMS_REPLIES`, `SCHEDULED_MESSAGES`,
+  `INITIAL_PROCESSING_SETTINGS`, `PROCESSING_STAGES`, `simulateProcessingRun`, `INITIAL_MESSAGE_TEMPLATES`,
+  `INITIAL_VOICE_SETTINGS`, `SMS_OPT_OUTS`, `SMS_REPLIES`, `SCHEDULED_MESSAGES`,
   `SAMPLE_RAIN_GAUGE_CSV` / `parseRainGaugeCsv`, `computeSignInAnomalies`.
 
 Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a component.
@@ -120,13 +120,13 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
     (`src/components/PillSelect.tsx`) for every new form. Date/time ranges use
     `DateTimeRangePicker` (Starts/Ends = date + half-hour pill, optional "Next 24/48/72 h" chips
     from NOW); store the two values (`startsAt`/`endsAt`, 'DD/MM/YYYY HH:MM') and build the text
-    with `formatTimeframe()` — never a typed range. 7 older native `<select>` elements
+    with `formatTimeframe()` — never a typed range. 6 older native `<select>` elements
     remain; replace them in the consistency pass (Task 9).
 13. **The floating demo control never covers content.** `<main>` carries `pb-32` (128px) —
     keep it at ≥ 96px.
 14. **Reset demo** (`handleResetDemo`, `App.tsx`) must restore every store field to its
     initial value, including anything created during the demo. It currently resets all
-    thirty-four fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
+    thirty-five fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
 15. **Keep it simple — never overwhelm users.** One clear component per question; never show the
     same data twice (e.g. a chart and day cards, a map and per-type bars). Fold extra detail into
     that one component (filter chips, tap for detail) instead of adding sections. Every
@@ -183,16 +183,16 @@ Cooperative members (`coopMembers`) are the one record of who is in which group,
 and which warnings they acknowledged. Group records (`coopGroupRecords`) hold only name,
 sector and earlier-season report counts. Everything else is **computed** by
 `computeCoopGroups()`: member counts, lead, active warnings and levels (from `warnings`),
-acknowledgement (from members), "not acknowledged" names, and member field reports (from
+acknowledgement (from members), and member field reports (from
 `reports`, matched on "First L." name + sector, the same records the officer sees). A warning
 issued in the demo starts at 0 acknowledged. Risk colours come from `RISK_LEVEL_COLORS`.
 `COOPERATIVE_OPTIONS` (`rwandaAdminData.ts`) is the one list of Musanze cooperatives, used by
 sign-up and Settings.
 
 Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
-`CooperativeMembersView` (Members · Groups · Performance · Directory, sub-parts in
-`src/components/coop/`), `CooperativeMeetingsView` (shared calendar + upcoming list) and
-`CooperativeTrainingView` (Materials · Shared equipment). Meetings show on the farmer's
+`CooperativeMembersView` (Members · Groups · How we are doing · Other cooperatives, sub-parts in
+`src/components/coop/`), `CooperativeMeetingsView` (list of what is coming + calendar) and
+`CooperativeTrainingView` (book a sprayer + lessons). Meetings show on the farmer's
 `CropCalendarView` under "Cooperative events" and in the farmer bell (type `meeting`).
 
 ## Key data (must stay consistent everywhere)
@@ -217,8 +217,8 @@ Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
 
 ## Known code drift (fix deliberately, in its own task — don't "tidy" it mid-task)
 
-- **7 native `<select>`** elements: `SignUpWizard` 6, `OfficerReportsView` 1 (breaks rule 12).
-  Settings, the report form and the phone frame use `PillSelect` / the shared `ReportFlow` now.
+- **6 native `<select>`** elements, all in `SignUpWizard` (breaks rule 12).
+  Settings, Reports, the report form and the phone frame use `PillSelect` / the shared `ReportFlow` now.
 - **Rainfall normal contradicts the month total.** 13 mm/day × 30 = 390 mm, but the month
   card says 300 mm is "above normal", and the season chart's normal is 65 mm/month. The values
   now live in one place (`musanzeData.ts`), but the numbers themselves need a decision.
@@ -236,7 +236,7 @@ Task 2 (admin) added: the administrator role and shell, Users & access (Users ·
 requests · Permission matrix · Bulk import), and one role naming (`'cooperative_leader'` is
 gone). Tasks 3–5 followed in the same branch: `AdminSecurityView` (Audit log · Login
 activity · Data access · Security settings), `AdminDataSourcesView`, `AdminProcessingView`,
-`AdminNotificationsView` (Message history · Templates · Opt-outs · SMS inbox · Scheduled).
+`AdminNotificationsView` (Messages · From farmers · Wording and calls).
 `auditEvents` records sign-ins, warnings, report decisions and opens, exports, messages,
 meetings, bookings and every admin action. Security settings are live: the two-step roles,
 lock-after-N-failures and the inactivity timeouts drive sign-in and the session timer.
@@ -316,32 +316,44 @@ Report types (13/10/2026): Rainfall · Flood / damage · Crop condition · Pest 
 with `reportTypeLabel()`. Officers verify reports on Observations → To review; opening a report
 under review from the bell goes there (`reviewReportId`), not to the read-only drawer.
 
-Settings (13/10/2026, kept short on purpose; farmers get `FarmerSettingsView` since 17/12/2026, one page with Language and Warnings first): Profile (name, phone, email, one language for the
-app and messages) · Farm (farmers only: sector, cell, farm size, cooperative, crops — any crop
-can be added beside `CROP_OPTIONS`) · Messages (channel, four plain on/off switches, stop SMS) ·
-Password (change, two-step note for officers and administrators, sign out other devices).
+Settings: farmers have `FarmerSettingsView` (17/12/2026, one page: language, warnings, farm, profile, password;
+any crop can be added beside `CROP_OPTIONS`). Every other role has `SettingsView` (30/12/2026): About you, your
+language, keeping your account safe, your last sign-ins (from `loginAttempts`). It reads and writes the account in
+`accounts`; a new phone number needs the code (246810), a new password must follow `securitySettings` and match
+`account.password` first. Settings and "Forgot password" set `passwordChangedAt`; from then on sign-in accepts only
+that password (seeded accounts stay lenient for the demo). Audit: "Updated own profile", "Changed own password".
 
 Cooperative (13/10/2026): one registered cooperative with groups inside it (a group is a team
 such as "Kinigi growers", not a cooperative). Only the cooperative leader (board president or
 manager, Aline) uses the cooperative dashboard; group leads are farmers on the farmer dashboard.
 A farmer who picks a cooperative at sign-up or in Settings creates a join request
 (`coopJoinRequests`); the leader accepts it and places them in a group (`suggestGroupFor` picks
-the group of their sector). The dashboard answers "which members need me today?": join requests,
-one row per group with members who have not acknowledged each active warning (Remind, or "Told in
-person" — stored in `CoopMember.toldInPerson`, counted by `memberAcknowledged`, shown "told by
-leader"), and the officer's active advice and plan-ahead items due within `PASS_ON_WINDOW_DAYS`
-(collapsed, "Send to members"). Then My groups (with each group's climate risk from `computeSectorClimateRisk`; warning names open the warning) and one line for the last message and next meeting. The leader's menu has no Risk forecast or Early warnings pages (the dashboard covers group risk).
-A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
+the group of their sector). The dashboard (30/12/2026) answers "which members need me today?": one card per group
+(climate risk from `computeSectorClimateRisk`, each active warning with "N of M confirmed", most serious first) and
+"See who to tell": the officer's `recommendedActions` as "What to tell them", then ticks for who she told — stored in
+`CoopMember.toldInPerson`, counted by `memberAcknowledged`, shown "told by leader". Beside it, join requests decided on
+the page and the next meeting. Her warning bell opens this dashboard, never the farmer's drawer. Members & groups (30/12/2026): Members ·
+Groups · How we are doing · Other cooperatives. The hero names who has gone quiet (`isQuietMember`, `QUIET_MEMBER_DAYS`)
+and the group most of them are in; each row has one Open button (`MemberModal`: warnings, role, remove); group cards show
+lead, quiet members and the members' reports by type, and "See members" filters the list. There is no group drawer. Who
+has not confirmed a warning is only on the dashboard. Meetings (30/12/2026): the hero names the next
+meeting; one list of days to come (meetings, crop dates, sprayer bookings) beside a five-week calendar from this week,
+where a tap on a day filters the list. She plans a meeting and can cancel one (`handleCancelMeeting`, audit "Cancelled
+meeting"), which also takes it off the farmer's season plan and bell. Sprayers are booked under Sprayers & training. The leader's menu has
+no Risk forecast or Early warnings pages. A farmer acknowledges once; the officer sees totals, the leader sees names. `COOPERATIVE_DATA.actions`
 is gone.
 
 Training (13/10/2026): the agricultural officer writes lessons (sidebar Training →
 `OfficerTrainingView`: title, format Guide · Audio · Video, language, length, one-line summary,
-steps one per line) in `trainingMaterials`. The cooperative leader shares a lesson from Training →
-Lessons; it opens the message composer (`trainingShareText`) and sending records a
-`trainingShares` entry for the chosen groups. A farmer whose group received a lesson gets a bell
+steps one per line) in `trainingMaterials`. The officer also
+publishes it (all farmers or one sector), which records a `trainingShares` entry; the leader reads lessons and sees which
+of her groups have them, but does not send them. A farmer whose group received a lesson gets a bell
 item ("New lesson") and a "Learn" row in Recommendations (`lessonsForGroup`); `LessonModal`
 shows the steps. Audio and video files are planned media; until then the steps are their script.
 `TRAINING_MATERIALS` is gone.
+Sprayers & training (30/12/2026, `CooperativeTrainingView`): the hero names the next sprayer that is free after the rain
+(`firstFreeDrySlot`, `isSlotInRain`), one table per day where a tap on a free time books it and a booking can be cancelled
+(audit "Cancelled sprayer booking"), then the lessons. A lesson without its own picture shows `lessonImage`.
 
 Risk forecast (13/10/2026, reworked 17/12/2026): farmers get `FarmerRiskForecastView` (weather in plain
 words + their crops). Officers and researchers get `RiskForecastView`: a hero answering "which sectors
@@ -350,19 +362,60 @@ row), then the selected sector in detail (dry spell, temperature, season onset f
 `computeHazardCards` / `computeSeasonOnset`, the rain chart whose caption is the computed forecast
 skill, `computeForecastSkill`, simulated gauge data) and the district crop risk table.
 
-Admin data (13/10/2026): Data sources shows the forecast model first (`FORECAST_MODEL`: learned
-from Meteo Rwanda station rain and temperature, MINAGRI crop data, satellite rain and crop
-greenness; simulated, years illustrative, with a note that naming the data owners is not an
-endorsement), then one "Data coming in" list (late sources first). Admin pages use plain words:
+Admin data (13/10/2026, reworked 30/12/2026): Data sources opens with how many sources need a check, then
+late sources (officers to call for hand uploads), the sources that work, and what the forecast does with
+them (`FORECAST_MODEL`; simulated, years illustrative, with a note that naming the data owners is not an
+endorsement). "Check for new data" checks every automatic source at once. A source added in the demo has
+`expectedToday` 0: show it as waiting, never as received. Admin pages use plain words:
 `PROCESSING_LABELS` maps the stored technical values (gap method, outlier threshold,
 interpolation, aggregation, run trigger and result, source status) to everyday labels.
 
-Researcher (13/10/2026): the dashboard answers "is IHINGA AI getting it right?" with four cards
-(rain forecast right X of 10 days, warnings that really happened, farmers who saw the active
-warnings from delivery totals, farmer reports that agree) that open Model performance or Field
-data, and "Data for your research" (forecast CSV via `forecastsToCsv`, gated by `export_data`;
-link to field data). Model performance uses plain words ("Usual miss", "Too wet or too dry?",
-"Did the warnings work?" with % of farmers who saw each warning).
+Data processing (30/12/2026): when the forecast was last updated, the seven steps with what the last update
+found, earlier updates, and the cleaning rules as questions. Updates started by hand come from
+`simulateProcessingRun`; each `ProcessingRun` stores the `rules` it used, and "Redo today's data" shows only
+when the saved rules differ from those. `UnsavedChangesBar` is shared with Safety rules.
+
+Notifications (30/12/2026): Messages (already sent, going out next) · From farmers (SMS questions, confirmations,
+who stopped SMS) · Wording and calls (saved only). SMS questions come from `computeSmsQuestions(auditEvents)`: the
+officer answers on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
+(STOP replies + seeded). `SCHEDULED_MESSAGES` belong to a warning and show only while it is active. The
+`message_members` permission hides New message for admin and officer.
+
+Reports (30/12/2026, officer, admin and researcher share `OfficerReportsView`; parts in
+`src/components/reports/`): All reports (drafts to read and send, then sent) · Sent by themselves (store field
+`reportSchedules`, day and time stored as values, `nextScheduleDate`) · This season in numbers. One builder,
+`buildReportContent` (`reportsModuleData.ts`), feeds the screen, the PDF, the Excel file and the season tab, and
+really limits them to the report's days (`from`/`to`) and sectors; risk and rain are always as of today. PDF and
+Excel need the `export_data` permission. Audit actions for these end in "district report".
+
+Admin dashboard (30/12/2026) answers "What needs me today?": open sign-in alerts
+(`computeOpenSignInAlerts`: closed by suspending the account or by the audit event
+`SIGN_IN_ALERT_CHECKED`), access requests and late data sources as cards to decide on, then "Is
+everything running?", who can sign in and the last events. The sidebar counts use the same numbers.
+
+Users & access tabs (30/12/2026): Waiting for you · People · What each role can do (permission
+matrix, `PermissionMatrixTab`) · Add many farmers (bulk import) · Farmers per sector (sector register).
+`AccessRequestCard` is shared with the admin dashboard; `ROLE_PURPOSE` holds the one-line role descriptions.
+
+Security & audit tabs (30/12/2026): Sign-ins · Who did what (audit log, filtered by `AUDIT_KINDS`;
+farmer data access and exports are two of its filters) · Safety rules. A new audit action must match the
+right kind in `AUDIT_KINDS`. `SignInAlertCard` is shared with the admin dashboard.
+
+Researcher: the dashboard (30/12/2026) answers "where was it right, and where wrong?": the last 10 forecast days
+as ticks and crosses with what was missed, warnings not confirmed, farmer reports that disagree; one button to
+Model performance (averages, chart and full lists live only there), and "Data for your research" (forecast CSV
+needs `export_data`; field data needs `view_research_data`). `computeWarningHitRate` leaves out active warnings no
+report has confirmed yet (`tooEarly`), and `computeReportValidation` leaves out reports not checked yet
+(`isConsistent` undefined): show both as "too early", never as wrong. Model performance
+(30/12/2026): the hero states the finding (`computeWetDayBias`: too little rain on wet days, `WET_DAY_MM` 15),
+then the said / fell chart with wrong days marked, "Did the warnings come true?", "How far ahead can you trust
+it?" and "Do farmers' reports agree?" (only sectors that differ are listed). `FORECAST_VS_OBSERVED` compares with the
+forecast made the day before, so its score is for **tomorrow**, never for 10 days ahead; month and season are
+illustrative. `ResultMark` (right · wrong · too early) is shared with the dashboard. Field data (30/12/2026): type
+buttons with counts, sector and forecast-check filters, one Download of exactly the chosen rows. Rows come only from
+`anonymiseReports` (no name, cell, photo, description, nor the words typed for "Other") and the file from
+`fieldReportsToCsv`; a report nobody has checked is "Not checked yet". Use `isReportReceived` for "reached an officer"
+and `REPORT_TYPE_ICON` (`reportTypeIcons.ts`) for report icons.
 
 Landing (14/10/2026): the app opens signed out on the owner's landing page, ported as-is from the
 landing project into `src/components/landing/` (`LandingPage` + its sections, her design, video,
@@ -379,6 +432,18 @@ in plain farmer words, with app facts read from `src/data/` (`FORECAST_RISK_DAYS
 `RISK_LEVEL_MEANING`, `MUSANZE_SECTORS`). Search, topic list that follows the scroll (chips on phones),
 "Still have a question?", the landing footer. Footer links to landing sections go home and scroll there
 (`landingSection` → `LandingPage initialSection`).
+
+Language (30/12/2026): write every page in English; do not add translation calls. `vite.config.ts` points JSX at
+`src/i18n/jsx-runtime.ts`, which passes each text, placeholder and aria-label through `t()`, and `t()` looks it up in
+`src/translations/rw/` (one file per part of the app). **Every new or changed text needs its Kinyarwanda there**: key =
+the English sentence, `{}` = a changing part, `{n}` = a number, put back with {1}, {2}. A text without one stays English;
+in development `[...window.__untranslated]` lists those seen so far. App sets the language while rendering
+(`language`, from the account; the farmer's `userSettings`; the sign-in page's choice before that). `LanguageSwitch` is in the top bar of every page and on the
+sign-in page (`handleChangeLanguage`); Settings shows the same choice. An element with a
+`lang` prop is left as written: use it for the two versions of a message. Text used outside JSX (speech, search) calls
+`t()` itself. A file starting with `/** @jsxImportSource react */` stays English (the demo bar). The landing page, FAQ
+and CSV/Excel files are English only. Read text aloud only with `ListenButton`: it hides when the device has no
+voice for the language on screen (most have none for Kinyarwanda), never another language's voice. Never compare or store translated text: the store stays English.
 
 Smaller deferred items live in `docs/fix-in-code-later.md`.
 

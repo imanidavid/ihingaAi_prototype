@@ -51,8 +51,8 @@ export const ScheduleMeetingModal: React.FC<{
     <CoopModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Schedule meeting"
-      subtitle="Members see it on their crop calendar"
+      title="Plan a meeting"
+      subtitle="Members see it in their season plan"
       icon={CalendarPlus}
       footer={
         <>
@@ -73,13 +73,13 @@ export const ScheduleMeetingModal: React.FC<{
             }
             className={PRIMARY_BUTTON}
           >
-            Schedule meeting
+            Plan meeting
           </button>
         </>
       }
     >
       <label className="block">
-        <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Title</span>
+        <span className="block text-[13.5px] font-semibold text-[#17271D] mb-1.5">What is it about?</span>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Spraying plan for Busogo" className={TEXT_INPUT} />
       </label>
 
@@ -87,17 +87,17 @@ export const ScheduleMeetingModal: React.FC<{
         <DatePicker label="Date" value={date} onChange={setDate} minDate={formatDMY(NOW_DATE)} />
         <PillSelect label="Time" value={time} onChange={setTime} options={MEETING_TIMES.map((t) => ({ value: t, label: t }))} />
       </div>
-      {isPast && <p className="text-[12px] text-[#17271D]">This time has already passed. Choose a later time.</p>}
+      {isPast && <p className="text-[13.5px] text-[#17271D]">This time has already passed. Choose a later time.</p>}
 
       <label className="block">
-        <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Place</span>
+        <span className="block text-[13.5px] font-semibold text-[#17271D] mb-1.5">Where?</span>
         <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Busogo sector office" className={TEXT_INPUT} />
       </label>
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[12px] font-semibold text-[#17271D]">Groups</span>
-          <span className="text-[12px] text-[#5B665E] tabular-nums">{invitees} members invited</span>
+          <span className="text-[13.5px] font-semibold text-[#17271D]">Who should come?</span>
+          <span className="text-[13.5px] text-[#5B665E] tabular-nums">{invitees} members invited</span>
         </div>
         <div className="flex flex-wrap gap-2">
           {[{ id: 'all', name: 'All members' }, ...groupRecords].map((g) => {
@@ -108,7 +108,7 @@ export const ScheduleMeetingModal: React.FC<{
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => (g.id === 'all' ? setAudience('all') : toggleGroup(g.id))}
-                className={`px-3 h-9 rounded-full text-[12.5px] font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-3 h-9 rounded-full text-[14px] font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
                   isSelected
                     ? 'bg-[#1F4A34] text-white border-[#1F4A34]'
                     : 'bg-white text-[#17271D] border-[rgba(31,74,52,0.18)] hover:border-[#1F4A34]'
@@ -126,12 +126,13 @@ export const ScheduleMeetingModal: React.FC<{
         <div className="flex items-start gap-2.5 pr-4">
           <MessageSquare className="w-4 h-4 text-[#1F4A34] mt-0.5" strokeWidth={1.5} />
           <div>
-            <span className="block text-[13px] font-medium text-[#17271D]">Send SMS invitation</span>
-            <span className="block text-[12px] text-[#5B665E]">Invited members also get an SMS, in Kinyarwanda.</span>
+            <span className="block text-[14.5px] font-medium text-[#17271D]">Send SMS invitation</span>
+            <span className="block text-[13.5px] text-[#5B665E]">Invited members also get an SMS, in Kinyarwanda.</span>
           </div>
         </div>
         <Toggle checked={smsInvite} onChange={setSmsInvite} label="Send SMS invitation" />
       </div>
+      {!canSave && !isPast && <p className="text-[14px] text-[#5B665E]">Fill in what it is about, the date and the place.</p>}
     </CoopModal>
   );
 };

@@ -1,281 +1,344 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Info, Loader2, Play, RotateCcw, Settings2, Workflow } from 'lucide-react';
-import { DataSourceStatus, ProcessingRun, ProcessingSettings } from '../types';
 import {
-  NOW_STAMP,
+  AlertCircle,
+  Calculator,
+  CheckCircle2,
+  Eraser,
+  Filter,
+  Inbox,
+  Loader2,
+  PencilLine,
+  RefreshCw,
+  RotateCcw,
+  Scale,
+  TrendingUp,
+  Workflow,
+} from 'lucide-react';
+import { ProcessingRun, ProcessingSettings } from '../types';
+import {
+  ODD_READINGS_SET_ASIDE,
+  PROCESSING_LABELS,
   PROCESSING_SCHEDULE,
   PROCESSING_STAGES,
   RAINFALL_NORMAL_MM_PER_DAY,
-  sourceCompleteness,
+  STATION_SECTOR,
+  forecastHeroImg,
+  plainWhen,
   stampSortKey,
-  PROCESSING_LABELS,
 } from '../data/musanzeData';
+import { MUSANZE_SECTORS } from '../data/rwandaAdminData';
+import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
-import {
-  CARD_CLASS,
-  ConfirmModal,
-  IconCircle,
-  NeutralChip,
-  PageHeader,
-  PRIMARY_BUTTON,
-  SECONDARY_BUTTON,
-} from './coop/CoopUi';
+import { UnsavedChangesBar } from './admin/UnsavedChangesBar';
+import { CARD_CLASS, ConfirmModal, EmptyState, SECONDARY_BUTTON } from './coop/CoopUi';
 
 const STEP_MS = 450;
+
+type StageId = (typeof PROCESSING_STAGES)[number]['id'];
+
+const STAGE_ICON: Record<StageId, typeof Inbox> = {
+  ingest: Inbox,
+  clean: Eraser,
+  gaps: PencilLine,
+  outliers: Filter,
+  aggregate: Calculator,
+  normals: Scale,
+  ready: TrendingUp,
+};
+
+const SECTORS_WITHOUT_STATION = MUSANZE_SECTORS.length - new Set(Object.values(STATION_SECTOR)).size;
 
 interface AdminProcessingViewProps {
   runs: ProcessingRun[];
   settings: ProcessingSettings;
-  dataSources: DataSourceStatus[];
-  onRun: (run: ProcessingRun) => void;
-  onSaveSettings: (next: ProcessingSettings) => void;
+  sectorsForecast: number;
+  onRun: (trigger: ProcessingRun['trigger']) => void;
+  /** `changes`: each change as a sentence, written into the record. */
+  onSaveSettings: (next: ProcessingSettings, changes: string[]) => void;
 }
 
-export const AdminProcessingView: React.FC<AdminProcessingViewProps> = ({
-  runs,
-  settings,
-  dataSources,
-  onRun,
-  onSaveSettings,
-}) => {
-  // Index of the stage being processed; null = idle
+export const AdminProcessingView: React.FC<AdminProcessingViewProps> = ({ runs, settings, sectorsForecast, onRun, onSaveSettings }) => {
+  // The step being done; null = no update running
   const [running, setRunning] = useState<{ stage: number; trigger: ProcessingRun['trigger'] } | null>(null);
-  const [draft, setDraft] = useState<ProcessingSettings>(settings);
-  const [confirmReprocess, setConfirmReprocess] = useState(false);
+  const [justFinished, setJustFinished] = useState(false);
 
-  useEffect(() => setDraft(settings), [settings]);
-
-  const sortedRuns = useMemo(
-    () => [...runs].map((r, i) => ({ r, i })).sort((a, b) => stampSortKey(b.r.startedAt) - stampSortKey(a.r.startedAt) || b.i - a.i).map(({ r }) => r),
+  const newestFirst = useMemo(
+    () =>
+      runs
+        .map((run, i) => ({ run, i }))
+        .sort((a, b) => stampSortKey(b.run.startedAt) - stampSortKey(a.run.startedAt) || b.i - a.i)
+        .map(({ run }) => run),
     [runs]
   );
-  const last = sortedRuns[0];
-
-  // Quality metrics from the data sources and the settings
-  const recordsToday = dataSources.reduce((s, d) => s + d.recordsToday, 0);
-  const expectedToday = dataSources.reduce((s, d) => s + d.expectedToday, 0);
-  const missing = Math.max(0, expectedToday - recordsToday);
-  const outliersForThreshold = settings.outlierThresholdSd <= 2 ? 3 : settings.outlierThresholdSd >= 4 ? 0 : 1;
+  const last = newestFirst[0];
+  const earlier = newestFirst.slice(1);
 
   useEffect(() => {
     if (!running) return;
     if (running.stage >= PROCESSING_STAGES.length) {
-      onRun({
-        id: `run-demo-${Date.now()}`,
-        startedAt: NOW_STAMP,
-        trigger: running.trigger,
-        status: missing > 0 ? 'Completed with warnings' : 'Completed',
-        durationMin: 4,
-        recordsIn: recordsToday,
-        gapsFilled: missing,
-        outliersFlagged: outliersForThreshold,
-      });
+      onRun(running.trigger);
       setRunning(null);
+      setJustFinished(true);
       return;
     }
-    const t = setTimeout(() => setRunning((r) => (r ? { ...r, stage: r.stage + 1 } : r)), STEP_MS);
+    const t = setTimeout(() => setRunning((x) => (x ? { ...x, stage: x.stage + 1 } : x)), STEP_MS);
     return () => clearTimeout(t);
   }, [running]);
 
-  const stageState = (i: number): 'done' | 'running' | 'waiting' =>
-    !running ? 'done' : i < running.stage ? 'done' : i === running.stage ? 'running' : 'waiting';
-  const changed = JSON.stringify(draft) !== JSON.stringify(settings);
+  const start = (trigger: ProcessingRun['trigger']) => {
+    setJustFinished(false);
+    setRunning({ stage: 0, trigger });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  /** What the last update found at this step, in a few words. */
+  const stageResult = (id: StageId): string => {
+    if (!last) return '';
+    switch (id) {
+      case 'ingest':
+        return `${last.recordsIn} readings`;
+      case 'gaps':
+        return `${last.gapsFilled} filled in`;
+      case 'outliers':
+        return `${last.outliersFlagged} set aside`;
+      case 'aggregate':
+        return `Per ${PROCESSING_LABELS.aggregation[last.rules.aggregation].toLowerCase()}`;
+      case 'normals':
+        return `Usual: ${RAINFALL_NORMAL_MM_PER_DAY} mm a day`;
+      case 'ready':
+        return `${sectorsForecast} of ${MUSANZE_SECTORS.length} sectors`;
+      default:
+        return '';
+    }
+  };
+
+  const title = running
+    ? 'Updating the forecast…'
+    : !last
+    ? 'The forecast has not been updated yet.'
+    : last.status === 'Completed'
+    ? `The forecast was updated ${plainWhen(last.startedAt)}.`
+    : `The forecast was updated ${plainWhen(last.startedAt)}, but some data was missing.`;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Data processing"
-        subtitle={`${PROCESSING_SCHEDULE.every} the system checks new data and updates the forecast · last update ${last ? last.startedAt : '—'} · next ${PROCESSING_SCHEDULE.nextAt}`}
-        actions={
-          <>
-            <button
-              type="button"
-              disabled={!!running}
-              onClick={() => setConfirmReprocess(true)}
-              className={SECONDARY_BUTTON}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Redo today</span>
-            </button>
-            <button
-              type="button"
-              disabled={!!running}
-              onClick={() => setRunning({ stage: 0, trigger: 'Run now' })}
-              className={PRIMARY_BUTTON}
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>Update now</span>
-            </button>
-          </>
-        }
-      />
-
-      {/* Pipeline */}
-      <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Steps of each update</h3>
-          <span className="text-[12px] text-[#5B665E]">
-            {running
-              ? `${running.trigger === 'Reprocess' ? 'Redoing' : 'Updating'} · step ${Math.min(running.stage + 1, PROCESSING_STAGES.length)} of ${PROCESSING_STAGES.length}`
-              : last
-              ? `Last update ${PROCESSING_LABELS.status[last.status].toLowerCase()} at ${last.startedAt.slice(11)}`
-              : 'Not updated yet'}
+      <PageHero
+        badge="Data processing"
+        badgeIcon={Workflow}
+        title={title}
+        subtitle="New weather data is cleaned here before it becomes a forecast. Here you check that it works and set the rules."
+        image={forecastHeroImg}
+        imageAlt="Misty farm hills at dawn"
+      >
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={!!running}
+            onClick={() => start('Run now')}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer disabled:cursor-wait"
+          >
+            <RefreshCw className={`w-4 h-4 text-[#1F4A34] ${running ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+            {running ? `Step ${Math.min(running.stage + 1, PROCESSING_STAGES.length)} of ${PROCESSING_STAGES.length}` : 'Update now'}
+          </button>
+          <span className="text-[14px] text-white/90">
+            It updates by itself {PROCESSING_SCHEDULE.every.toLowerCase()}. Next at {PROCESSING_SCHEDULE.nextAt.slice(11)}.
           </span>
         </div>
-        {running && (
-          <div className="w-full h-2 bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.08)]">
-            <div
-              className="h-full bg-[#3E8E55] rounded-full transition-all"
-              style={{ width: `${(running.stage / PROCESSING_STAGES.length) * 100}%` }}
-            />
-          </div>
-        )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-          {PROCESSING_STAGES.map((st, i) => {
-            const state = stageState(i);
-            return (
-              <div
-                key={st.id}
-                className={`p-3 rounded-xl border space-y-1.5 ${
-                  state === 'running' ? 'border-[#1F4A34] bg-white' : 'border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/60'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-[#5B665E] tabular-nums">Step {i + 1}</span>
-                  {state === 'done' ? (
-                    <Check className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={2} />
-                  ) : state === 'running' ? (
-                    <Loader2 className="w-3.5 h-3.5 text-[#1F4A34] animate-spin" strokeWidth={2} />
-                  ) : (
-                    <Clock className="w-3.5 h-3.5 text-[#5B665E]" strokeWidth={1.5} />
-                  )}
-                </div>
-                <span className="block text-[13px] font-semibold text-[#17271D]">{st.label}</span>
-                <span className="block text-[11.5px] text-[#5B665E] leading-snug">
-                  {st.id === 'aggregate' ? `${st.detail} (shown per ${PROCESSING_LABELS.aggregation[settings.aggregation].toLowerCase()})` : st.id === 'normals' ? `Normal rain used on charts: ${RAINFALL_NORMAL_MM_PER_DAY} mm a day` : st.detail}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      </PageHero>
 
-      {/* Quality metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          {
-            label: 'Readings received today',
-            value: `${recordsToday} of ${expectedToday}`,
-            caption: missing > 0 ? `${missing} still missing (${Math.round((recordsToday / Math.max(1, expectedToday)) * 100)}% in) · from ${dataSources.length} sources` : `Nothing missing · from ${dataSources.length} sources`,
-          },
-          { label: 'Missing readings filled in', value: `${last ? last.gapsFilled : 0}`, caption: `Last update · ${PROCESSING_LABELS.gapMethod[settings.gapMethod].toLowerCase()}` },
-          { label: 'Odd readings set aside', value: `${last ? last.outliersFlagged : 0}`, caption: `Last update · far from nearby stations (${PROCESSING_LABELS.outlier[settings.outlierThresholdSd].toLowerCase()})` },
-        ].map((k) => (
-          <div key={k.label} className={`${CARD_CLASS} p-5 flex items-start gap-3`}>
-            <IconCircle icon={Workflow} />
-            <div>
-              <span className="block text-[12px] text-[#5B665E]">{k.label}</span>
-              <span className="block text-[22px] font-semibold text-[#17271D] tabular-nums leading-tight">{k.value}</span>
-              <span className="block text-[12px] text-[#5B665E]">{k.caption}</span>
-            </div>
-          </div>
-        ))}
-      </div>
+      {justFinished && last && (
+        <div role="status" className="p-4 rounded-xl bg-[#E4ECDB] text-[14px] text-[#17271D] flex items-start gap-3">
+          <CheckCircle2 className="w-5 h-5 text-[#3E8E55] flex-shrink-0" strokeWidth={1.75} />
+          <span>
+            Update finished: {last.recordsIn} readings used, {last.gapsFilled} filled in, {last.outliersFlagged} set aside. This is simulated, so the
+            forecast numbers stay the same.
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Run history */}
-        <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-7`}>
-          <h3 className="text-[16px] font-semibold text-[#17271D] pb-3 border-b border-[rgba(31,74,52,0.08)]">Past updates</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[12.5px] border-collapse tabular-nums">
-              <thead>
-                <tr className="border-b border-[rgba(31,74,52,0.08)] text-[12px] text-[#5B665E]">
-                  <th className="py-2.5 pr-3 font-semibold">When</th>
-                  <th className="py-2.5 px-3 font-semibold">Started by</th>
-                  <th className="py-2.5 px-3 font-semibold">Result</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Readings</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Filled in</th>
-                  <th className="py-2.5 pl-3 font-semibold text-right">Set aside</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-                {sortedRuns.map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-2.5 pr-3 text-[#17271D] whitespace-nowrap">{r.startedAt}</td>
-                    <td className="py-2.5 px-3 text-[#5B665E]">{PROCESSING_LABELS.trigger[r.trigger]}</td>
-                    <td className="py-2.5 px-3">
-                      <NeutralChip tone={r.status === 'Completed' ? 'tint' : 'outline'}>
-                        <Check className="w-3 h-3" strokeWidth={2} />
-                        {PROCESSING_LABELS.status[r.status]}
-                      </NeutralChip>
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-[#17271D]">{r.recordsIn}</td>
-                    <td className="py-2.5 px-3 text-right text-[#17271D]">{r.gapsFilled}</td>
-                    <td className="py-2.5 pl-3 text-right text-[#17271D]">{r.outliersFlagged}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Settings */}
-        <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-5 space-y-4`}>
-          <div className="flex items-center gap-2 pb-3 border-b border-[rgba(31,74,52,0.08)]">
-            <Settings2 className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
-            <h3 className="text-[16px] font-semibold text-[#17271D]">How data is checked</h3>
-          </div>
-          <PillSelect
-            label="When a reading is missing"
-            value={draft.gapMethod}
-            onChange={(v) => setDraft((d) => ({ ...d, gapMethod: v as ProcessingSettings['gapMethod'] }))}
-            options={(Object.keys(PROCESSING_LABELS.gapMethod) as ProcessingSettings['gapMethod'][]).map((v) => ({ value: v, label: PROCESSING_LABELS.gapMethod[v] }))}
-          />
-          <PillSelect
-            label="How strict with odd readings"
-            value={String(draft.outlierThresholdSd)}
-            onChange={(v) => setDraft((d) => ({ ...d, outlierThresholdSd: Number(v) }))}
-            options={[2, 3, 4].map((n) => ({ value: String(n), label: PROCESSING_LABELS.outlier[n] }))}
-          />
-          <PillSelect
-            label="Sectors without a station"
-            value={draft.interpolation}
-            onChange={(v) => setDraft((d) => ({ ...d, interpolation: v as ProcessingSettings['interpolation'] }))}
-            options={(Object.keys(PROCESSING_LABELS.interpolation) as ProcessingSettings['interpolation'][]).map((v) => ({ value: v, label: PROCESSING_LABELS.interpolation[v] }))}
-          />
-          <PillSelect
-            label="Show totals per"
-            value={draft.aggregation}
-            onChange={(v) => setDraft((d) => ({ ...d, aggregation: v as ProcessingSettings['aggregation'] }))}
-            options={(Object.keys(PROCESSING_LABELS.aggregation) as ProcessingSettings['aggregation'][]).map((v) => ({ value: v, label: PROCESSING_LABELS.aggregation[v] }))}
-          />
-          <p className="flex items-start gap-1.5 text-[12px] text-[#5B665E]">
-            <Info className="w-3.5 h-3.5 text-[#1F4A34] mt-0.5" strokeWidth={1.5} />
-            Changes apply from the next update. Simulated in the prototype.
+        <section className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-7`} aria-labelledby="steps-title">
+          <h2 id="steps-title" className="text-[19px] font-semibold text-[#17271D]">How the data becomes a forecast</h2>
+          <p className="text-[13.5px] text-[#5B665E]">
+            {running ? 'Working through the steps now.' : 'The numbers are from the last update (simulated).'}
           </p>
-          <div className="flex justify-end gap-2">
-            <button type="button" disabled={!changed} onClick={() => setDraft(settings)} className={SECONDARY_BUTTON}>
-              Discard
-            </button>
-            <button type="button" disabled={!changed} onClick={() => onSaveSettings(draft)} className={PRIMARY_BUTTON}>
-              Save settings
-            </button>
-          </div>
-        </div>
+          <ol className="mt-4">
+            {PROCESSING_STAGES.map((st, i) => {
+              const StageIcon = STAGE_ICON[st.id];
+              const isNow = running?.stage === i;
+              const isWaiting = !!running && i > running.stage;
+              return (
+                <li key={st.id} className={`relative flex items-start gap-4 ${i < PROCESSING_STAGES.length - 1 ? 'pb-5' : ''}`}>
+                  {i < PROCESSING_STAGES.length - 1 && (
+                    <span className="absolute left-[21px] top-11 bottom-0 w-px bg-[rgba(31,74,52,0.18)]" aria-hidden="true" />
+                  )}
+                  <span
+                    className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      isNow ? 'bg-[#1F4A34] text-white' : isWaiting ? 'bg-[#F4F6EF] text-[#5B665E]' : 'bg-[#E4ECDB] text-[#1F4A34]'
+                    }`}
+                  >
+                    {isNow ? <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.75} /> : <StageIcon className="w-5 h-5" strokeWidth={1.5} />}
+                  </span>
+                  <div className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
+                    <div>
+                      <h3 className="text-[15px] font-semibold text-[#17271D]">
+                        {i + 1}. {st.label}
+                      </h3>
+                      <p className="text-[13.5px] text-[#5B665E]">{st.detail}</p>
+                    </div>
+                    {!running && (
+                      <span className="text-[14px] font-semibold text-[#17271D] tabular-nums whitespace-nowrap">{stageResult(st.id)}</span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-5`} aria-labelledby="earlier-title">
+          <h2 id="earlier-title" className="text-[19px] font-semibold text-[#17271D]">Earlier updates</h2>
+          {earlier.length === 0 ? (
+            <EmptyState icon={RefreshCw} text="No earlier updates yet." />
+          ) : (
+            <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
+              {earlier.map((run) => {
+                const isComplete = run.status === 'Completed';
+                const ResultIcon = isComplete ? CheckCircle2 : AlertCircle;
+                const when = plainWhen(run.startedAt);
+                return (
+                  <li key={run.id} className="py-3 flex items-start gap-3">
+                    <ResultIcon className={`w-5 h-5 mt-0.5 flex-shrink-0 ${isComplete ? 'text-[#3E8E55]' : 'text-[#17271D]'}`} strokeWidth={1.5} />
+                    <div className="min-w-0 text-[13.5px] text-[#5B665E] tabular-nums">
+                      <span className="block text-[14.5px] font-semibold text-[#17271D]">
+                        {when.charAt(0).toUpperCase() + when.slice(1)}
+                        {isComplete ? '' : ': some data was missing'}
+                      </span>
+                      <span className="block">
+                        {run.recordsIn} readings, {run.gapsFilled} filled in, {run.outliersFlagged} set aside
+                      </span>
+                      {run.trigger !== 'Scheduled' && <span className="block">{PROCESSING_LABELS.trigger[run.trigger]}</span>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
 
+      <DataRules settings={settings} usedByLast={last?.rules} isBusy={!!running} onSave={onSaveSettings} onRedo={() => start('Reprocess')} />
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+const Rule: React.FC<{ title: string; help: string; children: React.ReactNode }> = ({ title, help, children }) => (
+  <div className={`${CARD_CLASS} p-5 space-y-3`}>
+    <h3 className="text-[16px] font-semibold text-[#17271D]">{title}</h3>
+    {children}
+    <p className="text-[13.5px] text-[#5B665E]">{help}</p>
+  </div>
+);
+
+/** One question per rule, each with what the choice means. Redoing today's update belongs here: it only makes sense after a rule changed. */
+const DataRules: React.FC<{
+  settings: ProcessingSettings;
+  /** The rules the last update used: when they differ, today's data can be redone with the saved ones. */
+  usedByLast?: ProcessingSettings;
+  isBusy: boolean;
+  onSave: (next: ProcessingSettings, changes: string[]) => void;
+  onRedo: () => void;
+}> = ({ settings, usedByLast, isBusy, onSave, onRedo }) => {
+  const [draft, setDraft] = useState<ProcessingSettings>(settings);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  useEffect(() => setDraft(settings), [settings]);
+
+  const L = PROCESSING_LABELS;
+  const isNotUsedYet =
+    !!usedByLast && (Object.keys(settings) as (keyof ProcessingSettings)[]).some((k) => settings[k] !== usedByLast[k]);
+  const changes = [
+    draft.gapMethod !== settings.gapMethod && `Missing reading: ${L.gapMethod[draft.gapMethod].toLowerCase()}`,
+    draft.outlierThresholdSd !== settings.outlierThresholdSd && `Odd readings: ${L.outlier[draft.outlierThresholdSd].toLowerCase()}`,
+    draft.interpolation !== settings.interpolation && `Sectors without a station: ${L.interpolation[draft.interpolation].toLowerCase()}`,
+    draft.aggregation !== settings.aggregation && `Rain is added up per ${L.aggregation[draft.aggregation].toLowerCase()}`,
+  ].filter(Boolean) as string[];
+  const oddCount = ODD_READINGS_SET_ASIDE[draft.outlierThresholdSd];
+  const options = <K extends string>(labels: Record<K, string>) =>
+    (Object.keys(labels) as K[]).map((value) => ({ value, label: labels[value] }));
+
+  return (
+    <section className="space-y-4" aria-labelledby="rules-title">
+      <div>
+        <h2 id="rules-title" className="text-[19px] font-semibold text-[#17271D]">Rules for cleaning the data</h2>
+        <p className="text-[13.5px] text-[#5B665E]">
+          The rules are simulated: they change this page, not the forecast farmers see.
+        </p>
+      </div>
+      <UnsavedChangesBar changes={changes} onUndo={() => setDraft(settings)} onSave={() => onSave(draft, changes)} />
+      {changes.length === 0 && isNotUsedYet && (
+        <div role="status" className="p-4 rounded-xl bg-[#E4ECDB] flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[14px] text-[#17271D]">
+            Your new rules start with the next update at {PROCESSING_SCHEDULE.nextAt.slice(11)}. Need them sooner?
+          </p>
+          <button type="button" disabled={isBusy} onClick={() => setIsConfirmOpen(true)} className={SECONDARY_BUTTON}>
+            <RotateCcw className="w-3.5 h-3.5" />
+            Redo today's data now
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Rule title="What if a reading is missing?" help={`Example: ${L.gapExample[draft.gapMethod]}`}>
+          <PillSelect
+            ariaLabel="When a reading is missing"
+            value={draft.gapMethod}
+            onChange={(v) => setDraft((d) => ({ ...d, gapMethod: v as ProcessingSettings['gapMethod'] }))}
+            options={options(L.gapMethod)}
+          />
+        </Rule>
+        <Rule
+          title="How strict with odd readings?"
+          help={`With today's data this sets aside ${oddCount === 0 ? 'no readings' : oddCount === 1 ? '1 reading' : `${oddCount} readings`}.`}
+        >
+          <PillSelect
+            ariaLabel="How strict with odd readings"
+            value={String(draft.outlierThresholdSd)}
+            onChange={(v) => setDraft((d) => ({ ...d, outlierThresholdSd: Number(v) }))}
+            options={options(L.outlier as Record<string, string>)}
+          />
+        </Rule>
+        <Rule
+          title="What if a sector has no station?"
+          help={`${SECTORS_WITHOUT_STATION} of ${MUSANZE_SECTORS.length} sectors have no weather station of their own.`}
+        >
+          <PillSelect
+            ariaLabel="Sectors without a station"
+            value={draft.interpolation}
+            onChange={(v) => setDraft((d) => ({ ...d, interpolation: v as ProcessingSettings['interpolation'] }))}
+            options={options(L.interpolation)}
+          />
+        </Rule>
+        <Rule title="Add up rain for how long?" help="Short totals show heavy rain. Long totals show a dry or wet season.">
+          <PillSelect
+            ariaLabel="Add up rain per"
+            value={draft.aggregation}
+            onChange={(v) => setDraft((d) => ({ ...d, aggregation: v as ProcessingSettings['aggregation'] }))}
+            options={options(L.aggregation)}
+          />
+        </Rule>
+      </div>
       <ConfirmModal
-        isOpen={confirmReprocess}
+        isOpen={isConfirmOpen}
         icon={RotateCcw}
-        title="Redo today's update?"
-        body="All of today's readings go through every step again with the current settings. The forecast updates when it finishes."
-        confirmLabel="Redo today"
-        onClose={() => setConfirmReprocess(false)}
+        title="Redo today's data?"
+        body="All of today's readings go through every step again with the saved rules."
+        confirmLabel="Redo today's data"
+        onClose={() => setIsConfirmOpen(false)}
         onConfirm={() => {
-          setConfirmReprocess(false);
-          setRunning({ stage: 0, trigger: 'Reprocess' });
+          setIsConfirmOpen(false);
+          onRedo();
         }}
       />
-    </div>
+    </section>
   );
 };

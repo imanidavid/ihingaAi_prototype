@@ -11,8 +11,7 @@ import {
   formatDMY,
   formatDayShort,
   isSlotInPast,
-  parseDMY,
-  slotStart,
+  isSlotInRain,
 } from '../../data/musanzeData';
 import { DatePicker } from '../DatePicker';
 import { PillSelect } from '../PillSelect';
@@ -23,12 +22,13 @@ const SPRAY_WINDOW = COOP_CROP_WINDOWS.find((w) => w.id === 'cw-spray-window')!;
 export const BookEquipmentModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
-  initialEquipmentId?: string;
+  /** The free time she tapped. */
+  start: { equipmentId: string; date: string; slot: string } | null;
   bookings: EquipmentBooking[];
   members: CoopMember[];
   groupRecords: CoopGroupRecord[];
   onBook: (booking: EquipmentBooking) => void;
-}> = ({ isOpen, onClose, initialEquipmentId, bookings, members, groupRecords, onBook }) => {
+}> = ({ isOpen, onClose, start, bookings, members, groupRecords, onBook }) => {
   const [equipmentId, setEquipmentId] = useState('');
   const [date, setDate] = useState('');
   const [slot, setSlot] = useState('');
@@ -37,18 +37,17 @@ export const BookEquipmentModal: React.FC<{
 
   useEffect(() => {
     if (isOpen) {
-      setEquipmentId(initialEquipmentId || COOP_EQUIPMENT[0].id);
-      setDate('');
-      setSlot('');
+      setEquipmentId(start?.equipmentId || COOP_EQUIPMENT[0].id);
+      setDate(start?.date || '');
+      setSlot(start?.slot || '');
       setForType('group');
       setForId('');
     }
-  }, [isOpen, initialEquipmentId]);
+  }, [isOpen, start]);
 
   const conflict = equipmentId && date && slot ? findBookingConflict(bookings, equipmentId, date, slot) : undefined;
   const isPast = !!date && !!slot && isSlotInPast(date, slot);
-  const beforeSprayWindow =
-    !!date && !!slot && parseDMY(date, slotStart(slot)).getTime() < parseDMY(SPRAY_WINDOW.date, SPRAY_WINDOW.time).getTime();
+  const beforeSprayWindow = !!date && !!slot && isSlotInRain(date, slot);
   const freeSprayers =
     date && slot ? COOP_EQUIPMENT.filter((e) => !findBookingConflict(bookings, e.id, date, slot)) : [];
   const equipmentName = COOP_EQUIPMENT.find((e) => e.id === equipmentId)?.name;
@@ -59,7 +58,7 @@ export const BookEquipmentModal: React.FC<{
       isOpen={isOpen}
       onClose={onClose}
       title="Book a sprayer"
-      subtitle="One booking per sprayer and time slot"
+      subtitle="For a group or for one member"
       icon={SprayCan}
       footer={
         <>
@@ -113,7 +112,7 @@ export const BookEquipmentModal: React.FC<{
       </div>
 
       {conflict && (
-        <div role="alert" className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#17271D]/40 text-[12.5px] text-[#17271D]">
+        <div role="alert" className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#17271D]/40 text-[14px] text-[#17271D]">
           <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" strokeWidth={1.5} />
           <span>
             {equipmentName} is already booked for {bookedForLabel(conflict, members, groupRecords)} on{' '}
@@ -125,17 +124,17 @@ export const BookEquipmentModal: React.FC<{
         </div>
       )}
       {isPast && !conflict && (
-        <p className="text-[12.5px] text-[#17271D]">This slot has already started. Choose a later one.</p>
+        <p className="text-[14px] text-[#17271D]">This slot has already started. Choose a later one.</p>
       )}
       {beforeSprayWindow && !isPast && !conflict && (
-        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] text-[12.5px] text-[#17271D]">
+        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.08)] text-[14px] text-[#17271D]">
           <Info className="w-4 h-4 text-[#1F4A34] flex-shrink-0 mt-0.5" strokeWidth={1.5} />
           <span>Rain until {formatDayShort(SPRAY_WINDOW.date)} {SPRAY_WINDOW.time}. Spray after that, or it washes off.</span>
         </div>
       )}
 
       <div>
-        <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Booked for</span>
+        <span className="block text-[13.5px] font-semibold text-[#17271D] mb-1.5">Who is it for?</span>
         <SegmentedTabs<'group' | 'member'>
           value={forType}
           onChange={(v) => {

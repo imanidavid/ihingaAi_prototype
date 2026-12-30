@@ -858,6 +858,15 @@ export function alertImage(w: Pick<WarningItem, 'crops'>): string {
   return crop ? CROP_IMAGES[crop] : farmlandImg;
 }
 
+/** A lesson's photo until its own picture is added: the crop it names, else terraces or farmland. */
+export function lessonImage(m: Pick<TrainingMaterial, 'title' | 'summary'>): string {
+  const text = `${m.title} ${m.summary}`.toLowerCase();
+  if (/potato|blight/.test(text)) return potatoImg;
+  if (/bean/.test(text)) return beansImg;
+  if (/maize/.test(text)) return maizeImg;
+  return /terrace|drain|soil/.test(text) ? heroImg : farmlandImg;
+}
+
 // =========================================================================
 // PLAN AHEAD (store field `planAheadItems`) — written by the agricultural officer
 // (Warnings → Plan ahead). A farmer sees an item when it is for "All crops" or a crop they grow.
@@ -2696,7 +2705,7 @@ export function farmerRiskWord(level: RiskLevel): string {
   return FARMER_RISK_WORD[level] ?? 'Be careful';
 }
 
-const RISK_LEVEL_ORDER: RiskLevel[] = ['Low', 'Watch', 'High', 'Critical'];
+export const RISK_LEVEL_ORDER: RiskLevel[] = ['Low', 'Watch', 'High', 'Critical'];
 
 // 'DD/MM HH:MM' -> sortable number (all demo dates are in 2026)
 function issuedAtSortKey(issuedAt?: string): number {
@@ -2742,12 +2751,28 @@ export function daysBeforeNow(dmy: string): number {
   return Math.round((startOfToday.getTime() - parseDMY(dmy).getTime()) / 86400000);
 }
 
+/** "today", "tomorrow", "in 3 days" — for a day to come, computed from NOW. */
+export function formatDaysAhead(dmy: string): string {
+  const days = -daysBeforeNow(dmy);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return `in ${days} days`;
+}
+
 /** "Today", "Yesterday", "5 days ago" — computed from NOW. */
 export function formatDaysAgo(dmy: string): string {
   const days = daysBeforeNow(dmy);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   return `${days} days ago`;
+}
+
+/** 'DD/MM/YYYY HH:MM' or 'DD/MM HH:MM' -> 'today at 12:00' / 'yesterday at 10:15' / '7 days ago (21/09)'. */
+export function plainWhen(stamp: string): string {
+  const [day, time] = stamp.split(' ');
+  const full = day.length === 5 ? `${day}/${NOW_DATE.getFullYear()}` : day;
+  const ago = formatDaysAgo(full).toLowerCase();
+  return ago === 'today' || ago === 'yesterday' ? `${ago} at ${time}` : `${ago} (${day.slice(0, 5)})`;
 }
 
 // =========================================================================
@@ -2762,6 +2787,11 @@ export function reportNameOf(fullName: string): string {
 }
 
 const UNSENT_REPORT_STATUSES = ['Not sent', 'Waiting to send'];
+
+/** The report left the farmer's phone and reached an officer. */
+export function isReportReceived(r: Pick<ReportItem, 'status'>): boolean {
+  return !UNSENT_REPORT_STATUSES.includes(r.status);
+}
 
 /** Field reports in the store sent by these members (the same records the officer sees). */
 export function memberReportsFor(members: CoopMember[], reports: ObservationItem[]): ObservationItem[] {
@@ -3063,8 +3093,6 @@ export function computeCoopGroups(
       };
     });
 
-    const latest = acknowledgement[0];
-    const notAcknowledged = latest ? groupMembers.filter((m) => !memberAcknowledged(m, latest.warningId)) : [];
     const memberReports = memberReportsFor(groupMembers, reports);
 
     return {
@@ -3073,17 +3101,11 @@ export function computeCoopGroups(
       sector: g.sector,
       membersCount: groupMembers.length,
       leadName: lead ? lead.fullName : null,
-      memberNames: [...groupMembers]
-        .sort((x, y) => COOP_MEMBER_ROLES.indexOf(x.role) - COOP_MEMBER_ROLES.indexOf(y.role))
-        .map((m) => (m.role === 'Member' ? `${m.fullName} (${m.cell})` : `${m.fullName} (${m.cell}) · ${m.role}`)),
       warnings: active.map((w) => ({ id: w.id, title: w.title, level: w.level ?? w.severity })),
       acknowledgement,
       memberReports,
       reports7Days: memberReports.length,
       reportsThisSeason: memberReports.length + g.reportsEarlierThisSeason,
-      unacknowledgedWarningTitle: latest ? latest.warningTitle : null,
-      unacknowledgedCount: notAcknowledged.length,
-      unacknowledgedMembers: notAcknowledged.map((m) => `${m.fullName} (${m.cell})`),
     };
   });
 }
@@ -3142,15 +3164,21 @@ export const COOP_ACTIVITY_WEEKS = [
   { id: 4, label: 'W4', startsOn: '21/09/2026' },
 ] as const;
 
-/** Below this acknowledgement rate a group gets a neutral "Low response" chip. */
+/** Below this acknowledgement rate a sector needs a reminder. */
 export const LOW_RESPONSE_PCT = 50;
+
+/** A member not active for this many days may need a visit or a call. */
+export const QUIET_MEMBER_DAYS = 30;
+export function isQuietMember(m: Pick<CoopMember, 'lastActive'>): boolean {
+  return daysBeforeNow(m.lastActive) > QUIET_MEMBER_DAYS;
+}
 
 /** Cooperative performance metrics, computed from the store. */
 export function computeCoopPerformance(
   members: CoopMember[],
   groups: CoopGroup[]
 ) {
-  const active30 = members.filter((m) => daysBeforeNow(m.lastActive) <= 30).length;
+  const active30 = members.filter((m) => !isQuietMember(m)).length;
   const weeklyActive = COOP_ACTIVITY_WEEKS.map((w) => ({
     label: w.label,
     startsOn: w.startsOn,
@@ -3164,17 +3192,6 @@ export function computeCoopPerformance(
     (sum, g) => sum + g.acknowledgement.reduce((s, a) => s + a.totalCount, 0),
     0
   );
-  const byGroup = groups.map((g) => {
-    const acked = g.acknowledgement.reduce((s, a) => s + a.acknowledgedCount, 0);
-    const total = g.acknowledgement.reduce((s, a) => s + a.totalCount, 0);
-    return {
-      id: g.id,
-      name: g.name,
-      acknowledged: acked,
-      deliveries: total,
-      pct: total > 0 ? Math.round((acked / total) * 100) : null,
-    };
-  });
   return {
     totalMembers: members.length,
     active30,
@@ -3184,7 +3201,6 @@ export function computeCoopPerformance(
     deliveries,
     ackPct: deliveries > 0 ? Math.round((acknowledged / deliveries) * 100) : null,
     reportsThisSeason: groups.reduce((sum, g) => sum + g.reportsThisSeason, 0),
-    byGroup,
   };
 }
 
@@ -3290,6 +3306,27 @@ export function isSlotInPast(date: string, slot: string): boolean {
   return parseDMY(date, slotStart(slot)).getTime() < NOW_DATE.getTime();
 }
 
+/** Is it still raining when this slot starts? Spray would wash off before the spray window opens. */
+export function isSlotInRain(date: string, slot: string): boolean {
+  const opens = COOP_CROP_WINDOWS.find((w) => w.id === 'cw-spray-window');
+  return !!opens && parseDMY(date, slotStart(slot)).getTime() < parseDMY(opens.date, opens.time).getTime();
+}
+
+/** The first dry slot in `dates` with a free sprayer, and the sprayers that are free then. */
+export function firstFreeDrySlot(
+  bookings: EquipmentBooking[],
+  dates: string[]
+): { date: string; slot: string; free: CoopEquipment[] } | undefined {
+  for (const date of dates) {
+    for (const slot of BOOKING_SLOTS) {
+      if (isSlotInPast(date, slot) || isSlotInRain(date, slot)) continue;
+      const free = COOP_EQUIPMENT.filter((e) => !findBookingConflict(bookings, e.id, date, slot));
+      if (free.length > 0) return { date, slot, free };
+    }
+  }
+  return undefined;
+}
+
 export function bookedForLabel(
   booking: EquipmentBooking,
   members: CoopMember[],
@@ -3389,16 +3426,6 @@ export const INITIAL_TRAINING_SHARES: TrainingShare[] = [
   { id: 'share-1', materialId: 'tm-late-blight', audience: ['grp-kinigi'], sharedOn: '27/09/2026' },
 ];
 
-/** The message the leader sends when sharing a lesson. */
-export function trainingShareText(m: TrainingMaterial): { en: string; rw: string } {
-  const verb = m.format === 'Audio' ? 'Listen to' : m.format === 'Video' ? 'Watch' : 'Read';
-  const verbRw = m.format === 'Audio' ? 'Umva' : m.format === 'Video' ? 'Reba' : 'Soma';
-  return {
-    en: `Training: ${verb.toLowerCase()} "${m.title}" (${m.length}) in IHINGA AI → Recommendations.`,
-    rw: `Amahugurwa: ${verbRw.toLowerCase()} "${m.title}" (${m.length}) muri IHINGA AI.`,
-  };
-}
-
 /** Lessons shared with a group (or all), newest share first, each lesson once. */
 export function lessonsForGroup(
   shares: TrainingShare[],
@@ -3454,9 +3481,6 @@ export const INITIAL_COOP_JOIN_REQUESTS: CoopJoinRequest[] = [
     status: 'pending',
   },
 ];
-
-/** Plan-ahead items due within this many days are shown to the cooperative leader to pass on. */
-export const PASS_ON_WINDOW_DAYS = 7;
 
 /** The group the app suggests for a new member: their sector's group, if the cooperative has one. */
 export function suggestGroupFor(request: Pick<CoopJoinRequest, 'sector'>, groups: CoopGroupRecord[]): string {
@@ -3552,22 +3576,32 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 export const ROLE_ORDER: AppRole[] = ['farmer', 'cooperative', 'officer', 'researcher', 'admin'];
 
 export const PERMISSIONS: { id: PermissionId; label: string; hint: string }[] = [
-  { id: 'view_forecasts', label: 'View forecasts', hint: 'Risk forecast and warnings' },
-  { id: 'issue_warnings', label: 'Issue warnings', hint: 'Create, update and end warnings' },
-  { id: 'verify_reports', label: 'Verify reports', hint: 'Review farmer field reports' },
-  { id: 'message_members', label: 'Message members', hint: 'Cooperative broadcasts' },
-  { id: 'manage_members', label: 'Manage members', hint: 'Cooperative members and groups' },
-  { id: 'view_research_data', label: 'View research data', hint: 'Anonymised field data' },
-  { id: 'export_data', label: 'Export data', hint: 'Download reports and CSV files' },
+  { id: 'view_forecasts', label: 'See forecasts', hint: 'The risk forecast and the warnings' },
+  { id: 'issue_warnings', label: 'Issue warnings', hint: 'Send, change and end warnings to farmers' },
+  { id: 'verify_reports', label: 'Check farmer reports', hint: 'Confirm or question what farmers report' },
+  { id: 'message_members', label: 'Message farmers', hint: 'Send messages to the farmers of chosen sectors' },
+  { id: 'manage_members', label: 'Manage cooperative members', hint: 'Accept members and place them in groups' },
+  { id: 'view_research_data', label: 'See research data', hint: 'Farmer reports without names' },
+  { id: 'export_data', label: 'Download data', hint: 'Save reports and data files' },
   { id: 'upload_weather_data', label: 'Upload weather data', hint: 'Station readings and rain forecasts' },
-  { id: 'manage_data_sources', label: 'Manage data sources', hint: 'Connect feeds, sync and schedules' },
-  { id: 'manage_users', label: 'Manage users', hint: 'Accounts, roles and access' },
+  { id: 'manage_data_sources', label: 'Manage data sources', hint: 'Connect and check the data coming in' },
+  { id: 'manage_users', label: 'Manage people', hint: 'Accounts, roles and what each role can do' },
 ];
+
+/** What each role is for, in one plain line (admin: What each role can do, Add user). */
+export const ROLE_PURPOSE: Record<AppRole, string> = {
+  farmer: 'Gets warnings and advice, and reports from the field',
+  cooperative: 'Looks after the members of one cooperative',
+  officer: 'Warns farmers and checks what they report',
+  researcher: 'Studies how good the forecasts are',
+  admin: 'Runs the system and decides who gets in',
+};
 
 export const INITIAL_ROLE_PERMISSIONS: RolePermissions = {
   farmer: ['view_forecasts'],
-  cooperative: ['view_forecasts', 'message_members', 'manage_members'],
-  officer: ['view_forecasts', 'issue_warnings', 'verify_reports', 'export_data', 'upload_weather_data'],
+  cooperative: ['view_forecasts', 'manage_members'],
+  // Broadcasts belong to the officer since 26/11/2026
+  officer: ['view_forecasts', 'issue_warnings', 'verify_reports', 'message_members', 'export_data', 'upload_weather_data'],
   researcher: ['view_forecasts', 'view_research_data', 'export_data'],
   // The administrator keeps the feed connections; the officer uploads the readings and forecasts
   admin: PERMISSIONS.map((p) => p.id).filter((id) => id !== 'upload_weather_data'),
@@ -3576,12 +3610,32 @@ export const INITIAL_ROLE_PERMISSIONS: RolePermissions = {
 /** Seeded events before NOW; the store appends real events as the demo runs. */
 export const INITIAL_AUDIT_EVENTS: AuditEvent[] = [
   { id: 'aud-1', at: '27/09/2026 10:15', actor: 'Esther Nyirabagenzi', actorRole: 'officer', action: 'Requested access', target: 'Agricultural officer · Musanze' },
-  { id: 'aud-2', at: '28/09/2026 07:55', actor: 'Grace Ingabire', actorRole: 'admin', action: 'Signed in', target: 'Admin console' },
-  { id: 'aud-3', at: '28/09/2026 08:10', actor: 'Claudine Mukamana', actorRole: 'officer', action: 'Signed in', target: 'Officer desk' },
+  { id: 'aud-1b', at: '27/09/2026 16:20', actor: 'Innocent Mugabo', actorRole: 'officer', action: 'Signed in', target: 'Agricultural officer' },
+  { id: 'aud-2', at: '28/09/2026 07:55', actor: 'Grace Ingabire', actorRole: 'admin', action: 'Signed in', target: 'Administrator' },
+  { id: 'aud-3', at: '28/09/2026 08:10', actor: 'Claudine Mukamana', actorRole: 'officer', action: 'Signed in', target: 'Agricultural officer' },
+  { id: 'aud-3b', at: '28/09/2026 09:25', actor: 'Aline Uwimana', actorRole: 'cooperative', action: 'Signed in', target: 'Cooperative leader' },
   { id: 'aud-4', at: '28/09/2026 09:40', actor: 'Celestin Ndayambaje', actorRole: 'cooperative', action: 'Requested access', target: 'Kinigi Bean Farmers Union' },
+  { id: 'aud-4b', at: '28/09/2026 11:40', actor: 'Marie Uwase', actorRole: 'farmer', action: 'Signed in', target: 'Farmer' },
   { id: 'aud-5', at: '28/09/2026 13:00', actor: 'System', actorRole: 'system', action: 'Issued warning', target: 'Late Blight Threat · High' },
+  { id: 'aud-5b', at: '28/09/2026 13:40', actor: 'Jean-Baptiste Ndayisaba', actorRole: 'farmer', action: 'Signed in', target: 'Farmer' },
   { id: 'aud-6', at: '28/09/2026 13:40', actor: 'System', actorRole: 'system', action: 'Issued warning', target: 'Heavy Rain Influx · Watch' },
 ];
+
+/** The record of what happened, sorted into the questions an administrator asks. First match wins. */
+export type AuditKind = 'sign_ins' | 'farmer_data' | 'files' | 'warnings' | 'people' | 'system';
+export const AUDIT_KINDS: { id: AuditKind; label: string; about: string; match: RegExp }[] = [
+  { id: 'sign_ins', label: 'Sign-ins', about: 'Who signed in or signed up.', match: /^Signed |sign-in alert/ },
+  { id: 'farmer_data', label: 'Farmer reports', about: "Who opened, confirmed or rejected a farmer's report.", match: /(?<!district )report$/ },
+  { id: 'files', label: 'Reports and files', about: 'Reports made or sent, and files taken out of the system or put into it.', match: /^(Exported|Uploaded|Imported)|district report/ },
+  { id: 'warnings', label: 'Warnings and advice', about: 'What was sent to farmers, and the rules behind it.', match: /warning|risk type|threshold|question|message|advice|plan-ahead|lesson|told in person/ },
+  { id: 'people', label: 'People and access', about: 'Who was let in, changed or suspended.', match: /access|user|invitation|role|permissions|request|profile|password|register/ },
+  { id: 'system', label: 'Settings and other', about: 'Settings, data processing, meetings and bookings.', match: /.*/ },
+];
+export function auditKindOf(event: AuditEvent): AuditKind {
+  // Report files (Exported report) are downloads; a farmer's own report is not
+  if (/^Exported/.test(event.action)) return 'files';
+  return AUDIT_KINDS.find((k) => k.match.test(event.action))!.id;
+}
 
 /** 'DD/MM/YYYY HH:MM' at NOW, for events created during the demo. */
 export const NOW_STAMP = `${NOW.dateFormatted} ${NOW.timeFormatted}`;
@@ -3642,6 +3696,7 @@ export const INITIAL_LOGIN_ATTEMPTS: LoginAttempt[] = [
   { id: 'la-8', at: '28/09/2026 11:03', identifier: 'innocent.m@ihinga.demo', accountName: 'Innocent Mugabo', role: 'officer', success: false, device: 'Unknown · Chrome', location: 'Outside Musanze', reason: 'Wrong password' },
   { id: 'la-9', at: '28/09/2026 11:04', identifier: 'innocent.m@ihinga.demo', accountName: 'Innocent Mugabo', role: 'officer', success: false, device: 'Unknown · Chrome', location: 'Outside Musanze', reason: 'Wrong password' },
   { id: 'la-10', at: '28/09/2026 11:05', identifier: 'innocent.m@ihinga.demo', accountName: 'Innocent Mugabo', role: 'officer', success: false, device: 'Unknown · Chrome', location: 'Outside Musanze', reason: 'Wrong password' },
+  { id: 'la-10b', at: '28/09/2026 11:40', identifier: '+250 785 410 233', accountName: 'Marie Uwase', role: 'farmer', success: true, device: 'Phone · Android', location: 'Busogo' },
   { id: 'la-11', at: '28/09/2026 13:40', identifier: '+250 788 000 012', accountName: 'Jean-Baptiste Ndayisaba', role: 'farmer', success: true, device: 'Phone · Android', location: 'Kinigi' },
 ];
 
@@ -3665,6 +3720,35 @@ export function computeSignInAnomalies(attempts: LoginAttempt[]) {
     }));
 }
 
+/** Audit action recorded when the administrator closes a sign-in alert after checking with the person. */
+export const SIGN_IN_ALERT_CHECKED = 'Checked sign-in alert';
+
+/**
+ * Sign-in alerts still open. An alert closes when the account is suspended, or when the administrator
+ * records that the person was asked (an audit event after the last wrong password).
+ */
+export function computeOpenSignInAlerts(attempts: LoginAttempt[], accounts: UserAccount[], events: AuditEvent[]) {
+  return computeSignInAnomalies(attempts)
+    .map((a) => {
+      const mine = attempts.filter((x) => x.identifier === a.identifier && x.success);
+      const before = mine.filter((x) => stampSortKey(x.at) < stampSortKey(a.first));
+      return {
+        ...a,
+        account: accounts.find((x) => x.email === a.identifier || x.phone === a.identifier),
+        /** Somebody signed in on this account after the wrong passwords started. */
+        gotIn: mine.some((x) => stampSortKey(x.at) >= stampSortKey(a.first)),
+        usualLocation: before[before.length - 1]?.location,
+      };
+    })
+    .filter(
+      (a) =>
+        a.account?.status !== 'suspended' &&
+        !events.some(
+          (e) => e.action === SIGN_IN_ALERT_CHECKED && e.target === a.accountName && stampSortKey(e.at) >= stampSortKey(a.last)
+        )
+    );
+}
+
 export const INITIAL_SECURITY_SETTINGS: SecuritySettings = {
   twoStepRoles: ['officer', 'admin'],
   timeoutMinutes: { farmer: 60, cooperative: 60, researcher: 30, officer: 15, admin: 15 },
@@ -3676,30 +3760,67 @@ export const INITIAL_SECURITY_SETTINGS: SecuritySettings = {
 
 /** Simulated security status shown on the settings tab. */
 export const ENCRYPTION_STATUS = [
-  { id: 'enc-rest', label: 'Data encrypted at rest', detail: 'Simulated — no real database in the prototype' },
-  { id: 'enc-transit', label: 'Connections encrypted (HTTPS)', detail: 'Simulated' },
-  { id: 'enc-backup', label: 'Daily encrypted backup', detail: 'Simulated · last 28/09 02:00' },
+  { id: 'enc-rest', label: 'Stored data is locked (encrypted)', detail: 'Only people with access can read it' },
+  { id: 'enc-transit', label: 'Data is locked while it travels', detail: 'Nobody can read it between the phone and the system' },
+  { id: 'enc-backup', label: 'A copy is saved every day', detail: 'Last copy 28/09 at 02:00' },
 ];
 
 // =========================================================================
 // DATA PROCESSING
 // =========================================================================
 export const PROCESSING_STAGES = [
-  { id: 'ingest', label: 'Collect', detail: 'Bring in new readings from every source' },
-  { id: 'clean', label: 'Check', detail: 'Remove repeated and impossible readings' },
-  { id: 'gaps', label: 'Fill missing', detail: 'Estimate readings that did not arrive' },
-  { id: 'outliers', label: 'Set aside odd readings', detail: 'Hold back readings far from nearby stations' },
-  { id: 'aggregate', label: 'Add up', detail: 'Totals per day, 10 days and month' },
-  { id: 'normals', label: 'Compare with normal', detail: 'Compare with the long-term average' },
-  { id: 'ready', label: 'Update forecast', detail: 'The forecast model makes the new 15 sector forecasts' },
+  { id: 'ingest', label: 'Collect', detail: 'New readings come in from every source' },
+  { id: 'clean', label: 'Clean', detail: 'Repeated and impossible readings are removed' },
+  { id: 'gaps', label: 'Fill missing', detail: 'Readings a station did not send are estimated' },
+  { id: 'outliers', label: 'Set aside odd readings', detail: 'Readings very different from nearby stations are not used' },
+  { id: 'aggregate', label: 'Add up', detail: 'Rain is added up into totals' },
+  { id: 'normals', label: 'Compare with normal', detail: 'Totals are compared with the usual rain' },
+  { id: 'ready', label: 'Update the forecast', detail: 'Farmers and officers see the new forecast' },
 ] as const;
 
+export const INITIAL_PROCESSING_SETTINGS: ProcessingSettings = {
+  gapMethod: 'Linear between neighbours',
+  outlierThresholdSd: 3,
+  interpolation: 'Inverse distance',
+  aggregation: 'Daily',
+};
+
 export const INITIAL_PROCESSING_RUNS: ProcessingRun[] = [
-  { id: 'run-1', startedAt: '27/09/2026 18:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 412, gapsFilled: 6, outliersFlagged: 1 },
-  { id: 'run-2', startedAt: '28/09/2026 00:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 398, gapsFilled: 3, outliersFlagged: 0 },
-  { id: 'run-3', startedAt: '28/09/2026 06:00', trigger: 'Scheduled', status: 'Completed with warnings', durationMin: 5, recordsIn: 405, gapsFilled: 11, outliersFlagged: 2 },
-  { id: 'run-4', startedAt: '28/09/2026 12:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 381, gapsFilled: 4, outliersFlagged: 1 },
+  { id: 'run-1', startedAt: '27/09/2026 18:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 412, gapsFilled: 6, outliersFlagged: 1, rules: INITIAL_PROCESSING_SETTINGS },
+  { id: 'run-2', startedAt: '28/09/2026 00:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 398, gapsFilled: 3, outliersFlagged: 0, rules: INITIAL_PROCESSING_SETTINGS },
+  { id: 'run-3', startedAt: '28/09/2026 06:00', trigger: 'Scheduled', status: 'Completed with warnings', durationMin: 5, recordsIn: 405, gapsFilled: 11, outliersFlagged: 2, rules: INITIAL_PROCESSING_SETTINGS },
+  { id: 'run-4', startedAt: '28/09/2026 12:00', trigger: 'Scheduled', status: 'Completed', durationMin: 4, recordsIn: 381, gapsFilled: 4, outliersFlagged: 1, rules: INITIAL_PROCESSING_SETTINGS },
 ];
+
+/** More filled-in readings than this and an update is marked "some data missing". */
+const MANY_GAPS = 10;
+/** Odd readings an update sets aside at each strictness (simulated; "Normal" is what the last automatic update found). */
+export const ODD_READINGS_SET_ASIDE: Record<number, number> = { 2: 3, 3: 1, 4: 0 };
+
+/**
+ * An update started by the administrator (simulated). It reads what the sources have sent so far. The same
+ * gaps are filled as in the last automatic update: a file an officer has not sent is missing, not filled in.
+ */
+export function simulateProcessingRun(
+  trigger: ProcessingRun['trigger'],
+  settings: ProcessingSettings,
+  sources: DataSourceStatus[],
+  runs: ProcessingRun[]
+): ProcessingRun {
+  const lastAutomatic = [...runs].reverse().find((x) => x.trigger === 'Scheduled');
+  const gapsFilled = lastAutomatic?.gapsFilled ?? 0;
+  return {
+    id: `run-demo-${runs.length + 1}`,
+    startedAt: NOW_STAMP,
+    trigger,
+    status: gapsFilled > MANY_GAPS ? 'Completed with warnings' : 'Completed',
+    durationMin: lastAutomatic?.durationMin ?? 0,
+    recordsIn: sources.reduce((sum, d) => sum + d.recordsToday, 0),
+    gapsFilled,
+    outliersFlagged: ODD_READINGS_SET_ASIDE[settings.outlierThresholdSd],
+    rules: settings,
+  };
+}
 
 export const PROCESSING_SCHEDULE = { every: 'Every 6 hours', nextAt: '28/09/2026 18:00' };
 
@@ -3710,23 +3831,22 @@ export const PROCESSING_LABELS = {
     'Nearest station': 'Copy the nearest station',
     'Climatology for the day': 'Use the normal for that day',
   } as Record<ProcessingSettings['gapMethod'], string>,
-  outlier: { 2: 'Strict (sets aside more)', 3: 'Normal', 4: 'Relaxed (sets aside fewer)' } as Record<number, string>,
+  outlier: { 2: 'Strict, set aside more', 3: 'Normal', 4: 'Relaxed, set aside fewer' } as Record<number, string>,
   interpolation: {
     'Inverse distance': 'Blend nearby stations (closer counts more)',
     'Nearest station': 'Use the nearest station',
     'Kriging (simulated)': 'Advanced blending (simulated)',
   } as Record<ProcessingSettings['interpolation'], string>,
   aggregation: { Daily: 'Day', Dekadal: '10 days', Monthly: 'Month' } as Record<ProcessingSettings['aggregation'], string>,
-  trigger: { Scheduled: 'Automatic', 'Run now': 'By the administrator', Reprocess: 'Redone by the administrator' } as Record<ProcessingRun['trigger'], string>,
+  trigger: { Scheduled: 'By itself', 'Run now': 'Started by an administrator', Reprocess: 'Done again with new rules' } as Record<ProcessingRun['trigger'], string>,
   status: { Completed: 'Done', 'Completed with warnings': 'Done, some data missing' } as Record<ProcessingRun['status'], string>,
+  /** The same missing reading under each rule (illustrative). */
+  gapExample: {
+    'Linear between neighbours': 'The station sent 12 mm, nothing, then 14 mm. The missing one becomes 13 mm.',
+    'Nearest station': 'The nearest station sent 11 mm. The missing one becomes 11 mm.',
+    'Climatology for the day': 'It usually rains 9 mm on this day. The missing one becomes 9 mm.',
+  } as Record<ProcessingSettings['gapMethod'], string>,
   sourceStatus: { Healthy: 'Up to date', Delayed: 'Late', Error: 'Not working' } as Record<DataSourceStatus['status'], string>,
-};
-
-export const INITIAL_PROCESSING_SETTINGS: ProcessingSettings = {
-  gapMethod: 'Linear between neighbours',
-  outlierThresholdSd: 3,
-  interpolation: 'Inverse distance',
-  aggregation: 'Daily',
 };
 
 /** Sample manual station upload: 4 valid rows, 2 with problems. Kinigi's 13:58 reading becomes the latest. */
@@ -3866,24 +3986,73 @@ export const INITIAL_VOICE_SETTINGS: VoiceSettings = {
 /** Farmers who replied STOP before the demo (Jean-Baptiste joins when he stops SMS in Settings). */
 export const SEEDED_SMS_OPT_OUTS: SmsOptOut[] = [
   { id: 'opt-1', name: 'Theogene Bagirishya', phone: '+250 783 220 194', sector: 'Muhoza', since: '14/09/2026', via: 'Replied STOP' },
-  { id: 'opt-2', name: 'Valens Munyaneza', phone: '+250 785 607 332', sector: 'Busogo', since: '19/09/2026', via: 'Replied STOP' },
   { id: 'opt-3', name: 'Speciose Nyiraharerimana', phone: '+250 782 941 058', sector: 'Kinigi', since: '23/09/2026', via: 'Asked the officer' },
 ];
 
 /** Two-way SMS: replies received today. "1" = acknowledged. */
 export const SMS_REPLIES: SmsReply[] = [
-  { id: 'sms-1', at: '28/09/2026 13:44', fromName: 'Jean-Baptiste Ndayisaba', phone: '+250 788 000 012', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
-  { id: 'sms-2', at: '28/09/2026 13:47', fromName: 'Odette Mukeshimana', phone: '+250 781 240 417', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
-  { id: 'sms-3', at: '28/09/2026 13:52', fromName: 'Marie Uwase', phone: '+250 785 410 233', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
-  { id: 'sms-4', at: '28/09/2026 13:09', fromName: 'Eric Habyarimana', phone: '+250 784 318 650', text: 'Can I spray on Wednesday morning?', meaning: 'Question', relatedTo: 'Late Blight Threat' },
-  { id: 'sms-5', at: '28/09/2026 13:21', fromName: 'Josiane Uwamariya', phone: '+250 786 113 902', text: '1', meaning: 'Acknowledged', relatedTo: 'Late Blight Threat' },
-  { id: 'sms-6', at: '28/09/2026 13:58', fromName: 'Valens Munyaneza', phone: '+250 785 607 332', text: 'STOP', meaning: 'Stop SMS', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-1', at: '28/09/2026 13:44', fromName: 'Jean-Baptiste Ndayisaba', phone: '+250 788 000 012', sector: 'Kinigi', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-2', at: '28/09/2026 13:47', fromName: 'Odette Mukeshimana', phone: '+250 781 240 417', sector: 'Kinigi', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-3', at: '28/09/2026 13:52', fromName: 'Marie Uwase', phone: '+250 785 410 233', sector: 'Busogo', text: '1', meaning: 'Acknowledged', relatedTo: 'Heavy Rain Influx' },
+  { id: 'sms-4', at: '28/09/2026 13:09', fromName: 'Eric Habyarimana', phone: '+250 784 318 650', sector: 'Muhoza', text: 'Can I spray on Wednesday morning?', meaning: 'Question', relatedTo: 'Late Blight Threat' },
+  { id: 'sms-5', at: '28/09/2026 13:21', fromName: 'Josiane Uwamariya', phone: '+250 786 113 902', sector: 'Muhoza', text: '1', meaning: 'Acknowledged', relatedTo: 'Late Blight Threat' },
+  { id: 'sms-6', at: '28/09/2026 13:58', fromName: 'Valens Munyaneza', phone: '+250 785 607 332', sector: 'Busogo', text: 'STOP', meaning: 'Stop SMS', relatedTo: 'Heavy Rain Influx' },
 ];
 
-/** Messages queued for later (meeting reminders are added from the meetings store). */
+/** Everyone who stopped SMS: before the demo, plus each STOP reply. */
+export const SMS_OPT_OUTS: SmsOptOut[] = [
+  ...SMS_REPLIES.filter((r) => r.meaning === 'Stop SMS').map((r) => ({
+    id: `opt-${r.id}`,
+    name: r.fromName,
+    phone: r.phone,
+    sector: r.sector,
+    since: r.at.slice(0, 10),
+    via: 'Replied STOP',
+  })),
+  ...SEEDED_SMS_OPT_OUTS,
+];
+
+/** Audit action recorded when an officer has answered a farmer's SMS question. */
+export const SMS_QUESTION_ANSWERED = "Answered a farmer's question";
+export const smsQuestionTarget = (r: SmsReply) => `${r.fromName}: ${r.text}`;
+
+/** Questions farmers sent by SMS, each with the event that closed it (officer Messages, admin Notifications). */
+export function computeSmsQuestions(events: AuditEvent[]): { reply: SmsReply; answered?: AuditEvent }[] {
+  return SMS_REPLIES.filter((r) => r.meaning === 'Question').map((reply) => ({
+    reply,
+    answered: events.find((e) => e.action === SMS_QUESTION_ANSWERED && e.target === smsQuestionTarget(reply)),
+  }));
+}
+
+/** What a farmer can answer to any SMS. */
+export const SMS_REPLY_CODES = [
+  { code: '1', means: 'I got the warning' },
+  { code: '2', means: 'Please call me' },
+  { code: 'STOP', means: 'No more SMS' },
+  { code: 'Any other words', means: 'A question for the officer' },
+];
+
+/** The blanks in a message text, in words. */
+export const TEMPLATE_BLANKS: Record<string, string> = {
+  level: 'risk level',
+  sector: 'sector',
+  hazard: 'danger',
+  time: 'time',
+  action: 'what to do',
+  crop: 'crop',
+  advice: 'advice',
+  reason: 'reason',
+  cooperative: 'cooperative',
+  message: 'message',
+  title: 'meeting name',
+  day: 'day',
+  place: 'place',
+};
+
+/** Reminders queued for a warning; they are only sent while that warning is active (meeting reminders come from the meetings). */
 export const SCHEDULED_MESSAGES = [
-  { id: 'sch-1', at: '29/09/2026 06:00', title: 'Reminder: heavy rain until 14:00 today', audience: 'Kinigi, Busogo, Remera · 1,640 farmers', channel: 'SMS + voice' },
-  { id: 'sch-2', at: '29/09/2026 14:30', title: 'Spray window is open (potato growers)', audience: 'Kinigi, Muhoza potato growers · 690 farmers', channel: 'SMS' },
+  { id: 'sch-1', at: '29/09/2026 06:00', title: 'Reminder: heavy rain until 14:00 today', warningId: 'alert-rain', channel: 'SMS and calls' },
+  { id: 'sch-2', at: '29/09/2026 14:30', title: 'You can spray potatoes now', warningId: 'alert-blight', channel: 'SMS' },
 ];
 
 // =========================================================================
@@ -3908,15 +4077,33 @@ export const FORECAST_VS_OBSERVED: { date: string; forecastMm: number; observedM
 ];
 
 /** A day "hits" when the forecast is within 3 mm or 20% of what fell. */
+export const FORECAST_HIT_MM = 3;
+export const FORECAST_HIT_SHARE = 0.2;
 export function forecastDayHit(d: { forecastMm: number; observedMm: number }): boolean {
-  return Math.abs(d.forecastMm - d.observedMm) <= Math.max(3, d.observedMm * 0.2);
+  return Math.abs(d.forecastMm - d.observedMm) <= Math.max(FORECAST_HIT_MM, d.observedMm * FORECAST_HIT_SHARE);
+}
+
+/** A day with at least this much measured rain is a "wet day" in the forecast check. */
+export const WET_DAY_MM = 15;
+
+/** Average miss (forecast minus measured) on wet days and on the other days. */
+export function computeWetDayBias(days: { forecastMm: number; observedMm: number }[]) {
+  const mean = (list: typeof days) =>
+    list.length > 0 ? Math.round((list.reduce((s, d) => s + d.forecastMm - d.observedMm, 0) / list.length) * 10) / 10 : 0;
+  const wet = days.filter((d) => d.observedMm >= WET_DAY_MM);
+  const other = days.filter((d) => d.observedMm < WET_DAY_MM);
+  return { wetDays: wet.length, wetBiasMm: mean(wet), otherDays: other.length, otherBiasMm: mean(other) };
 }
 
 export function computeForecastSkill(days: { forecastMm: number; observedMm: number }[]) {
   const last10 = days.slice(-10);
   const hits = last10.filter(forecastDayHit).length;
   const errors = days.map((d) => d.forecastMm - d.observedMm);
+  const misses = errors.map(Math.abs).sort((a, b) => a - b);
   return {
+    /** 9 days in 10 the forecast missed by this much or less (a simple confidence range). */
+    nineInTenMm: misses[Math.max(0, Math.ceil(misses.length * 0.9) - 1)] ?? 0,
+    checkedDays: days.length,
     hits,
     days: last10.length,
     pct: last10.length > 0 ? Math.round((hits / last10.length) * 100) : 0,
@@ -3933,21 +4120,36 @@ export const LONG_HORIZON_ACCURACY = [
   { horizon: 'Season', pct: 64, basis: 'Last 4 seasons, onset within 7 days', illustrative: true },
 ];
 
-/** Warning hit rate: warnings later confirmed by farmers' field reports (computed from the store). */
+/** An active warning no farmer report has confirmed yet: too early to say if it came true. */
+export function isWarningTooEarly(w: WarningItem): boolean {
+  return w.status === 'Active' && !w.confirmedByReports;
+}
+
+/** Warning hit rate: warnings later confirmed by farmers' field reports. Warnings too early to judge are left out. */
 export function computeWarningHitRate(warnings: WarningItem[]) {
-  const confirmed = warnings.filter((w) => w.confirmedByReports).length;
-  return { confirmed, total: warnings.length, pct: warnings.length > 0 ? Math.round((confirmed / warnings.length) * 100) : 0 };
+  const judged = warnings.filter((w) => !isWarningTooEarly(w));
+  const confirmed = judged.filter((w) => w.confirmedByReports).length;
+  return {
+    confirmed,
+    total: judged.length,
+    pct: judged.length > 0 ? Math.round((confirmed / judged.length) * 100) : 0,
+    missed: judged.filter((w) => !w.confirmedByReports),
+    tooEarly: warnings.filter(isWarningTooEarly),
+  };
 }
 
 const VALIDATION_REPORT_TYPES = ['Rainfall', 'Flood / damage'];
 
 /**
  * Report-based validation: weather field reports (rainfall, flood/damage) that reached an officer,
- * and how many matched the forecast for that day and sector.
+ * and how many matched the forecast for that day and sector. Reports not checked yet are left out.
  */
 export function computeReportValidation(reports: ObservationItem[]) {
   const used = reports.filter(
-    (r) => VALIDATION_REPORT_TYPES.includes(r.type) && !['Not sent', 'Waiting to send'].includes(r.status)
+    (r) =>
+      VALIDATION_REPORT_TYPES.includes(r.type) &&
+      r.isConsistent !== undefined &&
+      isReportReceived(r)
   );
   const matched = used.filter((r) => r.isConsistent).length;
   return { used: used.length, matched, pct: used.length > 0 ? Math.round((matched / used.length) * 100) : 0, reports: used };
@@ -3971,6 +4173,49 @@ export function anonymisedReportId(reportId: string): string {
   let h = 0;
   for (let i = 0; i < reportId.length; i++) h = (h * 31 + reportId.charCodeAt(i)) >>> 0;
   return `R-${String(h % 100000).padStart(5, '0')}`;
+}
+
+export type FieldReportCheck = 'agrees' | 'differs' | 'not_checked';
+
+/** One field report as a researcher sees it: nothing in it can point to the farmer. */
+export interface AnonymisedReport {
+  id: string;
+  sector: string;
+  type: ReportItem['type'];
+  /** 'DD/MM/YYYY HH:MM' */
+  date: string;
+  status: ReportItem['status'];
+  check: FieldReportCheck;
+}
+
+/**
+ * Received reports, newest first, without name, cell, photo or the farmer's own words
+ * (the description and the words typed for "Other" could name someone).
+ */
+export function anonymiseReports(reports: ReportItem[]): AnonymisedReport[] {
+  return reports
+    .filter(isReportReceived)
+    .sort((a, b) => issuedAtSortKey(b.date) - issuedAtSortKey(a.date))
+    .map((r) => ({
+      id: anonymisedReportId(r.id),
+      sector: r.sector,
+      type: r.type,
+      // Report dates are stored as "DD/MM HH:MM" in NOW's year
+      date: r.date.replace(/^(\d{2}\/\d{2})(?!\/)/, `$1/${NOW_DATE.getFullYear()}`),
+      status: r.status,
+      check: r.isConsistent === undefined ? 'not_checked' : r.isConsistent ? 'agrees' : 'differs',
+    }));
+}
+
+/** The chosen field reports as a CSV file (opens in Excel). */
+export function fieldReportsToCsv(rows: AnonymisedReport[]): string {
+  const agrees: Record<FieldReportCheck, string> = { agrees: 'yes', differs: 'no', not_checked: 'not checked yet' };
+  return [
+    ['report_id', 'sector', 'type', 'date', 'officer_review', 'agrees_with_forecast'],
+    ...rows.map((r) => [r.id, r.sector, r.type, r.date, r.status, agrees[r.check]]),
+  ]
+    .map((line) => line.map((c) => `"${c.replace(/"/g, '""')}"`).join(','))
+    .join('\n');
 }
 
 // =========================================================================

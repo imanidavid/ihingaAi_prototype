@@ -175,10 +175,12 @@ export const ConfirmModal: React.FC<{
   title: string;
   body: string;
   confirmLabel: string;
+  /** The way out; name it when the action itself is a cancellation. */
+  dismissLabel?: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   onConfirm: () => void;
   onClose: () => void;
-}> = ({ isOpen, title, body, confirmLabel, icon, onConfirm, onClose }) => (
+}> = ({ isOpen, title, body, confirmLabel, dismissLabel = 'Cancel', icon, onConfirm, onClose }) => (
   <CoopModal
     isOpen={isOpen}
     onClose={onClose}
@@ -188,7 +190,7 @@ export const ConfirmModal: React.FC<{
     footer={
       <>
         <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
-          Cancel
+          {dismissLabel}
         </button>
         <button type="button" onClick={onConfirm} className={PRIMARY_BUTTON}>
           {confirmLabel}

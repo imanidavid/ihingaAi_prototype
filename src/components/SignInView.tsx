@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LanguageSwitch } from './LanguageSwitch';
 import {
   Eye,
   EyeOff,
@@ -32,6 +33,7 @@ interface SignInViewProps {
   onAddNewAccount?: (account: UserAccount) => void;
   onAddAccessRequest?: (account: UserAccount, request: AccessRequest) => void;
   initialLanguage?: SignInLanguage;
+  onLanguageChange?: (language: SignInLanguage) => void;
   /** Failed sign-ins are recorded for Security & audit. */
   onSignInFailed?: (identifier: string, reason: string, account?: UserAccount) => void;
   /** Roles that must enter the two-step code (Security & audit settings). */
@@ -44,6 +46,8 @@ interface SignInViewProps {
   onBackToHome?: () => void;
   /** An invited official sets their password the first time they sign in. */
   onAcceptInvite?: (accountId: string, password: string) => void;
+  /** "Forgot password" saves the new password on the account. */
+  onResetPassword?: (accountId: string, password: string) => void;
 }
 
 export type AuthMode = 'sign_in' | 'two_step' | 'sign_up' | 'forgot_password' | 'waiting_approval' | 'accept_invite';
@@ -55,14 +59,20 @@ export const SignInView: React.FC<SignInViewProps> = ({
   onAddNewAccount = () => {},
   onAddAccessRequest = () => {},
   initialLanguage = 'en',
+  onLanguageChange,
   onSignInFailed = () => {},
   twoStepRoles = ['officer', 'admin'],
   lockAfterFailed = 5,
   initialMode = 'sign_in',
   onBackToHome,
   onAcceptInvite = () => {},
+  onResetPassword = () => {},
 }) => {
-  const [lang, setLang] = useState<SignInLanguage>(initialLanguage);
+  const [lang, setLangState] = useState<SignInLanguage>(initialLanguage);
+  const setLang = (language: SignInLanguage) => {
+    setLangState(language);
+    onLanguageChange?.(language);
+  };
   const [authMode, setAuthMode] = useState<AuthMode>(initialMode);
   // Accepting an email invitation (accounts the administrator created)
   const [invitedAccount, setInvitedAccount] = useState<UserAccount | null>(null);
@@ -240,7 +250,11 @@ export const SignInView: React.FC<SignInViewProps> = ({
         return;
       }
 
-      const isValidPassword = password.trim() === 'demo1234' || password.trim().length >= 4;
+      // Once someone has set a new password only that one works; seeded demo accounts stay easy to open
+      const account = resolution?.account;
+      const isValidPassword = account?.passwordChangedAt
+        ? password === account.password
+        : password.trim() === 'demo1234' || password.trim().length >= 4;
 
       if (!resolution || !isValidPassword) {
         onSignInFailed(identifier, resolution ? 'Wrong password' : 'Unknown account', resolution?.account);
@@ -333,30 +347,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
       <div className="lg:w-[55%] flex-1 flex flex-col justify-between p-6 md:p-10 lg:p-12 relative overflow-y-auto">
         {/* Top-Right Language Toggle */}
         <div className="flex justify-end mb-6">
-          <div className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)]">
-            <button
-              type="button"
-              onClick={() => setLang('rw')}
-              className={`px-3.5 py-1 rounded-full text-[11.5px] font-medium transition-all cursor-pointer ${
-                lang === 'rw'
-                  ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                  : 'text-[#5B665E] hover:text-[#17271D]'
-              }`}
-            >
-              Kinyarwanda
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang('en')}
-              className={`px-3.5 py-1 rounded-full text-[11.5px] font-medium transition-all cursor-pointer ${
-                lang === 'en'
-                  ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                  : 'text-[#5B665E] hover:text-[#17271D]'
-              }`}
-            >
-              English
-            </button>
-          </div>
+          <LanguageSwitch language={lang} onChange={setLang} />
         </div>
 
         {/* ======================================================================= */}
@@ -680,6 +671,8 @@ export const SignInView: React.FC<SignInViewProps> = ({
             lang={lang}
             onBackToSignIn={() => setAuthMode('sign_in')}
             onPasswordResetSuccess={(ident, newPass) => {
+              const account = resolveAccount(ident)?.account;
+              if (account) onResetPassword(account.id, newPass);
               setIdentifier(ident);
               setPassword(newPass);
               setErrorMessage(null);

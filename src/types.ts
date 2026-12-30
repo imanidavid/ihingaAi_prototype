@@ -517,8 +517,6 @@ export interface CoopGroup {
   sector: string;
   membersCount: number;
   leadName: string | null;
-  /** "Name (Cell)" of every member, officers of the group first. */
-  memberNames: string[];
   warnings: {
     id: string;
     title: string;
@@ -540,11 +538,6 @@ export interface CoopGroup {
   memberReports: ReportItem[];
   reports7Days: number;
   reportsThisSeason: number;
-  /** Latest active warning covering the group; "not acknowledged" refers to it. */
-  unacknowledgedWarningTitle: string | null;
-  unacknowledgedCount: number;
-  /** "Name (Cell)" of every member who has not acknowledged the latest warning. */
-  unacknowledgedMembers: string[];
 }
 
 /** 'all' = every member of the cooperative. */
@@ -619,7 +612,7 @@ export type GeneratedReportType =
   | 'Model validation'
   | 'Field data summary';
 
-export type GeneratedReportStatus = 'Draft' | 'Final' | 'Sent';
+export type GeneratedReportStatus = 'Draft' | 'Sent';
 
 export interface ReportSectionConfig {
   executiveSummary: boolean;
@@ -634,19 +627,28 @@ export interface GeneratedReport {
   id: string;
   title: string;
   type: GeneratedReportType;
-  period: string;
+  /** First and last day the report covers, DD/MM/YYYY. */
+  from: string;
+  to: string;
   createdBy: string;
+  /** DD/MM/YYYY */
   date: string;
   status: GeneratedReportStatus;
+  /** Names of the people it was sent to (status Sent). */
+  sentTo?: string[];
+  /** ['All'] or sector names. */
   sectors: string[];
   sections: ReportSectionConfig;
 }
 
 export interface ScheduledReportItem {
   id: string;
-  title: string;
   type: GeneratedReportType;
-  frequency: string;
+  every: 'week' | 'month';
+  /** Every week: 1 = Monday … 7 = Sunday. Every month: day of the month (1–28). */
+  day: number;
+  /** HH:MM */
+  time: string;
   format: 'PDF' | 'Excel' | 'PDF + Excel';
   recipients: { name: string; email: string }[];
   enabled: boolean;
@@ -677,6 +679,8 @@ export interface UserAccount {
   /** 'DD/MM/YYYY HH:MM'; undefined = never signed in. */
   lastSignIn?: string;
   twoStepEnabled?: boolean;
+  /** 'DD/MM/YYYY HH:MM' of the last change made in Settings or with "Forgot password". */
+  passwordChangedAt?: string;
   /** Invitation sent by the administrator ('DD/MM/YYYY HH:MM') and who sent it. */
   invitedAt?: string;
   invitedBy?: string;
@@ -803,6 +807,8 @@ export interface ProcessingRun {
   recordsIn: number;
   gapsFilled: number;
   outliersFlagged: number;
+  /** The data rules this update used. */
+  rules: ProcessingSettings;
 }
 
 export interface ProcessingSettings {
@@ -834,6 +840,7 @@ export interface SmsReply {
   fromName: string;
   phone: string;
   text: string;
+  sector: string;
   meaning: 'Acknowledged' | 'Question' | 'Stop SMS';
   relatedTo: string;
 }

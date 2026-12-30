@@ -19,6 +19,7 @@ import {
   ThresholdRuleItem,
   NotificationItem,
   GeneratedReport,
+  ScheduledReportItem,
   UserAccount,
   AccessRequest,
   CoopGroup,
@@ -66,7 +67,7 @@ import { EarlyWarningsView } from './components/EarlyWarningsView';
 import { OfficerWarningsView } from './components/OfficerWarningsView';
 import { OfficerObservationsView } from './components/OfficerObservationsView';
 import { CropCalendarView } from './components/CropCalendarView';
-import { SettingsView } from './components/SettingsView';
+import { ProfileChange, SettingsView } from './components/SettingsView';
 import { FarmerSettingsView } from './components/FarmerSettingsView';
 import { RecommendationsView } from './components/RecommendationsView';
 import { ObservationsView } from './components/ObservationsView';
@@ -83,7 +84,7 @@ import { MessageComposerModal } from './components/MessageComposerModal';
 import { LandingPage } from './components/landing/LandingPage';
 import { FaqPage } from './components/landing/FaqPage';
 import { SignInView } from './components/SignInView';
-import { INITIAL_GENERATED_REPORTS } from './data/reportsModuleData';
+import { INITIAL_GENERATED_REPORTS, INITIAL_SCHEDULED_REPORTS } from './data/reportsModuleData';
 import {
   INITIAL_USER_ACCOUNTS,
   INITIAL_ACCESS_REQUESTS,
@@ -91,8 +92,9 @@ import {
   SOCIAL_SIGN_UP_PROVIDERS,
 } from './data/rwandaAdminData';
 import { AdminDashboardView } from './components/AdminDashboardView';
-import { AdminUsersView } from './components/AdminUsersView';
+import { AdminUsersView, type UsersTabId } from './components/AdminUsersView';
 import { useTabSync } from './useTabSync';
+import { setLanguage, t, type Language } from './i18n/translate';
 import { PlaceholderView } from './components/PlaceholderView';
 import {
   INITIAL_USER_SETTINGS,
@@ -112,6 +114,8 @@ import {
   NOW_DATE,
   computeCoopGroups,
   computeCoopSummary,
+  computeOpenSignInAlerts,
+  SIGN_IN_ALERT_CHECKED,
   findMemberByName,
   formatDayShort,
   meetingInviteeCount,
@@ -159,6 +163,10 @@ import {
   INITIAL_DATA_SOURCES,
   INITIAL_PROCESSING_RUNS,
   INITIAL_PROCESSING_SETTINGS,
+  SMS_QUESTION_ANSWERED,
+  computeSmsQuestions,
+  smsQuestionTarget,
+  simulateProcessingRun,
   INITIAL_MESSAGE_TEMPLATES,
   INITIAL_VOICE_SETTINGS,
   INITIAL_RISK_TYPES,
@@ -168,7 +176,7 @@ import {
   buildWarningDeliveries,
   warningCategoryFor,
 } from './data/musanzeData';
-import { AdminSecurityView } from './components/AdminSecurityView';
+import { AdminSecurityView, type SecurityTab } from './components/AdminSecurityView';
 import { ResearcherDashboardView } from './components/ResearcherDashboardView';
 import { ResearcherModelView } from './components/ResearcherModelView';
 import { ResearcherFieldDataView } from './components/ResearcherFieldDataView';
@@ -190,6 +198,7 @@ export default function App() {
   // Authentication & session state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [generatedReports, setGeneratedReports] = useState<GeneratedReport[]>(INITIAL_GENERATED_REPORTS);
+  const [reportSchedules, setReportSchedules] = useState<ScheduledReportItem[]>(INITIAL_SCHEDULED_REPORTS);
 
   // Officer broadcasts (sidebar Messages): one record per broadcast to one or more sectors
   const [messages, setMessages] = useState<CoopMessage[]>(INITIAL_COOP_MESSAGES);
@@ -293,6 +302,8 @@ export default function App() {
   };
 
   // Before sign-in: the landing page first, then sign-in or sign-up
+  // Language tapped on the sign-in page; it becomes the person's own language when they sign in
+  const [signInLanguage, setSignInLanguage] = useState<Language | null>(null);
   const [landingScreen, setLandingScreen] = useState<'landing' | 'sign_in' | 'sign_up' | 'faq'>('landing');
   // The FAQ page opens at this topic or question; the landing page opens at this section.
   const [faqFocusId, setFaqFocusId] = useState<string | null>(null);
@@ -315,9 +326,13 @@ export default function App() {
       setPreviewMode('desktop');
     }
     const accountId = userAccount?.id || DEMO_ACCOUNT_ID_BY_ROLE[signedInRole];
-    const account = userAccount || accounts.find((a) => a.id === accountId);
+    const stored = userAccount || accounts.find((a) => a.id === accountId);
+    const account = stored && signInLanguage ? { ...stored, preferredLanguage: signInLanguage } : stored;
+    setSignInLanguage(null);
     setCurrentAccountId(accountId);
-    setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, lastSignIn: NOW_STAMP } : a)));
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === accountId ? { ...a, lastSignIn: NOW_STAMP, preferredLanguage: signInLanguage ?? a.preferredLanguage } : a))
+    );
     if (account) {
       logAudit('Signed in', ROLE_LABELS[signedInRole], { name: account.fullName, role: signedInRole });
       setLoginAttempts((prev) => [
@@ -336,7 +351,7 @@ export default function App() {
     }
     // If a farmer signed in:
     if (signedInRole === 'farmer' && userAccount) {
-      setUserSettings((prev) => userSettingsFromAccount(userAccount, prev));
+      setUserSettings((prev) => userSettingsFromAccount(account ?? userAccount, prev));
       // If a newly created farmer, start personal lists empty:
       if (userAccount.id !== 'acc-farmer-jb') {
         setSavedItemIds([]);
@@ -483,7 +498,7 @@ export default function App() {
   const [equipmentBookings, setEquipmentBookings] = useState<EquipmentBooking[]>(INITIAL_EQUIPMENT_BOOKINGS);
   // Farmers asking to join a cooperative (sign-up or Settings); the cooperative leader accepts them
   const [coopJoinRequests, setCoopJoinRequests] = useState<CoopJoinRequest[]>(INITIAL_COOP_JOIN_REQUESTS);
-  // Lessons the officer writes (sidebar Training) and the ones the cooperative leader shared
+  // Lessons the officer writes (sidebar Training) and which groups they were sent to
   const [trainingMaterials, setTrainingMaterials] = useState<TrainingMaterial[]>(INITIAL_TRAINING_MATERIALS);
   const [trainingShares, setTrainingShares] = useState<TrainingShare[]>(INITIAL_TRAINING_SHARES);
 
@@ -498,6 +513,7 @@ export default function App() {
       accounts,
       accessRequests,
       generatedReports,
+      reportSchedules,
       savedItemIds,
       readNotificationIds,
       coopMembers,
@@ -525,7 +541,7 @@ export default function App() {
       trainingMaterials,
       trainingShares,
     }),
-    [warningRecords, reports, thresholdRules, userSettings, messages, accounts, accessRequests, generatedReports, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
+    [warningRecords, reports, thresholdRules, userSettings, messages, accounts, accessRequests, generatedReports, reportSchedules, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
   );
   useTabSync(storeSnapshot, (state) => {
     if ('warnings' in state) setWarnings(state.warnings as typeof warningRecords);
@@ -536,6 +552,7 @@ export default function App() {
     if ('accounts' in state) setAccounts(state.accounts as typeof accounts);
     if ('accessRequests' in state) setAccessRequests(state.accessRequests as typeof accessRequests);
     if ('generatedReports' in state) setGeneratedReports(state.generatedReports as typeof generatedReports);
+    if ('reportSchedules' in state) setReportSchedules(state.reportSchedules as typeof reportSchedules);
     if ('savedItemIds' in state) setSavedItemIds(state.savedItemIds as typeof savedItemIds);
     if ('readNotificationIds' in state) setReadNotificationIds(state.readNotificationIds as typeof readNotificationIds);
     if ('coopMembers' in state) setCoopMembers(state.coopMembers as typeof coopMembers);
@@ -716,6 +733,24 @@ export default function App() {
     [equipmentBookings, farmerMember]
   );
 
+  // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
+  const signedInAccount = accounts.find((a) => a.id === currentAccountId);
+
+  // The language on screen: the signed-in person's own choice (Settings), before that the sign-in page's
+  const language: Language = !isAuthenticated
+    ? landingScreen === 'sign_in' || landingScreen === 'sign_up'
+      ? (signInLanguage ?? 'en')
+      : 'en'
+    : role === 'farmer'
+    ? userSettings.preferredLanguage === 'English'
+      ? 'en'
+      : 'rw'
+    : (signedInAccount?.preferredLanguage ?? 'en');
+  setLanguage(language);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   // Farmer notifications: active warnings covering Kinigi + officer feedback for Jean-Baptiste
   const farmerNotifications: NotificationItem[] = useMemo(() => {
     return [
@@ -762,7 +797,7 @@ export default function App() {
             id: notifId,
             type: 'message' as const,
             title: `Broadcast from your agricultural officer`,
-            subtitle: m.messageEn,
+            subtitle: language === 'rw' ? m.messageRw : m.messageEn,
             time: m.sentAt || '28/09 14:00',
             isRead: readNotificationIds.includes(notifId),
             targetId: m.id,
@@ -777,7 +812,7 @@ export default function App() {
           id: notifId,
           type: 'lesson' as const,
           title: `New lesson: ${material.title}`,
-          subtitle: `From your cooperative · ${material.format} · ${material.length}`,
+          subtitle: `From your agricultural officer · ${material.format} · ${material.length}`,
           time: formatDayShort(share.sharedOn),
           isRead: readNotificationIds.includes(notifId),
           targetId: material.id,
@@ -798,7 +833,7 @@ export default function App() {
         };
       }),
     ];
-  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds]);
+  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds, language]);
 
   // Officer notifications: reports awaiting review + active officer warnings
   const officerNotifications: NotificationItem[] = useMemo(() => {
@@ -875,6 +910,11 @@ export default function App() {
     [accessRequests, readNotificationIds]
   );
 
+  const openSignInAlerts = useMemo(
+    () => computeOpenSignInAlerts(loginAttempts, accounts, auditEvents),
+    [loginAttempts, accounts, auditEvents]
+  );
+
   const currentRoleNotifications =
     role === 'officer'
       ? officerNotifications
@@ -894,10 +934,14 @@ export default function App() {
     setReadNotificationIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
 
     if (item.type === 'access_request') {
+      setUsersTab('requests');
       setCurrentView('users');
     } else if (item.type === 'warning') {
       if (role === 'officer' || role === 'researcher') {
         setCurrentView('warnings');
+      } else if (role === 'cooperative') {
+        // Who has not confirmed it and what to tell them; the drawer is written for a farmer
+        setCurrentView('dashboard');
       } else {
         setDrawerContent({ type: 'alert', data: item.targetData });
       }
@@ -931,6 +975,8 @@ export default function App() {
 
   // Navigation handlers
   const handleSelectView = (view: NavView) => {
+    setSecurityTab(undefined);
+    setUsersTab(undefined);
     setCurrentView(view);
   };
 
@@ -951,6 +997,9 @@ export default function App() {
   };
 
   // Report the officer should review: opens Observations → To review on that report
+  /** Tab the admin's Security & audit page opens on (the dashboard's sign-in alert opens Login activity). */
+  const [usersTab, setUsersTab] = useState<UsersTabId | undefined>(undefined);
+  const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined);
   const [reviewReportId, setReviewReportId] = useState<string | undefined>(undefined);
 
   const handleSelectObservation = (report: ReportItem) => {
@@ -1102,6 +1151,7 @@ export default function App() {
   const handleOfficerAskMoreInfo = (reportId: string, feedbackMessage: string) => {
     const officerSignature = 'Claudine M., Agricultural Officer · Musanze';
 
+    logAudit('Asked for more on report', reports.find((r) => r.id === reportId)?.title || reportId);
     setReports((prev) =>
       prev.map((r) => {
         if (r.id !== reportId) return r;
@@ -1206,31 +1256,40 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
-  const signedInAccount = accounts.find((a) => a.id === currentAccountId);
-  const settingsForSignedIn =
-    role === 'farmer' || !signedInAccount ? userSettings : userSettingsFromAccount(signedInAccount);
+  // Staff settings: the account itself is the record
+  const handleSaveOwnProfile = (change: ProfileChange) => {
+    setAccounts((prev) => prev.map((a) => (a.id === currentAccountId ? { ...a, ...change } : a)));
+    const what = [
+      'fullName' in change && 'name',
+      'email' in change && 'email',
+      'phone' in change && 'phone number',
+      'preferredLanguage' in change && 'language',
+    ].filter(Boolean);
+    logAudit('Updated own profile', `Changed ${what.join(', ')}`);
+    showToast('Saved');
+  };
 
-  const handleSaveSettings = (newSettings: UserProfileSettings) => {
-    if (role !== 'farmer') {
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === currentAccountId
-            ? {
-                ...a,
-                fullName: newSettings.fullName,
-                email: newSettings.email || a.email,
-                preferredLanguage: newSettings.preferredLanguage === 'English' ? 'en' : 'rw',
-              }
-            : a
-        )
-      );
-      logAudit('Updated own profile', newSettings.fullName);
-      setHasUnsavedSettings(false);
-      return;
+  /** The switch in the top bar: the same choice as in Settings, kept on the account. */
+  const handleChangeLanguage = (next: Language) => {
+    if (role === 'farmer') {
+      const name = next === 'rw' ? 'Kinyarwanda' : 'English';
+      setUserSettings((prev) => ({ ...prev, preferredLanguage: name, messageLanguage: name }));
     }
+    setAccounts((prev) => prev.map((a) => (a.id === currentAccountId ? { ...a, preferredLanguage: next } : a)));
+  };
+
+  /** A new password, from Settings or "Forgot password" (then nobody is signed in yet). */
+  const handleChangePassword = (accountId: string, password: string) => {
+    const account = accounts.find((a) => a.id === accountId);
+    if (!account) return;
+    setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, password, passwordChangedAt: NOW_STAMP } : a)));
+    logAudit('Changed own password', ROLE_LABELS[account.role], { name: account.fullName, role: account.role });
+  };
+
+  /** Farmers (FarmerSettingsView). */
+  const handleSaveSettings = (newSettings: UserProfileSettings) => {
     // Choosing a different cooperative asks that cooperative to accept the farmer
-    if (role === 'farmer' && newSettings.cooperative !== userSettings.cooperative) {
+    if (newSettings.cooperative !== userSettings.cooperative) {
       requestToJoinCooperative({
         accountId: currentAccountId,
         fullName: newSettings.fullName,
@@ -1314,7 +1373,7 @@ export default function App() {
       'Updated sector register',
       changed.map((e) => `${e.sector} ${e.farmers} → ${farmersBySector[e.sector]}`).join(', ') || 'No changes'
     );
-    showToast(`Sector register saved · ${changed.length} ${changed.length === 1 ? 'sector' : 'sectors'} updated`);
+    showToast(`Farmer numbers saved · ${changed.length} ${changed.length === 1 ? 'sector' : 'sectors'} updated`);
   };
 
   const handleEndWarning = (warningId: string) => {
@@ -1475,9 +1534,18 @@ export default function App() {
     const invited = meetingInviteeCount(meeting, coopMembers);
     showToast(
       meeting.smsInvite
-        ? `Meeting scheduled · SMS invitation to ${invited} members`
-        : `Meeting scheduled for ${invited} members`
+        ? `Meeting planned · SMS invitation to ${invited} members`
+        : `Meeting planned for ${invited} members`
     );
+  };
+
+  const handleCancelMeeting = (meetingId: string) => {
+    const meeting = meetings.find((m) => m.id === meetingId);
+    if (!meeting) return;
+    setMeetings((prev) => prev.filter((m) => m.id !== meetingId));
+    logAudit('Cancelled meeting', `${meeting.title} · ${meeting.date}`);
+    const invited = meetingInviteeCount(meeting, coopMembers);
+    showToast(meeting.smsInvite ? `Meeting cancelled · SMS to ${invited} members` : 'Meeting cancelled');
   };
 
   const handleBookEquipment = (booking: EquipmentBooking) => {
@@ -1486,6 +1554,17 @@ export default function App() {
     const eq = COOP_EQUIPMENT.find((e) => e.id === booking.equipmentId);
     showToast(`${eq?.name} booked · ${formatDayShort(booking.date)} ${booking.slot}`);
   };
+
+  const handleCancelBooking = (bookingId: string) => {
+    const booking = equipmentBookings.find((b) => b.id === bookingId);
+    if (!booking) return;
+    setEquipmentBookings((prev) => prev.filter((b) => b.id !== bookingId));
+    logAudit('Cancelled sprayer booking', `${booking.date} ${booking.slot}`);
+    const eq = COOP_EQUIPMENT.find((e) => e.id === booking.equipmentId);
+    showToast(`Booking cancelled · ${eq?.name} is free ${formatDayShort(booking.date)} ${booking.slot}`);
+  };
+
+  const smsQuestions = useMemo(() => computeSmsQuestions(auditEvents), [auditEvents]);
 
   const openComposer = (prefill: { audience?: string; en?: string; rw?: string }) => {
     setMessageComposerPrefill(prefill);
@@ -1597,17 +1676,17 @@ export default function App() {
   };
 
   // Data sources, processing and notifications
-  const handleRefreshSource = (sourceId: string) => {
-    const source = dataSources.find((d) => d.id === sourceId);
+  // Checking never pretends new data came: only a late automatic source is brought up to date
+  const handleCheckSources = () => {
+    const automatic = dataSources.filter((d) => d.kind !== 'File upload');
     setDataSources((prev) =>
       prev.map((d) =>
-        d.id === sourceId
-          ? { ...d, status: 'Healthy' as const, lastSync: NOW_STAMP.slice(0, 5) + NOW_STAMP.slice(10), recordsToday: d.expectedToday, note: 'Checked just now' }
+        d.kind !== 'File upload' && d.status !== 'Healthy'
+          ? { ...d, status: 'Healthy' as const, lastSync: NOW_STAMP.slice(0, 5) + NOW_STAMP.slice(10), recordsToday: d.expectedToday, note: 'All data is in' }
           : d
       )
     );
-    logAudit('Refreshed data source', source?.name || sourceId);
-    showToast(`${source?.name}: up to date`);
+    logAudit('Checked data sources', `${automatic.length} sources`);
   };
 
   const handleAddSource = (source: DataSourceStatus) => {
@@ -1616,21 +1695,26 @@ export default function App() {
     showToast(`${source.name} connected`);
   };
 
-  const handleProcessingRun = (run: ProcessingRun) => {
+  const handleProcessingRun = (trigger: ProcessingRun['trigger']) => {
+    const run = simulateProcessingRun(trigger, processingSettings, dataSources, processingRuns);
     setProcessingRuns((prev) => [...prev, run]);
-    logAudit(run.trigger === 'Reprocess' ? 'Reprocessed data' : 'Ran processing', `${run.recordsIn} records`);
-    showToast(`Processing finished · ${run.recordsIn} records ready for the forecast`);
+    logAudit(trigger === 'Reprocess' ? 'Redid the data update with new rules' : 'Started a data update', `${run.recordsIn} readings`);
   };
 
-  const handleSaveProcessingSettings = (next: ProcessingSettings) => {
+  const handleSaveProcessingSettings = (next: ProcessingSettings, changes: string[]) => {
     setProcessingSettings(next);
-    logAudit('Saved processing settings', `${next.gapMethod} · ${next.outlierThresholdSd} SD`);
-    showToast('Processing settings saved');
+    logAudit('Changed the data rules', changes.join(' · '));
+    showToast('Data rules saved');
   };
 
-  const handleSaveSecuritySettings = (next: SecuritySettings) => {
+  const handleSignInChecked = (name: string) => {
+    logAudit(SIGN_IN_ALERT_CHECKED, name);
+    showToast(`Alert closed for ${name}`);
+  };
+
+  const handleSaveSecuritySettings = (next: SecuritySettings, changes: string[]) => {
     setSecuritySettings(next);
-    logAudit('Saved security settings', `Two-step: ${next.twoStepRoles.map((r) => ROLE_LABELS[r]).join(', ')}`);
+    logAudit('Saved security settings', changes.join(' · '));
     showToast('Security settings saved');
   };
 
@@ -1640,9 +1724,9 @@ export default function App() {
     showToast(`${template.name} template saved`);
   };
 
-  const handleSaveVoiceSettings = (next: VoiceSettings) => {
+  const handleSaveVoiceSettings = (next: VoiceSettings, changes: string[]) => {
     setVoiceSettings(next);
-    logAudit('Saved voice settings', next.enabled ? `${next.voice} · ${next.callWindow}` : 'Voice calls off');
+    logAudit('Saved voice settings', changes.join(' · '));
     showToast('Voice settings saved');
   };
 
@@ -1732,7 +1816,8 @@ export default function App() {
     ]);
     setDataSources((prev) =>
       prev.map((d) => {
-        if (d.kind !== 'File upload') return d;
+        // A source added in the demo expects no set number of readings, so the weekly file is not counted there
+        if (d.kind !== 'File upload' || d.expectedToday === 0) return d;
         const recordsToday = Math.min(d.expectedToday, d.recordsToday + count);
         const missing = d.expectedToday - recordsToday;
         return {
@@ -1803,6 +1888,7 @@ export default function App() {
     setVoiceSettings(INITIAL_VOICE_SETTINGS);
     setCurrentAccountId(DEMO_ACCOUNT_ID_BY_ROLE[role]);
     setGeneratedReports(INITIAL_GENERATED_REPORTS);
+    setReportSchedules(INITIAL_SCHEDULED_REPORTS);
     setMessages(INITIAL_COOP_MESSAGES);
     setSavedItemIds(['plan-4']);
     setReadNotificationIds(['feedback-obs-3', 'feedback-obs-5']);
@@ -1880,6 +1966,8 @@ export default function App() {
         <SignInView
           key={landingScreen}
           initialMode={landingScreen === 'sign_up' ? 'sign_up' : 'sign_in'}
+          initialLanguage={signInLanguage ?? 'en'}
+          onLanguageChange={setSignInLanguage}
           onBackToHome={() => setLandingScreen('landing')}
           onSignInSuccess={handleSignInSuccess}
           accounts={accounts}
@@ -1890,6 +1978,7 @@ export default function App() {
           twoStepRoles={securitySettings.twoStepRoles}
           lockAfterFailed={securitySettings.lockAfterFailed}
           onAcceptInvite={handleAcceptInvite}
+          onResetPassword={handleChangePassword}
         />
 
 
@@ -1919,6 +2008,8 @@ export default function App() {
           coopMembersUnderWarning={coopSummary.membersUnderWarning}
           coopTotalMembers={coopSummary.totalMembers}
           pendingAccessRequests={accessRequests.filter((r) => r.status === 'pending').length}
+          openSignInAlerts={openSignInAlerts.length}
+          lateDataSources={dataSources.filter((d) => d.status !== 'Healthy').length}
         />
       )}
 
@@ -1940,6 +2031,8 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onOpenSettings={() => setCurrentView('settings')}
+          language={language}
+          onLanguageChange={handleChangeLanguage}
           onSignOut={handleSignOut}
           onSelectAlert={handleSelectAlert}
           onSelectAdvisory={handleSelectAdvisory}
@@ -1997,13 +2090,30 @@ export default function App() {
                 auditEvents={auditEvents}
                 onApprove={handleApproveRequest}
                 onReject={handleRejectRequest}
-                onNavigateView={setCurrentView}
+                onNavigateView={handleSelectView}
+                signInAlerts={openSignInAlerts}
+                onOpenSignIns={() => {
+                  setSecurityTab('logins');
+                  setCurrentView('security');
+                }}
+                onOpenPeople={() => {
+                  setUsersTab('users');
+                  setCurrentView('users');
+                }}
+                onSuspendAccount={(id) => handleSetAccountStatus(id, 'suspended')}
+                onSignInChecked={handleSignInChecked}
+                activeWarnings={officerActiveWarnings}
+                rolePermissions={rolePermissions}
+                twoStepRoles={securitySettings.twoStepRoles}
+                onInviteUser={handleInviteUser}
                 currentAccount={accounts.find((a) => a.id === currentAccountId)}
               />
             )}
 
             {currentView === 'users' && (
               <AdminUsersView
+                key={usersTab}
+                initialTab={usersTab}
                 accounts={accounts}
                 accessRequests={accessRequests}
                 rolePermissions={rolePermissions}
@@ -2015,6 +2125,7 @@ export default function App() {
                 onUpdateScope={handleUpdateAccountScope}
                 onSavePermissions={handleSavePermissions}
                 onImportAccounts={handleImportAccounts}
+                twoStepRoles={securitySettings.twoStepRoles}
                 sectorRegister={sectorRegister}
                 onSaveSectorRegister={handleSaveSectorRegister}
                 onInviteUser={handleInviteUser}
@@ -2025,6 +2136,10 @@ export default function App() {
 
             {currentView === 'security' && (
               <AdminSecurityView
+                initialTab={securityTab}
+                currentAccountId={currentAccountId}
+                onSuspendAccount={(id) => handleSetAccountStatus(id, 'suspended')}
+                onSignInChecked={handleSignInChecked}
                 auditEvents={auditEvents}
                 loginAttempts={loginAttempts}
                 accounts={accounts}
@@ -2038,7 +2153,8 @@ export default function App() {
               <AdminDataSourcesView
                 dataSources={dataSources}
                 permissions={rolePermissions[role]}
-                onRefresh={handleRefreshSource}
+                onCheckAll={handleCheckSources}
+                officers={accounts.filter((a) => a.role === 'officer' && a.status === 'active')}
                 onAddSource={handleAddSource}
                 lastRun={processingRuns[processingRuns.length - 1]}
                 sectorsForecast={rainForecasts.length}
@@ -2062,7 +2178,7 @@ export default function App() {
               <AdminProcessingView
                 runs={processingRuns}
                 settings={processingSettings}
-                dataSources={dataSources}
+                sectorsForecast={rainForecasts.length}
                 onRun={handleProcessingRun}
                 onSaveSettings={handleSaveProcessingSettings}
               />
@@ -2080,7 +2196,9 @@ export default function App() {
                 voiceSettings={voiceSettings}
                 onSaveTemplate={handleSaveTemplate}
                 onSaveVoiceSettings={handleSaveVoiceSettings}
-                onOpenComposer={() => openComposer({ audience: 'All sectors' })}
+                onOpenComposer={rolePermissions[role].includes('message_members') ? () => openComposer({ audience: 'All sectors' }) : undefined}
+                questions={smsQuestions}
+                officers={accounts.filter((a) => a.role === 'officer' && a.status === 'active')}
               />
             )}
 
@@ -2090,7 +2208,6 @@ export default function App() {
                 reports={reports}
                 rainForecasts={rainForecasts}
                 permissions={rolePermissions[role]}
-                currentAccount={accounts.find((a) => a.id === currentAccountId)}
                 onNavigateView={setCurrentView}
                 onExport={(what) => logAudit('Exported data', what)}
               />
@@ -2123,19 +2240,8 @@ export default function App() {
               ) : role === 'cooperative' ? (
                 <CooperativeDashboardView
                   groups={coopGroups}
-                  onScheduleMeeting={() => setIsScheduleMeetingOpen(true)}
-                  onSelectGroup={(group) => {
-                    setDrawerContent({ type: 'coop_group', data: group });
-                  }}
-                  onShowToast={(msg) => {
-                    setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
-                  }}
+                  warnings={warnings}
                   onNavigateView={setCurrentView}
-                  onOpenWarning={(id) => {
-                    const w = warnings.find((x) => x.id === id);
-                    if (w) setDrawerContent({ type: 'alert', data: w });
-                  }}
                   groupRisk={Object.fromEntries(
                     coopGroups.map((g) => [g.id, computeSectorClimateRisk(g.sector, warnings, sectorForecastRisk)])
                   )}
@@ -2302,14 +2408,18 @@ export default function App() {
                 onChangeRole={handleChangeCoopRole}
                 onRemoveMember={handleRemoveCoopMember}
                 onCreateGroup={handleCreateCoopGroup}
-                onOpenGroup={(group) => setDrawerContent({ type: 'coop_group', data: group })}
               />
             )}
 
             {currentView === 'messages' && (
               <OfficerMessagesView
                 messages={messages}
-                onOpenMessageComposer={() => openComposer({ audience: 'All sectors' })}
+                onOpenMessageComposer={rolePermissions[role].includes('message_members') ? () => openComposer({ audience: 'All sectors' }) : undefined}
+                questions={smsQuestions}
+                onQuestionAnswered={(reply) => {
+                  logAudit(SMS_QUESTION_ANSWERED, smsQuestionTarget(reply));
+                  showToast(`Question from ${reply.fromName} is answered`);
+                }}
                 onSelectMessage={(msg) => {
                   setDrawerContent({ type: 'coop_message', data: msg });
                 }}
@@ -2324,6 +2434,7 @@ export default function App() {
                 members={coopMembers}
                 groupRecords={coopGroupRecords}
                 onScheduleMeeting={() => setIsScheduleMeetingOpen(true)}
+                onCancelMeeting={handleCancelMeeting}
               />
             )}
 
@@ -2345,6 +2456,7 @@ export default function App() {
                 members={coopMembers}
                 groupRecords={coopGroupRecords}
                 onBook={handleBookEquipment}
+                onCancelBooking={handleCancelBooking}
                 materials={trainingMaterials}
                 shares={trainingShares}
               />
@@ -2382,18 +2494,33 @@ export default function App() {
               role === 'farmer' ? (
                 <FarmerSettingsView
                   key={currentAccountId}
-                  settings={settingsForSignedIn}
+                  settings={userSettings}
                   onSaveSettings={handleSaveSettings}
                   onUnsavedStateChange={setHasUnsavedSettings}
                 />
               ) : (
-              <SettingsView
-                key={currentAccountId}
-                role={role}
-                settings={settingsForSignedIn}
-                onSaveSettings={handleSaveSettings}
-                onUnsavedStateChange={setHasUnsavedSettings}
-              />
+                signedInAccount && (
+                  <SettingsView
+                    key={currentAccountId}
+                    account={signedInAccount}
+                    accounts={accounts}
+                    loginAttempts={loginAttempts}
+                    securitySettings={securitySettings}
+                    onSaveProfile={handleSaveOwnProfile}
+                    onChangePassword={(password) => {
+                      handleChangePassword(currentAccountId, password);
+                      showToast('Password changed');
+                    }}
+                    onOpenSafetyRules={
+                      role === 'admin'
+                        ? () => {
+                            setSecurityTab('settings');
+                            setCurrentView('security');
+                          }
+                        : undefined
+                    }
+                  />
+                )
               )
             )}
 
@@ -2426,23 +2553,19 @@ export default function App() {
 
             {currentView === 'reports' && (
               <OfficerReportsView
-                forecastRisk={sectorForecastRisk}
+                store={{ warnings, reports, sectorRegister, forecastRisk: sectorForecastRisk, rainForecasts }}
                 authorName={reportNameOf(accounts.find((a) => a.id === currentAccountId)?.fullName || 'Claudine Mukamana')}
                 reportTypes={
                   role === 'researcher' ? ['Model validation', 'Field data summary', 'Seasonal forecast'] : undefined
                 }
-                warnings={warnings}
-                reports={reports}
-                sectorRegister={sectorRegister}
                 reportsList={generatedReports}
                 onReportsListChange={setGeneratedReports}
-                onShowToast={(msg) => {
-                  // Export tracking: downloads and PDF exports go to the audit log
-                  if (msg.startsWith('Downloaded ')) logAudit('Exported report', msg.replace('Downloaded ', ''));
-                  if (msg.includes('PDF export')) logAudit('Exported report', 'PDF');
-                  setToastMessage(msg);
-                  setTimeout(() => setToastMessage(null), 3000);
-                }}
+                schedules={reportSchedules}
+                onSchedulesChange={setReportSchedules}
+                canDownload={rolePermissions[role].includes('export_data')}
+                showChannels={role !== 'admin'}
+                onLog={logAudit}
+                onShowToast={showToast}
               />
             )}
           </main>

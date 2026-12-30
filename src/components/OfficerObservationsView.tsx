@@ -1,21 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
-  Bug,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  CloudRain,
   Eye,
   FileText,
   HelpCircle,
   MapPin,
-  Sprout,
   X,
 } from 'lucide-react';
+import { REPORT_TYPE_ICON } from './reportTypeIcons';
 import { DistrictFieldReportItem, ObservationStatus, RiskLevel, WarningItem } from '../types';
 import {
   FIELD_REPORT_WINDOW_DAYS,
@@ -51,14 +48,6 @@ const QUICK_REPLIES = [
 
 type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 /** Report-type icons: greens only (a report type is not a risk level). */
-const TYPE_ICON: Record<DistrictFieldReportItem['type'], Icon> = {
-  Rainfall: CloudRain,
-  'Flood / damage': AlertTriangle,
-  'Crop condition': Sprout,
-  'Pest / disease': Bug,
-  Other: FileText,
-};
-
 const STATUS_FILTERS: ('All' | ObservationStatus)[] = ['All', 'Under review', 'Verified', 'Needs more info', 'Rejected'];
 
 /**
@@ -127,7 +116,7 @@ export const OfficerObservationsView: React.FC<OfficerObservationsViewProps> = (
   const sectorsReporting = Object.keys(sectorCounts).length;
 
   const typeIcon = (r: DistrictFieldReportItem, cls = 'w-4 h-4') => {
-    const I = TYPE_ICON[r.type] ?? FileText;
+    const I = REPORT_TYPE_ICON[r.type] ?? FileText;
     return <I className={`${cls} text-[#1F4A34]`} strokeWidth={1.5} />;
   };
 

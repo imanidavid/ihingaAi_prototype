@@ -3,8 +3,10 @@
 - [ ] A newly signed-up farmer still sees "Jean-Baptiste" on the dashboard — use the signed-in account's name and sector.
 - [ ] Mobile Forecast "This month": peak label shows "300 mm total" — should be "Peak 48 mm" (total stays in the chip).
 - [ ] Warning drawer: confirm [Acknowledge warning] changes state to "Acknowledged ✓" and updates counts.
-- [ ] Kinyarwanda strings in src/translations/ — reviewed by the owner (native speaker).
-- [ ] Sign-up with Google / Apple / Microsoft / Facebook: its new texts (provider window, "Almost done", "Phone" step, "Add your farm") are English only; add Kinyarwanda in `signInTranslations.ts`.
+- [ ] Kinyarwanda strings in `src/translations/` (sign-in strings and about 2,950 texts in `rw/`) are a first draft: to be read and corrected by the owner (native speaker). Start with `farmer.ts` and `data.ts`, which farmers read.
+- [ ] Still English when Kinyarwanda is chosen: the landing page and FAQ, CSV and Excel files, and field report descriptions (shown as the farmer wrote them).
+- [ ] Kinyarwanda has no Listen button on devices without a Kinyarwanda voice (most of them): needs recordings by a Kinyarwanda speaker for the farmer pages (Module 10, "voice message support for illiterate farmers").
+- [ ] Demo bar: going from M1 straight to M2 stays on the phone Home; the switch above the phone works.
 - [ ] Farmer Settings accepts a farm size of 0 ha (a farmer who signed up with Google starts at 0); ask for a size above 0 or allow "Not sure".
 - [ ] Verify all cell names per sector against the official administrative list.
 
@@ -19,24 +21,23 @@ Found during Task A (07/10/2026):
 
 Found during Task 1 (08/10/2026):
 - [ ] Farmer warning drawer [Acknowledge warning] is local state only; it does not set `acknowledged` on Jean-Baptiste's member record, so cooperative acknowledgement counts do not move. Wire it when fixing the acknowledgement item above.
-- [ ] Meeting SMS invitations are a flag on the meeting (`smsInvite`); they are not added to the message history. Task 5 (Notifications) should list them with the other messages.
-- [ ] Farmer bell shows a cooperative message's English text as the subtitle; the drawer shows Kinyarwanda first. Decide one order for both.
-- [ ] Kinyarwanda strings added in Task 1 (training share messages in `TRAINING_MATERIALS`) need the owner's review.
+- [ ] Meeting SMS invitations are a flag on the meeting (`smsInvite`): Notifications lists them with the number invited, but when they were sent and whether they arrived is not recorded.
 - [x] `farmerMyReports` matched reports on the full name, so officer feedback never reached the farmer bell — fixed (matches `reportNameOf()` + sector).
 - [ ] The Sep/Oct calendar shows sprayer bookings from Tue 29/09; booking slots before the spray window opens (Tue 14:00) only show a note, they are not blocked.
 
 Found during Task 2 (08/10/2026):
 - [ ] An approved second officer (e.g. Esther) lands on the officer dashboard that greets "Claudine" (`OFFICER_DATA.profile`); the topbar already uses the signed-in account. Same for a second cooperative leader, who sees Aline's cooperative.
-- [ ] Settings shows Jean-Baptiste's farmer profile for every role (officer, cooperative, admin, researcher). Give non-farmer roles their own profile section.
+- [x] ~~Settings shows Jean-Baptiste's farmer profile for every role.~~ Staff have their own page (30/12/2026).
 - [ ] Saved permissions (`rolePermissions`) are recorded and audited but not enforced in the UI yet (e.g. hiding "Issue warning" when an officer loses it). Decide in Task 3.
 - [ ] The floating role switcher signs in as the demo account without updating "Last sign-in", the audit log or login activity (only the real sign-in form does). Intentional so demo shortcuts don't flood the log.
 - [ ] Imported farmers get `farmSizeHa: 0` (the CSV has no farm size column).
 
 Found during Tasks 3–5 (08/10/2026):
 - [ ] SMS inbox replies are seeded and read-only; a "1" reply does not yet set `acknowledged` on the member record (same gap as the farmer drawer's Acknowledge button).
-- [ ] Data processing runs are simulated: "Run now" walks the stages and records a run, but does not change forecast numbers. The climate normal shown (13 mm/day) is still the undecided value.
+- [ ] Data processing runs are simulated: "Update now" walks the steps and records an update, but does not change forecast numbers (the page says so). The data rules only change how many readings are set aside and the label of the totals. The climate normal shown (13 mm/day) is still the undecided value.
 - [ ] Message templates are stored and editable but the composers don't use them yet.
-- [ ] Data retention and password policy settings are recorded only (no data is deleted, passwords are not re-checked).
+- [ ] Data retention is recorded only (no data is deleted). The password rules now apply in staff Settings (30/12/2026), but not yet in sign-up, invitations, "Forgot password" or the farmer's Settings.
+- [ ] Farmer Settings: "Change password" and "Sign out on your other phones" only show a message; nothing is saved. Reuse the staff password check.
 
 Found during Task 6 (08/10/2026):
 - [ ] Report-based validation is computed from the store: weather reports (rainfall, flood/damage) that reached an officer = 34, matched 33 (97%). The task spec said 38 / 33 / 87%; the seeded reports don't support that. Decide whether to change the seed data or keep the computed figure.
@@ -60,7 +61,8 @@ Farmer dashboard — sources still missing (08/10/2026):
 Officer dashboard computed (09/10/2026):
 - [ ] Officer bell count is still `OFFICER_DATA.profile.bellCount` (3); compute it from reports under review and attention items.
 - [x] ~~Risk forecast page, officer cell drawer: hard-coded growers and acknowledgement.~~ The drawer now reads the crop risk model cell and the linked warning's delivery totals (12/10/2026).
-- [ ] Reports page engagement figures (active farmers 2,890, weekly 1,980 · 2,310 · 2,640 · 2,890, 70%) and "196 reports this season" have no source in the store.
+- [x] ~~Reports page engagement figures and "196 reports this season" have no source in the store.~~ Removed 25/12/2026.
+- [ ] Reports keep their days and sectors, not a frozen copy: a sent report opened later shows today's risk, rain and confirmations (the page says so). "Sent by themselves" schedules are saved, but nothing is really sent.
 - [ ] Nothing moves `acknowledged` on a delivery record yet (farmer Acknowledge button, SMS "1" reply). Wire both to `warningDeliveries` with the member-record fix above.
 - [ ] The issue-warning form keeps the last sectors and risk type between opens; reset it on open.
 - [ ] Sector register changes only affect warnings issued afterwards (delivery records keep what was sent). Intentional.
@@ -76,7 +78,7 @@ Farmer observations (12/10/2026):
 - [ ] A report's "matched the forecast" flag (`isConsistent`) is seeded; new reports never get one, so they count as used but not matched.
 
 Settings and report types (13/10/2026):
-- [x] ~~Settings for other roles read the farmer's details.~~ Settings now shows the signed-in account and saves to `accounts` (13/10/2026). Message switches for non-farmers are not stored yet.
+- [x] ~~Settings for other roles read the farmer's details.~~ Settings now shows the signed-in account and saves to `accounts` (13/10/2026). The message switches for staff were removed 30/12/2026 (nothing used them).
 - [ ] Added crops (e.g. Sorghum) have no crop growth model or risk-matrix profile, so Crop phases shows "No growth model" for them.
 
 Cooperative (13/10/2026):
@@ -110,3 +112,18 @@ Officer dashboard (17/12/2026):
 
 Officer Observations (25/12/2026):
 - [ ] Task 6 notes still quote report-based validation as "38 used, 33 matched, 87%"; `computeReportValidation` on the seed gives 33 of 34 (97%). Decide whether the seed should be changed to match the earlier figures, or update the notes.
+
+Found during the admin dashboard (30/12/2026):
+- [ ] The administrator's bell lists only access requests; the dashboard also counts sign-in alerts and late data sources (bell 2, dashboard 4).
+- [ ] Observations › To review shows the first report without the officer tapping it; that view is not recorded as "Opened farmer report" (only a tap, Verify or Ask for more is).
+- [ ] On a phone-width browser (375 px) the desktop sidebar stays full width, so every page of the desktop shell is squeezed to about 155 px and scrolls sideways. Staff roles are specified as desktop; farmers have the phone view. A menu button that hides the sidebar on small screens would fix all roles at once.
+- [ ] SMS templates and call settings (Notifications › Wording and calls) are saved only: the warning form and the message composer do not use them yet. The page says so.
+- [ ] A new farmer question by SMS shows on the officer's Messages page but not in the officer's bell or dashboard.
+
+Researcher (30/12/2026):
+- [ ] The forecast check covers one day ahead only (`FORECAST_VS_OBSERVED`, Kinigi gauge, 14 days). To say how good the 10-day forecast is, the seed needs forecasts made 2 to 10 days before each day.
+- [ ] The officer's Observations page counts 52 reports in 7 days, including one that never left the farmer's phone (status "Not sent"); the researcher pages count the 51 received. Decide which number is the key figure, then use `isReportReceived` everywhere.
+
+Warnings (30/12/2026):
+- [ ] A farmer's "I have seen this" / "Acknowledge warning" (`MobileFrame`, `DetailDrawer`) is kept on that screen only: it changes neither `coopMembers.acknowledged` nor `warningDeliveries`, so the leader's and the officer's counts do not move.
+- [ ] Late blight spraying advice contradicts itself. The warning and the potato advice say "Spray today or Monday" while NOW is Monday; the officer's message says not to spray until the rain passes, and the spray window opens Tue 14:00. Needs one decision, then the same words everywhere (`musanzeData.ts`).

@@ -45,3 +45,33 @@
 .leaflet-tooltip.ihinga-count-label::before {
   display: none;
 }
+
+/* "Save as PDF" on a report prints the report page only, not the app around it */
+@media print {
+  body:has(#report-print-root) > *:not(#report-print-root) {
+    display: none !important;
+  }
+  #report-print-root {
+    position: static !important;
+    overflow: visible !important;
+    background: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #report-print-root .report-paper {
+    box-shadow: none !important;
+    border: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  #report-print-root tr,
+  #report-print-root figure {
+    break-inside: avoid;
+  }
+  #report-print-root h2 {
+    break-after: avoid;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

@@ -105,6 +105,12 @@ export const FarmerSettingsView: React.FC<FarmerSettingsViewProps> = ({ settings
     // Only when the page opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The language can also change from the top bar while this page is open: keep both copies in step
+  useEffect(() => {
+    const languages = { preferredLanguage: settings.preferredLanguage, messageLanguage: settings.messageLanguage };
+    setSaved((prev) => ({ ...prev, ...languages }));
+    setDraft((prev) => ({ ...prev, ...languages }));
+  }, [settings.preferredLanguage, settings.messageLanguage]);
   const [toast, setToast] = useState<string | null>(null);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [newCrop, setNewCrop] = useState('');

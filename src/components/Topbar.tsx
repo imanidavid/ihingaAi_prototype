@@ -1,3 +1,5 @@
+import { t, type Language } from '../i18n/translate';
+import { LanguageSwitch } from './LanguageSwitch';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -37,6 +39,8 @@ interface TopbarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onOpenSettings?: () => void;
+  language: Language;
+  onLanguageChange: (language: Language) => void;
   onSignOut?: () => void;
   onSelectAlert?: (alert: AlertItem) => void;
   onSelectAdvisory?: (advisory: CropAdvisory) => void;
@@ -249,7 +253,7 @@ const RESEARCHER_APP_VIEWS: {
   {
     id: 'field_data',
     title: 'Field data',
-    subtitle: 'Anonymised field reports and CSV export',
+    subtitle: 'Farmers\' reports without names, to download',
     keywords: ['field', 'data', 'reports', 'export', 'csv', 'anonymised'],
     icon: <FileText className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
@@ -292,9 +296,9 @@ const COOP_APP_VIEWS: {
   },
   {
     id: 'training',
-    title: 'Training',
-    subtitle: 'Agronomic workshops and cooperative training',
-    keywords: ['training', 'workshop', 'field day'],
+    title: 'Sprayers & training',
+    subtitle: 'Book a shared sprayer, read the lessons from your officer',
+    keywords: ['training', 'lesson', 'sprayer', 'booking', 'equipment'],
     icon: <Sprout className="w-3.5 h-3.5 text-[#1F4A34]" />,
   },
   {
@@ -325,6 +329,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   searchQuery,
   onSearchChange,
   onOpenSettings,
+  language,
+  onLanguageChange,
   onSignOut,
   onSelectAlert,
   onSelectAdvisory,
@@ -443,15 +449,17 @@ export const Topbar: React.FC<TopbarProps> = ({
     if (!trimmedQuery) return [];
 
     const items: SearchItem[] = [];
+    // Found by the words on screen or by the English ones
+    const has = (text: string) => [text, t(text)].some((x) => x.toLowerCase().includes(trimmedQuery));
 
     // 1. Match Warnings / Alerts
     warnings.forEach((alert) => {
-      const matchInTitle = alert.title.toLowerCase().includes(trimmedQuery);
-      const matchInCategory = (alert.category || alert.riskType || '').toLowerCase().includes(trimmedQuery);
-      const matchInArea = (alert.affectedArea || '').toLowerCase().includes(trimmedQuery);
-      const matchInSeverity = (alert.severity || '').toLowerCase().includes(trimmedQuery);
+      const matchInTitle = has(alert.title);
+      const matchInCategory = has(alert.category || alert.riskType || '');
+      const matchInArea = has(alert.affectedArea || '');
+      const matchInSeverity = has(alert.severity || '');
       const matchInActions = alert.recommendedActions?.some((a) =>
-        a.toLowerCase().includes(trimmedQuery)
+        has(a)
       );
 
       if (matchInTitle || matchInCategory || matchInArea || matchInSeverity || matchInActions) {
@@ -475,13 +483,13 @@ export const Topbar: React.FC<TopbarProps> = ({
     // 2. Match Crop Advisories (Farmer only)
     if (!isOfficer) {
       advisories.forEach((adv) => {
-        const matchInCrop = adv.crop.toLowerCase().includes(trimmedQuery);
-        const matchInTitle = adv.title.toLowerCase().includes(trimmedQuery);
-        const matchInCategory = adv.category.toLowerCase().includes(trimmedQuery);
-        const matchInAdvice = adv.oneLineAdvice.toLowerCase().includes(trimmedQuery);
-        const matchInWhy = adv.whyAdvice.toLowerCase().includes(trimmedQuery);
+        const matchInCrop = has(adv.crop);
+        const matchInTitle = has(adv.title);
+        const matchInCategory = has(adv.category);
+        const matchInAdvice = has(adv.oneLineAdvice);
+        const matchInWhy = has(adv.whyAdvice);
         const matchInSteps = adv.mitigationSteps.some((s) =>
-          s.toLowerCase().includes(trimmedQuery)
+          has(s)
         );
 
         if (matchInCrop || matchInTitle || matchInCategory || matchInAdvice || matchInWhy || matchInSteps) {
@@ -504,8 +512,8 @@ export const Topbar: React.FC<TopbarProps> = ({
 
     // 3. Match Sectors & Cells
     Object.entries(MUSANZE_SECTORS_CELLS).forEach(([sectorName, cells]) => {
-      const matchSector = sectorName.toLowerCase().includes(trimmedQuery);
-      const matchCells = cells.some((c) => c.toLowerCase().includes(trimmedQuery));
+      const matchSector = has(sectorName);
+      const matchCells = cells.some((c) => has(c));
       const isWatch = atRiskSectors.includes(sectorName);
 
       if (matchSector || matchCells) {
@@ -528,8 +536,8 @@ export const Topbar: React.FC<TopbarProps> = ({
 
     // 4. Match App Views / Pages
     appViews.forEach((view) => {
-      const matchTitle = view.title.toLowerCase().includes(trimmedQuery);
-      const matchSubtitle = view.subtitle.toLowerCase().includes(trimmedQuery);
+      const matchTitle = has(view.title);
+      const matchSubtitle = has(view.subtitle);
       const matchKeywords = view.keywords.some((kw) => kw.includes(trimmedQuery));
 
       if (matchTitle || matchSubtitle || matchKeywords) {
@@ -771,10 +779,12 @@ export const Topbar: React.FC<TopbarProps> = ({
       {/* Right Controls */}
       <div className="flex items-center gap-3">
         {/* District Chip */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] text-[12px] font-medium text-[#17271D]">
+        <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] text-[12px] font-medium text-[#17271D]">
           <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
           <span>{MUSANZE_RECORD.districtName}</span>
         </div>
+
+        <LanguageSwitch compact language={language} onChange={onLanguageChange} />
 
         {/* Bell with Unread Badge & Dropdown (FIX 5) */}
         <div className="relative" ref={bellRef}>

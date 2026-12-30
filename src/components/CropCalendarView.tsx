@@ -12,7 +12,6 @@ import {
   Sprout,
   Sun,
   Users,
-  Volume2,
   Wheat,
 } from 'lucide-react';
 import { CoopGroupRecord, CoopMeeting, EquipmentBooking } from '../types';
@@ -166,7 +165,7 @@ export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
           </span>
         </p>
         <div>
-          <HeroListenButton text={listenText} icon={Volume2} />
+          <HeroListenButton text={listenText} />
         </div>
       </PageHero>
 

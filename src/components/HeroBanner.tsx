@@ -1,7 +1,8 @@
 import React from 'react';
-import { Home, Volume2 } from 'lucide-react';
+import { Home } from 'lucide-react';
 import { farmerRiskWord, heroImg, MUSANZE_RECORD } from '../data/musanzeData';
 import { RiskLevel } from '../types';
+import { ListenButton } from './ListenButton';
 
 interface HeroBannerProps {
   riskLevel?: RiskLevel;
@@ -74,18 +75,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
         {/* Listen, plus the current risk as a status chip */}
         <div className="flex flex-wrap items-center gap-3 mt-5">
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-              window.speechSynthesis.cancel();
-              window.speechSynthesis.speak(new SpeechSynthesisUtterance(listenText));
-            }}
+          <ListenButton
+            text={listenText}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
-          >
-            <Volume2 className="w-4 h-4" strokeWidth={1.75} />
-            <span>Listen</span>
-          </button>
+          />
           <span className="inline-flex items-center gap-2 text-[14px] text-white/85">
             <span className="text-white/70">Your area:</span>
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${chipClass}`}>

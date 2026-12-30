@@ -1,84 +1,78 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, Check, Download, FlaskConical, LineChart, Lock, ShieldCheck, Table2, Target, Users } from 'lucide-react';
-import { NavView, PermissionId, ReportItem, SectorRainForecast, UserAccount, WarningItem } from '../types';
+import { ArrowRight, CloudRain, Download, FlaskConical, Lock, MessageSquareText, ShieldCheck, Table2 } from 'lucide-react';
+import { NavView, PermissionId, ReportItem, SectorRainForecast, WarningItem } from '../types';
 import {
   FORECAST_VS_OBSERVED,
   computeForecastSkill,
   computeReportValidation,
   computeWarningHitRate,
+  forecastDayHit,
   forecastsToCsv,
+  formatDayShort,
   heroImg,
+  isReportReceived,
+  reportTypeLabel,
 } from '../data/musanzeData';
-import { CARD_CLASS, IconCircle, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
+import { CARD_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
+import { PageHero } from './PageHero';
+import { ResultMark } from './research/ResultMark';
+
+type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
 interface ResearcherDashboardViewProps {
-  /** Warnings with delivery totals (sent / acknowledged). */
   warnings: WarningItem[];
   reports: ReportItem[];
   rainForecasts: SectorRainForecast[];
   permissions: PermissionId[];
-  currentAccount?: UserAccount;
   onNavigateView: (view: NavView) => void;
   onExport: (what: string) => void;
 }
 
+const IconSpot: React.FC<{ icon: Icon }> = ({ icon: SIcon }) => (
+  <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+    <SIcon className="w-5 h-5" strokeWidth={1.5} />
+  </span>
+);
+
+/** One check: what was checked, the result, and what went wrong. */
+const CheckBlock: React.FC<{ icon: Icon; title: string; result: string; children: React.ReactNode }> = ({ icon, title, result, children }) => (
+  <div className="py-5 flex items-start gap-4">
+    <IconSpot icon={icon} />
+    <div className="min-w-0 flex-1">
+      <h3 className="text-[14px] text-[#5B665E]">{title}</h3>
+      <p className="text-[17px] font-semibold text-[#17271D] leading-snug">{result}</p>
+      <div className="mt-3 space-y-2 text-[14px] text-[#17271D]">{children}</div>
+    </div>
+  </div>
+);
+
 /**
- * Research desk: one question — is the system working? Four answers (forecast, warnings, farmers
- * reached, farmer reports), each opening its detail page, and the data to download.
+ * Research desk: how well the system works, and above all where it went wrong, then the data to take.
+ * Averages, the chart and every warning are on Model performance; they are not repeated here.
  */
 export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = ({
   warnings,
   reports,
   rainForecasts,
   permissions,
-  currentAccount,
   onNavigateView,
   onExport,
 }) => {
-  const firstName = currentAccount?.fullName.split(' ')[0];
   const skill = useMemo(() => computeForecastSkill(FORECAST_VS_OBSERVED), []);
   const hitRate = useMemo(() => computeWarningHitRate(warnings), [warnings]);
   const validation = useMemo(() => computeReportValidation(reports), [reports]);
-  const active = warnings.filter((w) => w.status === 'Active');
-  const sent = active.reduce((s, w) => s + (w.totalSent || 0), 0);
-  const acknowledged = active.reduce((s, w) => s + (w.totalAcknowledged || 0), 0);
-  const reachedPct = sent > 0 ? Math.round((acknowledged / sent) * 100) : 0;
   const canExport = permissions.includes('export_data');
+  const canSeeReports = permissions.includes('view_research_data');
 
-  const answers = [
-    {
-      icon: Target,
-      label: 'Rain forecast was right',
-      value: `${skill.hits} of ${skill.days} days`,
-      caption: 'Within 3 mm or 20% of the rain gauge',
-      view: 'model_performance' as NavView,
-    },
-    {
-      icon: ShieldCheck,
-      label: 'Warnings that really happened',
-      value: `${hitRate.confirmed} of ${hitRate.total}`,
-      caption: "Farmers' reports confirmed the hazard",
-      view: 'model_performance' as NavView,
-    },
-    {
-      icon: Users,
-      label: 'Farmers who saw the warnings',
-      value: `${reachedPct}%`,
-      caption: `${acknowledged.toLocaleString()} of ${sent.toLocaleString()} farmers acknowledged the active warnings`,
-      view: 'model_performance' as NavView,
-    },
-    {
-      icon: Check,
-      label: 'Farmer reports that agree',
-      value: `${validation.matched} of ${validation.used}`,
-      caption: 'Rain and flood reports that match the forecast',
-      view: 'field_data' as NavView,
-    },
-  ];
+  const days = FORECAST_VS_OBSERVED.slice(-skill.days);
+  const missedDays = days.filter((d) => !forecastDayHit(d));
+  const allTooDry = missedDays.length > 0 && missedDays.every((d) => d.observedMm > d.forecastMm);
+  const allTooWet = missedDays.length > 0 && missedDays.every((d) => d.observedMm < d.forecastMm);
+  const disagreeing = validation.reports.filter((r) => !r.isConsistent);
+  const receivedReports = reports.filter(isReportReceived).length;
 
   const downloadForecasts = () => {
-    const blob = new Blob([forecastsToCsv(rainForecasts)], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([forecastsToCsv(rainForecasts)], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'ihinga-forecast-musanze.csv';
@@ -87,83 +81,146 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     onExport(`Forecast data CSV · ${rainForecasts.length} sectors`);
   };
 
+  const locked = (
+    <span className="inline-flex items-center gap-1.5 text-[13.5px] text-[#5B665E]">
+      <Lock className="w-4 h-4" strokeWidth={1.5} />
+      Ask the administrator for access
+    </span>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] to-[#2C6343] min-h-[170px] flex items-center">
-        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
-          <img src={heroImg} alt="Terraced fields in Musanze" className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
-        </div>
-        <div className="relative z-10 p-6 md:p-8 max-w-2xl text-white">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-2.5">
-            <FlaskConical className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={1.5} />
-            <span>Research desk · prototype results from simulated data</span>
-          </div>
-          <h1 className="text-[26px] font-normal leading-tight">
-            Good afternoon{firstName ? `, ${firstName}` : ''}. Is IHINGA AI getting it right?
-          </h1>
-        </div>
-      </div>
+      <PageHero
+        badge="Research desk"
+        badgeIcon={FlaskConical}
+        title={`The rain forecast was right on ${skill.hits} of the last ${skill.days} days.`}
+        subtitle="Here you see where IHINGA AI gets it right or wrong, and take the data for your research. All results are simulated."
+        image={heroImg}
+        imageAlt="Terraced fields in Musanze"
+      />
 
-      {/* Four answers, each opens its detail page */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {answers.map((k) => (
-          <button
-            key={k.label}
-            type="button"
-            onClick={() => onNavigateView(k.view)}
-            className={`${CARD_CLASS} p-5 flex items-start gap-3 text-left hover:bg-white transition-colors cursor-pointer`}
-          >
-            <IconCircle icon={k.icon} />
-            <span className="min-w-0">
-              <span className="block text-[12.5px] text-[#5B665E]">{k.label}</span>
-              <span className="block text-[22px] font-semibold text-[#17271D] tabular-nums leading-tight mt-0.5">{k.value}</span>
-              <span className="block text-[12px] text-[#5B665E] mt-0.5">{k.caption}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {/* Data to download */}
-      <div className={`${CARD_CLASS} p-5 md:p-6`}>
-        <h3 className="text-[16px] font-semibold text-[#17271D] pb-3 border-b border-[rgba(31,74,52,0.08)]">Data for your research</h3>
-        <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-          <div className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <IconCircle icon={LineChart} />
-              <div className="text-[12.5px]">
-                <span className="block text-[14px] font-semibold text-[#17271D]">Forecast data</span>
-                <span className="block text-[#5B665E]">
-                  Rain and day high / low for {rainForecasts.length} sectors, {rainForecasts[0]?.dailyMm.length || 0} days · CSV
-                </span>
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-7`} aria-labelledby="research-check">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="research-check" className="text-[19px] font-semibold text-[#17271D]">Where was it right, and where wrong?</h2>
+              <p className="text-[13.5px] text-[#5B665E]">Checked against the Kinigi rain gauge and farmers' reports.</p>
             </div>
-            {canExport ? (
-              <button type="button" onClick={downloadForecasts} className={PRIMARY_BUTTON}>
-                <Download className="w-3.5 h-3.5" />
-                <span>Download</span>
-              </button>
-            ) : (
-              <span className="flex items-center gap-1.5 text-[12px] text-[#5B665E]">
-                <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Needs the “Export data” permission
-              </span>
-            )}
-          </div>
-          <div className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <IconCircle icon={Table2} />
-              <div className="text-[12.5px]">
-                <span className="block text-[14px] font-semibold text-[#17271D]">Farmer field reports</span>
-                <span className="block text-[#5B665E]">{reports.length} reports, no names or phone numbers · filter and download</span>
-              </div>
-            </div>
-            <button type="button" onClick={() => onNavigateView('field_data')} className={SECONDARY_BUTTON}>
-              <span>Open field data</span>
-              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <button type="button" onClick={() => onNavigateView('model_performance')} className={SECONDARY_BUTTON}>
+              See the details
+              <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
-        </div>
+
+          <div className="divide-y divide-[rgba(31,74,52,0.08)]">
+            <CheckBlock icon={CloudRain} title="Rain forecast" result={`${missedDays.length === 0 ? 'No day' : `${missedDays.length} ${missedDays.length === 1 ? 'day' : 'days'}`} wrong in the last ${skill.days}`}>
+              <ol className="grid grid-cols-5 sm:grid-cols-10 gap-2" aria-label="Forecast, day by day">
+                {days.map((d) => {
+                  const hit = forecastDayHit(d);
+                  return (
+                    <li key={d.date} className="flex flex-col items-center gap-1 text-[12.5px] text-[#5B665E] tabular-nums" aria-label={`${formatDayShort(d.date)}: ${hit ? 'right' : 'wrong'}`}>
+                      <ResultMark result={hit ? 'right' : 'wrong'} />
+                      {d.date.slice(0, 5)}
+                    </li>
+                  );
+                })}
+              </ol>
+              {missedDays.map((d) => (
+                <p key={d.date}>
+                  <span className="font-semibold">{formatDayShort(d.date)}:</span> we said {d.forecastMm} mm, {d.observedMm} mm fell.
+                </p>
+              ))}
+              {(allTooDry || allTooWet) && (
+                <p className="text-[#5B665E]">
+                  {missedDays.length > 1 ? 'Each time, ' : ''}
+                  {allTooDry ? 'more' : 'less'} rain fell than we said.
+                </p>
+              )}
+            </CheckBlock>
+
+            <CheckBlock
+              icon={ShieldCheck}
+              title="Warnings"
+              result={hitRate.total === 0 ? 'No warning can be judged yet' : `${hitRate.confirmed} of ${hitRate.total} warnings confirmed by farmers' reports`}
+            >
+              {hitRate.missed.map((w) => (
+                <p key={w.id} className="flex items-center gap-2.5">
+                  <ResultMark result="wrong" />
+                  <span>
+                    <span className="font-semibold">{w.title}:</span> no farmer report shows it happened.
+                  </span>
+                </p>
+              ))}
+              {hitRate.tooEarly.map((w) => (
+                <p key={w.id} className="flex items-center gap-2.5">
+                  <ResultMark result="early" />
+                  <span>
+                    <span className="font-semibold">{w.title}:</span> still active, too early to tell.
+                  </span>
+                </p>
+              ))}
+              {hitRate.missed.length === 0 && hitRate.tooEarly.length === 0 && <p>None was wrong.</p>}
+            </CheckBlock>
+
+            <CheckBlock icon={MessageSquareText} title="Farmers' rain and flood reports" result={`${validation.matched} of ${validation.used} agree with the forecast`}>
+              {!canSeeReports
+                ? disagreeing.length > 0 && <p>{disagreeing.length === 1 ? '1 does' : `${disagreeing.length} do`} not agree.</p>
+                : disagreeing.slice(0, 3).map((r) => (
+                    <p key={r.id} className="flex items-center gap-2.5">
+                      <ResultMark result="wrong" />
+                      <span>
+                        <span className="font-semibold">
+                          {reportTypeLabel(r)} in {r.sector}, {r.date.slice(0, 5)}:
+                        </span>{' '}
+                        the forecast did not show it.
+                      </span>
+                    </p>
+                  ))}
+              {disagreeing.length === 0 && <p>None disagrees.</p>}
+            </CheckBlock>
+          </div>
+        </section>
+
+        <section className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-5`} aria-labelledby="research-data">
+          <h2 id="research-data" className="text-[19px] font-semibold text-[#17271D]">Data for your research</h2>
+          <p className="text-[13.5px] text-[#5B665E]">Each download is written in the audit log.</p>
+          <div className="divide-y divide-[rgba(31,74,52,0.08)]">
+            <div className="py-5 flex items-start gap-4">
+              <IconSpot icon={CloudRain} />
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[#17271D]">Forecast data</h3>
+                <p className="mb-3 text-[14px] text-[#5B665E]">
+                  Rain, warmest and coolest temperature per day. {rainForecasts.length} sectors, {rainForecasts[0]?.dailyMm.length ?? 0} days.
+                </p>
+                {canExport ? (
+                  <button type="button" onClick={downloadForecasts} className={PRIMARY_BUTTON}>
+                    <Download className="w-4 h-4" strokeWidth={1.75} />
+                    Download (Excel, CSV)
+                  </button>
+                ) : (
+                  locked
+                )}
+              </div>
+            </div>
+            <div className="py-5 flex items-start gap-4">
+              <IconSpot icon={Table2} />
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[#17271D]">Farmers' reports</h3>
+                <p className="mb-3 text-[14px] text-[#5B665E]">
+                  {receivedReports} reports, without names or phone numbers. Choose the ones you need.
+                </p>
+                {canSeeReports ? (
+                  <button type="button" onClick={() => onNavigateView('field_data')} className={SECONDARY_BUTTON}>
+                    Open field data
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                ) : (
+                  locked
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -1,11 +1,16 @@
 import React from 'react';
-import { AlertTriangle, Bell, ChevronRight, Clock, MapPin, MessageSquare, PhoneCall, Plus, Smartphone } from 'lucide-react';
-import { CoopMessage } from '../types';
-import { NOW, OFFICER_DATA } from '../data/musanzeData';
+import { AlertTriangle, Bell, Check, ChevronRight, HelpCircle, Clock, MapPin, MessageSquare, PhoneCall, Plus, Smartphone } from 'lucide-react';
+import { CoopMessage, SmsReply } from '../types';
+import { NOW, OFFICER_DATA, computeSmsQuestions, plainWhen } from '../data/musanzeData';
+import { CARD_CLASS, PRIMARY_BUTTON } from './coop/CoopUi';
 
 interface OfficerMessagesViewProps {
   messages: CoopMessage[];
-  onOpenMessageComposer: () => void;
+  /** Left out when the role may not message farmers. */
+  onOpenMessageComposer?: () => void;
+  /** Questions farmers sent by SMS; the officer answers them by phone. */
+  questions: ReturnType<typeof computeSmsQuestions>;
+  onQuestionAnswered: (reply: SmsReply) => void;
   onSelectMessage: (msg: CoopMessage) => void;
   /** Opens the Warnings page (for a danger, a warning is the right tool, not a message). */
   onOpenWarnings?: () => void;
@@ -19,6 +24,8 @@ interface OfficerMessagesViewProps {
 export const OfficerMessagesView: React.FC<OfficerMessagesViewProps> = ({
   messages,
   onOpenMessageComposer,
+  questions,
+  onQuestionAnswered,
   onSelectMessage,
   onOpenWarnings,
 }) => {
@@ -52,14 +59,14 @@ export const OfficerMessagesView: React.FC<OfficerMessagesViewProps> = ({
             Send news, meeting notices and reminders to farmers by sector. For a danger coming, issue a warning instead: farmers can confirm it and you can follow who saw it.
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
-            <button
+            {onOpenMessageComposer && <button
               type="button"
               onClick={onOpenMessageComposer}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
               New message
-            </button>
+            </button>}
             {onOpenWarnings && (
               <button
                 type="button"
@@ -74,9 +81,38 @@ export const OfficerMessagesView: React.FC<OfficerMessagesViewProps> = ({
         </div>
       </div>
 
+      {questions
+        .filter((q) => !q.answered)
+        .map(({ reply }) => (
+          <article key={reply.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+            <span className="w-11 h-11 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0">
+              <HelpCircle className="w-5 h-5" strokeWidth={1.5} />
+            </span>
+            <div className="min-w-0 flex-1 space-y-3">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#17271D] leading-snug">
+                  {reply.fromName} asks: “{reply.text}”
+                </h2>
+                <p className="mt-1 text-[14px] text-[#5B665E]">
+                  {reply.sector} · by SMS {plainWhen(reply.at)} · after the warning {reply.relatedTo}
+                </p>
+              </div>
+              <p className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] flex items-start gap-2">
+                <PhoneCall className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                Call {reply.fromName.split(' ')[0]} to answer: {reply.phone}
+              </p>
+              <button type="button" onClick={() => onQuestionAnswered(reply)} className={PRIMARY_BUTTON}>
+                <Check className="w-3.5 h-3.5" />I called {reply.fromName.split(' ')[0]}
+              </button>
+            </div>
+          </article>
+        ))}
+
       {messages.length === 0 && (
         <div className="bg-[#FBFCF8] rounded-[16px] p-8 border border-[rgba(31,74,52,0.10)] text-center text-[14px] text-[#5B665E]">
-          Use “New message” to write to one sector or to all of Musanze.
+          {onOpenMessageComposer
+            ? 'Use “New message” to write to one sector or to all of Musanze.'
+            : 'Your role can no longer message farmers. An administrator can switch it back on.'}
         </div>
       )}
 
@@ -107,8 +143,8 @@ export const OfficerMessagesView: React.FC<OfficerMessagesViewProps> = ({
                       </span>
                       <span>{msg.senderName}</span>
                     </span>
-                    <span className="block mt-2 text-[15.5px] font-semibold text-[#17271D] leading-snug group-hover:text-[#1F4A34]">{msg.messageRw}</span>
-                    <span className="block mt-1 text-[13.5px] text-[#5B665E] leading-snug">{msg.messageEn}</span>
+                    <span lang="rw" className="block mt-2 text-[15.5px] font-semibold text-[#17271D] leading-snug group-hover:text-[#1F4A34]">{msg.messageRw}</span>
+                    <span lang="en" className="block mt-1 text-[13.5px] text-[#5B665E] leading-snug">{msg.messageEn}</span>
                   </span>
 
                   {/* Did it arrive: delivered bar and channels */}

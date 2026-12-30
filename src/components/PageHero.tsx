@@ -1,4 +1,5 @@
 import React from 'react';
+import { ListenButton } from './ListenButton';
 
 type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
@@ -39,21 +40,11 @@ export const PageHero: React.FC<PageHeroProps> = ({ badge, badgeIcon: BadgeIcon,
   </section>
 );
 
-/** Read text aloud (the Listen buttons). */
-export function speakText(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-}
-
 /** The white Listen button used inside heroes. */
-export const HeroListenButton: React.FC<{ text: string; label?: string; icon: Icon }> = ({ text, label = 'Listen', icon: LIcon }) => (
-  <button
-    type="button"
-    onClick={() => speakText(text)}
+export const HeroListenButton: React.FC<{ text: string; label?: string }> = ({ text, label }) => (
+  <ListenButton
+    text={text}
+    label={label}
     className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
-  >
-    <LIcon className="w-4 h-4" strokeWidth={1.75} />
-    <span>{label}</span>
-  </button>
+  />
 );

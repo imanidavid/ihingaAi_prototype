@@ -1,98 +1,92 @@
 import React from 'react';
-import { ArrowRight, FileText, Plus, UserCheck, Users } from 'lucide-react';
-import { CoopGroup } from '../../types';
-import { RISK_LEVEL_COLORS } from '../../data/musanzeData';
-import { CARD_CLASS, EmptyState, IconCircle, PRIMARY_BUTTON } from './CoopUi';
+import { ArrowRight, Clock, Plus, UserCheck, Users } from 'lucide-react';
+import { CoopGroup, CoopMember, ReportItem } from '../../types';
+import { FIELD_REPORT_WINDOW_DAYS, QUIET_MEMBER_DAYS, isQuietMember } from '../../data/musanzeData';
+import { REPORT_TYPE_ICON } from '../reportTypeIcons';
+import { CARD_CLASS, EmptyState, PRIMARY_BUTTON, SECONDARY_BUTTON } from './CoopUi';
 
+/** Groups: who leads each one, who has gone quiet and what its members reported. Warnings are on the dashboard. */
 export const GroupsTab: React.FC<{
   groups: CoopGroup[];
-  onOpenGroup: (group: CoopGroup) => void;
+  members: CoopMember[];
+  onSeeMembers: (groupId: string) => void;
   onCreateGroup: () => void;
-}> = ({ groups, onOpenGroup, onCreateGroup }) => {
-  if (groups.length === 0) {
-    return (
-      <div className={CARD_CLASS}>
-        <EmptyState
-          icon={Users}
-          text="No groups yet."
-          action={
-            <button type="button" onClick={onCreateGroup} className={PRIMARY_BUTTON}>
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create group</span>
-            </button>
-          }
-        />
+}> = ({ groups, members, onSeeMembers, onCreateGroup }) => (
+  <section className="space-y-4" aria-labelledby="coop-groups">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 id="coop-groups" className="text-[19px] font-semibold text-[#17271D]">Your groups</h2>
+        <p className="text-[13.5px] text-[#5B665E]">Who leads each group, and what its members reported in the last {FIELD_REPORT_WINDOW_DAYS} days.</p>
       </div>
-    );
-  }
+      <button type="button" onClick={onCreateGroup} className={PRIMARY_BUTTON}>
+        <Plus className="w-4 h-4" strokeWidth={1.75} />
+        Create group
+      </button>
+    </div>
 
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-      {groups.map((g) => (
-        <div key={g.id} className={`${CARD_CLASS} p-5 flex flex-col justify-between gap-4`}>
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
+    {groups.length === 0 ? (
+      <div className={CARD_CLASS}>
+        <EmptyState icon={Users} text="No groups yet." />
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        {groups.map((g) => {
+          const quiet = members.filter((m) => m.groupId === g.id && isQuietMember(m)).length;
+          const byType = g.memberReports.reduce<Partial<Record<ReportItem['type'], number>>>((acc, r) => {
+            acc[r.type] = (acc[r.type] ?? 0) + 1;
+            return acc;
+          }, {});
+          return (
+            <article key={g.id} className={`${CARD_CLASS} p-5 flex flex-col gap-4`} aria-label={g.name}>
               <div className="flex items-center gap-3">
-                <IconCircle icon={Users} />
-                <div>
-                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-tight">{g.name}</h3>
-                  <p className="text-[12px] text-[#5B665E]">{g.sector} sector</p>
+                <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                  <Users className="w-5 h-5" strokeWidth={1.5} />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[17px] font-semibold text-[#17271D] leading-snug">{g.name}</h3>
+                  <p className="text-[13.5px] text-[#5B665E]">
+                    {g.sector} sector · {g.membersCount} {g.membersCount === 1 ? 'member' : 'members'}
+                  </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenGroup(g)}
-                aria-label={`Open ${g.name}`}
-                title="Open group"
-                className="w-8 h-8 rounded-full bg-[#1F4A34] text-white flex items-center justify-center hover:bg-[#2C6343] cursor-pointer flex-shrink-0"
-              >
-                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+
+              <ul className="space-y-2 text-[14px] text-[#17271D]">
+                <li className="flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                  {g.leadName ? `Lead: ${g.leadName}` : 'No group lead yet'}
+                </li>
+                <li className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                  {quiet === 0 ? `Everyone was active in the last ${QUIET_MEMBER_DAYS} days` : `${quiet} not active for ${QUIET_MEMBER_DAYS} days`}
+                </li>
+              </ul>
+
+              <div className="pt-4 border-t border-[rgba(31,74,52,0.08)]">
+                <h4 className="text-[14px] font-semibold text-[#17271D]">
+                  {g.reports7Days === 0 ? 'No farm reports' : `${g.reports7Days} farm ${g.reports7Days === 1 ? 'report' : 'reports'}`}
+                </h4>
+                <ul className="mt-2 space-y-1.5 text-[14px] text-[#17271D]">
+                  {(Object.entries(byType) as [ReportItem['type'], number][]).map(([type, count]) => {
+                    const TypeIcon = REPORT_TYPE_ICON[type];
+                    return (
+                      <li key={type} className="flex items-center gap-2">
+                        <TypeIcon className="w-4 h-4 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                        <span className="flex-1">{type}</span>
+                        <span className="font-semibold tabular-nums">{count}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <button type="button" onClick={() => onSeeMembers(g.id)} aria-label={`See members of ${g.name}`} className={`${SECONDARY_BUTTON} mt-auto self-start`}>
+                See members
+                <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
               </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-[12px]">
-              <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)]">
-                <span className="block text-[#5B665E]">Members</span>
-                <span className="block text-[14px] font-semibold text-[#17271D] tabular-nums">{g.membersCount}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)]">
-                <span className="block text-[#5B665E]">Reports, 7 days</span>
-                <span className="block text-[14px] font-semibold text-[#17271D] tabular-nums">{g.reports7Days}</span>
-              </div>
-            </div>
-
-            <p className="text-[12.5px] text-[#17271D] flex items-center gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-              <span>Lead: {g.leadName || 'No group lead yet'}</span>
-            </p>
-
-            <div>
-              <span className="block text-[12px] text-[#5B665E] mb-1.5">Active warnings</span>
-              <div className="flex flex-wrap gap-1.5">
-                {g.warnings.length === 0 && <span className="text-[12px] text-[#5B665E]">None</span>}
-                {g.warnings.map((w) => (
-                  <span
-                    key={w.id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#17271D] border"
-                    style={{ backgroundColor: `${RISK_LEVEL_COLORS[w.level]}1F`, borderColor: `${RISK_LEVEL_COLORS[w.level]}4D` }}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[w.level] }} />
-                    <span>{w.title}</span>
-                    <span className="text-[#5B665E]">· {w.level}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 pt-3 border-t border-[rgba(31,74,52,0.06)]">
-            <button type="button" onClick={() => onOpenGroup(g)} className={`${PRIMARY_BUTTON} flex-1`}>
-              <FileText className="w-3.5 h-3.5" />
-              <span>Open group</span>
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-};
+            </article>
+          );
+        })}
+      </div>
+    )}
+  </section>
+);

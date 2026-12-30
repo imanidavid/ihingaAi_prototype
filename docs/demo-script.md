@@ -2,6 +2,10 @@
 
 Roles can be shown in one tab (floating switcher) or in several tabs side by side — the tabs share the demo data.
 
+Language: Farmer (Jean-Baptiste) and Cooperative (Aline) open in Kinyarwanda, the others in English, because
+that is the language on their account. Change it with the switch in the top bar (or in Settings). The demo bar stays English.
+This script uses the English names.
+
 0. The app opens on the landing page → Sign in (or Create account → sign-up wizard).
 1. Sign in as Officer (code 246810). Observations → verify Jean-Baptiste's "Steady overnight rain"
    with a message. Switch to Farmer: report shows Verified + message; "Verified by an officer" 2 → 3.
@@ -17,8 +21,8 @@ Roles can be shown in one tab (floating switcher) or in several tabs side by sid
    (grace.i@ihinga.demo, code 246810) → Users & access → approve Esther. Sign out, sign in as
    Esther (code 246810) → officer dashboard. Reject Celestin with a reason → his sign-in shows it.
 7. As Researcher (diane.u@ihinga.demo): dashboard and Model performance reflect step 3's warning
-   and step 2's report; Field data shows no farmer names. As Admin, untick "View research data"
-   for Researcher → Field data is locked.
+   and step 2's report; Field data shows no farmer names. As Admin: Users & access →
+   What each role can do → Researcher → switch off "See research data" → Save → as Researcher, Field data is locked.
 8. As Officer: Warnings → Thresholds & rules → set Watch to 45 mm and save → the farmer's
    "Affected sectors" drops Muhoza (3 of 15). Add crop advice to Late Blight Threat → it appears
    on Jean-Baptiste's dashboard; end Heavy Rain Influx → the bean and maize advice disappear.
@@ -33,12 +37,13 @@ Roles can be shown in one tab (floating switcher) or in several tabs side by sid
 10. As Farmer: Crop calendar → Crop phases shows Irish Potato "Early growth · day 23", harvest
     Thu 24/12 – Fri 08/01. Change date → 01/08/2026 → "Tuber filling · day 58", harvest moves to
     19/11 – 04/12; the dashboard's Seasonal calendar footer follows.
-11. As Cooperative leader: Needs you today → Review → accept Vestine (Kinigi growers, suggested) and
-    Pacifique (choose Muhoza growers) → 188 members. Muhoza growers → Told in person → tick 2 →
-    Late Blight acknowledged 28 → 30 of 51, shown "Yes · told by leader" in Members.
-12. As Officer: Training → Add lesson "Storing seed potatoes" (Guide, 2 pages, three steps). As
-    Cooperative leader: Training → Share it → Kinigi growers → Send. As Farmer: bell "New lesson"
-    → Recommendations opens it; Learn shows it above "Recognising late blight early".
+11. As Cooperative leader: Dashboard → "Farmers who want to join" → accept Vestine (Kinigi growers, suggested) and
+    Pacifique (choose Muhoza growers) → 188 members. Muhoza growers → See who to tell → tick 2 → Save →
+    Late Blight confirmed 28 → 30 of 51, and Members → Open on one of them says "You told them".
+12. As Officer: Training → Add a lesson "Storing seed potatoes" (Guide, 2 pages, three steps) →
+    Publish → Kinigi growers. As Cooperative leader: Sprayers & training shows it "Sent to Kinigi
+    growers". As Farmer: bell "New lesson" opens it under Advice, above "Recognising late blight
+    early". As Cooperative leader: tap a free time → choose a group → Book sprayer.
 13. As Admin: Users & access → Add user → Eric Habimana, Agricultural officer, eric.h@ihinga.demo,
     +250 788 000 091 → Send invitation (email shown). Sign out → Sign in with eric.h@ihinga.demo →
     set a password → code 246810 → officer dashboard. Sign up shows the farmer option only.
