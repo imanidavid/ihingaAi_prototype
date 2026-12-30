@@ -110,3 +110,6 @@ Officer dashboard (17/12/2026):
 
 Officer Observations (25/12/2026):
 - [ ] Task 6 notes still quote report-based validation as "38 used, 33 matched, 87%"; `computeReportValidation` on the seed gives 33 of 34 (97%). Decide whether the seed should be changed to match the earlier figures, or update the notes.
+
+Found during the admin dashboard (30/12/2026):
+- [ ] The administrator's bell lists only access requests; the dashboard also counts sign-in alerts and late data sources (bell 2, dashboard 4).

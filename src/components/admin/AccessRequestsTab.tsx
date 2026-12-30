@@ -5,6 +5,16 @@ import { ROLE_LABELS, stampSortKey } from '../../data/musanzeData';
 import { CARD_CLASS, EmptyState, NeutralChip, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../coop/CoopUi';
 import { RejectRequestModal } from './RejectRequestModal';
 
+/** What the administrator checks before approving: staff ID, cooperative registration or institution. */
+export function accessRequestDetails(r: AccessRequest, accounts: UserAccount[]): string {
+  const account = accounts.find((a) => a.id === r.accountId);
+  if (account?.officerDetails) return `Staff ID ${account.officerDetails.staffId} · ${account.officerDetails.districtOfAssignment} District`;
+  if (account?.coopDetails)
+    return `Registration ${account.coopDetails.registrationNumber} · ${account.coopDetails.membersCount} members · ${account.coopDetails.sector}`;
+  if (account?.researcherDetails) return `${account.researcherDetails.institution} · ${account.researcherDetails.researchArea}`;
+  return r.organizationOrArea;
+}
+
 export const AccessRequestsTab: React.FC<{
   accessRequests: AccessRequest[];
   accounts: UserAccount[];
@@ -15,15 +25,6 @@ export const AccessRequestsTab: React.FC<{
   const byNewest = [...accessRequests].sort((a, b) => stampSortKey(b.submittedAt) - stampSortKey(a.submittedAt));
   const pending = byNewest.filter((r) => r.status === 'pending');
   const decided = byNewest.filter((r) => r.status !== 'pending');
-
-  const details = (r: AccessRequest): string => {
-    const account = accounts.find((a) => a.id === r.accountId);
-    if (account?.officerDetails) return `Staff ID ${account.officerDetails.staffId} · ${account.officerDetails.districtOfAssignment} District`;
-    if (account?.coopDetails)
-      return `Registration ${account.coopDetails.registrationNumber} · ${account.coopDetails.membersCount} members · ${account.coopDetails.sector}`;
-    if (account?.researcherDetails) return `${account.researcherDetails.institution} · ${account.researcherDetails.researchArea}`;
-    return r.organizationOrArea;
-  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -48,7 +49,7 @@ export const AccessRequestsTab: React.FC<{
                   <span className="text-[12px] text-[#5B665E] tabular-nums">Sent {r.submittedAt}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#17271D] space-y-0.5 tabular-nums">
-                  <span className="block">{details(r)}</span>
+                  <span className="block">{accessRequestDetails(r, accounts)}</span>
                   <span className="block text-[#5B665E]">
                     {r.phone}
                     {r.email ? ` · ${r.email}` : ''}

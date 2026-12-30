@@ -3665,6 +3665,35 @@ export function computeSignInAnomalies(attempts: LoginAttempt[]) {
     }));
 }
 
+/** Audit action recorded when the administrator closes a sign-in alert after checking with the person. */
+export const SIGN_IN_ALERT_CHECKED = 'Checked sign-in alert';
+
+/**
+ * Sign-in alerts still open. An alert closes when the account is suspended, or when the administrator
+ * records that the person was asked (an audit event after the last wrong password).
+ */
+export function computeOpenSignInAlerts(attempts: LoginAttempt[], accounts: UserAccount[], events: AuditEvent[]) {
+  return computeSignInAnomalies(attempts)
+    .map((a) => {
+      const mine = attempts.filter((x) => x.identifier === a.identifier && x.success);
+      const before = mine.filter((x) => stampSortKey(x.at) < stampSortKey(a.first));
+      return {
+        ...a,
+        account: accounts.find((x) => x.email === a.identifier || x.phone === a.identifier),
+        /** Somebody signed in on this account after the wrong passwords started. */
+        gotIn: mine.some((x) => stampSortKey(x.at) >= stampSortKey(a.first)),
+        usualLocation: before[before.length - 1]?.location,
+      };
+    })
+    .filter(
+      (a) =>
+        a.account?.status !== 'suspended' &&
+        !events.some(
+          (e) => e.action === SIGN_IN_ALERT_CHECKED && e.target === a.accountName && stampSortKey(e.at) >= stampSortKey(a.last)
+        )
+    );
+}
+
 export const INITIAL_SECURITY_SETTINGS: SecuritySettings = {
   twoStepRoles: ['officer', 'admin'],
   timeoutMinutes: { farmer: 60, cooperative: 60, researcher: 30, officer: 15, admin: 15 },

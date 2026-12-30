@@ -357,6 +357,11 @@ endorsement), then one "Data coming in" list (late sources first). Admin pages u
 `PROCESSING_LABELS` maps the stored technical values (gap method, outlier threshold,
 interpolation, aggregation, run trigger and result, source status) to everyday labels.
 
+Admin dashboard (30/12/2026) answers "What needs me today?": open sign-in alerts
+(`computeOpenSignInAlerts`: closed by suspending the account or by the audit event
+`SIGN_IN_ALERT_CHECKED`), access requests and late data sources as cards to decide on, then "Is
+everything running?", who can sign in and the last events. The sidebar counts use the same numbers.
+
 Researcher (13/10/2026): the dashboard answers "is IHINGA AI getting it right?" with four cards
 (rain forecast right X of 10 days, warnings that really happened, farmers who saw the active
 warnings from delivery totals, farmer reports that agree) that open Model performance or Field

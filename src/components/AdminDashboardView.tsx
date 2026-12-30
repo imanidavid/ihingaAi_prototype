@@ -2,28 +2,54 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowRight,
+  Bell,
   Check,
+  CheckCircle2,
+  ChevronRight,
   Clock,
+  CloudUpload,
   Database,
-  Info,
+  Download,
+  KeyRound,
+  LogIn,
+  Phone,
   ShieldCheck,
   UserCheck,
-  UserCog,
-  Users,
+  UserPlus,
   Workflow,
   X,
 } from 'lucide-react';
-import { AccessRequest, AuditEvent, DataSourceStatus, NavView, ProcessingRun, UserAccount } from '../types';
 import {
+  AccessRequest,
+  AuditEvent,
+  DataSourceStatus,
+  NavView,
+  OfficerActiveWarning,
+  ProcessingRun,
+  RolePermissions,
+  UserAccount,
+} from '../types';
+import {
+  NOW,
+  NOW_DATE,
+  PERMISSIONS,
+  PROCESSING_LABELS,
   PROCESSING_SCHEDULE,
   ROLE_LABELS,
   ROLE_ORDER,
+  computeOpenSignInAlerts,
+  formatDaysAgo,
   officerHeroImg,
   stampSortKey,
-  PROCESSING_LABELS,
 } from '../data/musanzeData';
-import { CARD_CLASS, EmptyState, IconCircle, NeutralChip, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
+import { CARD_CLASS, ConfirmModal, EmptyState, IconCircle, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
+import { PageHero } from './PageHero';
 import { RejectRequestModal } from './admin/RejectRequestModal';
+import { InviteUserModal } from './admin/InviteUserModal';
+import { accessRequestDetails } from './admin/AccessRequestsTab';
+
+type SignInAlert = ReturnType<typeof computeOpenSignInAlerts>[number];
+type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
 interface AdminDashboardViewProps {
   dataSources: DataSourceStatus[];
@@ -31,12 +57,41 @@ interface AdminDashboardViewProps {
   accounts: UserAccount[];
   accessRequests: AccessRequest[];
   auditEvents: AuditEvent[];
+  /** Accounts with repeated wrong passwords that nobody has checked yet (computed in App). */
+  signInAlerts: SignInAlert[];
+  /** Active warnings with delivery totals computed from `warningDeliveries`. */
+  activeWarnings: OfficerActiveWarning[];
+  rolePermissions: RolePermissions;
   onApprove: (requestId: string) => void;
   onReject: (requestId: string, reason: string) => void;
+  onSuspendAccount: (accountId: string) => void;
+  /** The administrator asked the person and it was really them. */
+  onSignInChecked: (accountName: string) => void;
+  onOpenSignIns: () => void;
+  onInviteUser: (account: UserAccount) => void;
   onNavigateView: (view: NavView) => void;
   /** The signed-in administrator. */
   currentAccount?: UserAccount;
 }
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** 'DD/MM/YYYY HH:MM' or 'DD/MM HH:MM' -> 'today at 12:00' / 'yesterday at 10:15' / '7 days ago (21/09)'. */
+function plainWhen(stamp: string): string {
+  const [day, time] = stamp.split(' ');
+  const full = day.length === 5 ? `${day}/${NOW_DATE.getFullYear()}` : day;
+  const ago = formatDaysAgo(full).toLowerCase();
+  return ago === 'today' || ago === 'yesterday' ? `${ago} at ${time}` : `${ago} (${day.slice(0, 5)})`;
+}
+
+const eventIcon = (action: string): Icon => {
+  if (action === 'Signed in') return LogIn;
+  if (/warning/i.test(action)) return Bell;
+  if (/export/i.test(action)) return Download;
+  if (/upload/i.test(action)) return CloudUpload;
+  if (/access|user|invit|role/i.test(action)) return UserCheck;
+  return Activity;
+};
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   dataSources,
@@ -44,247 +99,373 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   accounts,
   accessRequests,
   auditEvents,
+  signInAlerts,
+  activeWarnings,
+  rolePermissions,
   onApprove,
   onReject,
+  onSuspendAccount,
+  onSignInChecked,
+  onOpenSignIns,
+  onInviteUser,
   onNavigateView,
   currentAccount,
 }) => {
-  const firstName = currentAccount?.fullName.split(' ')[0];
   const [rejecting, setRejecting] = useState<AccessRequest | null>(null);
+  const [suspending, setSuspending] = useState<SignInAlert | null>(null);
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
 
-  const usersByRole = useMemo(
-    () =>
-      ROLE_ORDER.map((role) => ({
-        role,
-        count: accounts.filter((a) => a.role === role && (a.status === 'active' || a.status === 'suspended')).length,
-      })),
-    [accounts]
-  );
-  const totalUsers = usersByRole.reduce((sum, r) => sum + r.count, 0);
-  const suspended = accounts.filter((a) => a.status === 'suspended').length;
+  // What needs the administrator: sign-in alerts, people waiting for access, late data
   const pending = accessRequests.filter((r) => r.status === 'pending');
-  const healthy = dataSources.filter((d) => d.status === 'Healthy').length;
-  // Newest first; events in the same minute keep the order they happened in (later = higher)
-  const latestEvents = auditEvents
-    .map((e, i) => ({ e, i }))
-    .sort((a, b) => stampSortKey(b.e.at) - stampSortKey(a.e.at) || b.i - a.i)
-    .slice(0, 5)
-    .map(({ e }) => e);
-  const maxRoleCount = Math.max(1, ...usersByRole.map((r) => r.count));
+  const lateSources = dataSources.filter((d) => d.status !== 'Healthy');
+  const needCount = signInAlerts.length + pending.length + lateSources.length;
+  const needParts = [
+    signInAlerts.length > 0 && `${signInAlerts.length} sign-in ${signInAlerts.length === 1 ? 'alert' : 'alerts'}`,
+    pending.length > 0 && `${pending.length} ${pending.length === 1 ? 'person' : 'people'} waiting for access`,
+    lateSources.length > 0 && `${lateSources.length} data ${lateSources.length === 1 ? 'source' : 'sources'} to check`,
+  ].filter(Boolean) as string[];
 
-  const kpis = [
+  const hour = NOW_DATE.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const firstName = currentAccount?.fullName.split(' ')[0];
+
+  // Newest first; events in the same minute keep the order they happened in (later = higher)
+  const latestEvents = useMemo(
+    () =>
+      auditEvents
+        .map((e, i) => ({ e, i }))
+        .sort((a, b) => stampSortKey(b.e.at) - stampSortKey(a.e.at) || b.i - a.i)
+        .slice(0, 5)
+        .map(({ e }) => e),
+    [auditEvents]
+  );
+
+  const sent = activeWarnings.reduce((s, w) => s + (w.totalSent ?? 0), 0);
+  const delivered = activeWarnings.reduce((s, w) => s + (w.totalDelivered ?? 0), 0);
+  const runComplete = lastRun?.status === 'Completed';
+  const systemRows: { id: NavView; icon: Icon; label: string; line: string; status: string; ok: boolean }[] = [
     {
-      icon: Users,
-      label: 'Users',
-      value: `${totalUsers}`,
-      caption: `${totalUsers - suspended} active · ${suspended} suspended · ${ROLE_ORDER.length} roles`,
-    },
-    {
-      icon: UserCheck,
-      label: 'Access requests waiting',
-      value: `${pending.length}`,
-      caption: pending.length === 0 ? 'Nothing to review' : 'Officers, researchers and cooperative leaders',
-    },
-    {
+      id: 'data_sources',
       icon: Database,
-      label: 'Data sources up to date',
-      value: `${healthy} of ${dataSources.length}`,
-      caption: dataSources.filter((d) => d.status !== 'Healthy').map((d) => `${d.name}: ${PROCESSING_LABELS.sourceStatus[d.status].toLowerCase()}`).join(' · ') || 'All data on time',
+      label: 'Weather and crop data',
+      line: `${dataSources.length - lateSources.length} of ${dataSources.length} sources are up to date`,
+      status: lateSources.length === 0 ? 'Working' : 'Needs a check',
+      ok: lateSources.length === 0,
     },
     {
+      id: 'processing',
       icon: Workflow,
-      label: 'Last processing run',
-      value: lastRun ? lastRun.startedAt.slice(11) : '—',
-      caption: lastRun
-        ? `${lastRun.status} · next ${PROCESSING_SCHEDULE.nextAt.slice(11)} · ${PROCESSING_SCHEDULE.every.toLowerCase()}`
-        : 'No run yet',
+      label: 'Forecast update',
+      line: lastRun
+        ? `Last ${plainWhen(lastRun.startedAt)} · next at ${PROCESSING_SCHEDULE.nextAt.slice(11)}`
+        : `Not run yet · next at ${PROCESSING_SCHEDULE.nextAt.slice(11)}`,
+      status: !lastRun ? 'Not run yet' : runComplete ? 'Working' : PROCESSING_LABELS.status[lastRun.status],
+      ok: runComplete,
+    },
+    {
+      id: 'notifications',
+      icon: Bell,
+      label: 'Warnings to farmers',
+      line:
+        sent > 0
+          ? `${delivered.toLocaleString()} of ${sent.toLocaleString()} active warning messages arrived`
+          : 'No active warning messages to deliver',
+      status: 'Working',
+      ok: true,
     },
   ];
 
+  const people = ROLE_ORDER.map((role) => ({
+    role,
+    count: accounts.filter((a) => a.role === role && a.status === 'active').length,
+  }));
+  const activeCount = people.reduce((s, p) => s + p.count, 0);
+  const notActive = [
+    { n: accounts.filter((a) => a.status === 'suspended').length, word: 'suspended' },
+    { n: accounts.filter((a) => a.status === 'invited').length, word: 'invited, not signed in yet' },
+  ].filter((x) => x.n > 0);
+
+  /** What approving lets the person do, from the permission matrix. */
+  const canDo = (r: AccessRequest) =>
+    PERMISSIONS.filter((p) => rolePermissions[r.role].includes(p.id))
+      .map((p) => lowerFirst(p.label))
+      .join(', ');
+
   return (
     <div className="space-y-6">
-      {/* Hero */}
-      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-gradient-to-r from-[#1F4A34] to-[#2C6343] min-h-[190px] flex items-center">
-        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
-          <img src={officerHeroImg} alt="Musanze farmland from above" className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
-        </div>
-        <div className="relative z-10 p-6 md:p-8 max-w-2xl text-white">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-2.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={1.5} />
-            <span>IHINGA AI admin console · Musanze</span>
-          </div>
-          <h1 className="text-[28px] font-normal leading-tight">
-            Good afternoon{firstName ? `, ${firstName}` : ''}.{' '}
-            {pending.length === 0
-              ? 'No access requests are waiting.'
-              : `${pending.length} access ${pending.length === 1 ? 'request is' : 'requests are'} waiting.`}
-          </h1>
-          <div className="flex flex-wrap items-center gap-2.5 mt-5">
-            <button
-              type="button"
-              onClick={() => onNavigateView('users')}
-              className="px-4 py-1.5 rounded-full bg-white text-[#17271D] text-[12px] font-semibold hover:bg-[#F4F6EF] cursor-pointer flex items-center gap-1.5"
-            >
-              <UserCog className="w-3.5 h-3.5 text-[#1F4A34]" />
-              <span>Users & access</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateView('reports')}
-              className="px-4 py-1.5 rounded-full bg-transparent text-white border border-white/40 text-[12px] font-medium hover:bg-white/10 cursor-pointer"
-            >
-              Reports
-            </button>
-          </div>
-        </div>
-      </div>
+      <PageHero
+        badge="Admin dashboard · Musanze"
+        badgeIcon={ShieldCheck}
+        title={
+          <>
+            {greeting}
+            {firstName ? `, ${firstName}` : ''}.{' '}
+            {needCount === 0 ? 'Nothing needs you right now.' : `${needCount} ${needCount === 1 ? 'thing needs' : 'things need'} you today.`}
+          </>
+        }
+        subtitle={
+          <>
+            {needParts.length > 0 && <span className="block font-semibold text-white">{needParts.join(' · ')}</span>}
+            <span className="block">Here you let the right people in, keep accounts safe and check that data arrives.</span>
+          </>
+        }
+        image={officerHeroImg}
+        imageAlt="Musanze farmland from above"
+      >
+        <button
+          type="button"
+          onClick={() => setIsInviteOpen(true)}
+          className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
+        >
+          <UserPlus className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.75} />
+          Add user
+        </button>
+      </PageHero>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map((k) => (
-          <div key={k.label} className={`${CARD_CLASS} p-5 flex items-start gap-3`}>
-            <IconCircle icon={k.icon} />
-            <div className="min-w-0">
-              <span className="block text-[12px] text-[#5B665E]">{k.label}</span>
-              <span className="block text-[22px] font-semibold text-[#17271D] tabular-nums leading-tight mt-0.5">{k.value}</span>
-              <span className="block text-[12px] text-[#5B665E] mt-0.5">{k.caption}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Pending approvals + data source health */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-8`}>
-          <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-            <div>
-              <h3 className="text-[16px] font-semibold text-[#17271D]">Pending approvals</h3>
-              <p className="text-[12px] text-[#5B665E]">Approved staff can sign in straight away</p>
-            </div>
-            <button type="button" onClick={() => onNavigateView('users')} className={SECONDARY_BUTTON}>
-              All requests
-            </button>
+        {/* Needs you today: safety first, then people, then data */}
+        <section className="lg:col-span-7 space-y-4" aria-labelledby="admin-needs">
+          <div>
+            <h2 id="admin-needs" className="text-[19px] font-semibold text-[#17271D]">Needs you today</h2>
+            <p className="text-[13.5px] text-[#5B665E]">Most urgent first.</p>
           </div>
-          {pending.length === 0 ? (
-            <EmptyState icon={UserCheck} text="No access requests are waiting." />
-          ) : (
-            <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-              {pending.map((r) => (
-                <div key={r.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="block text-[13px] font-semibold text-[#17271D]">{r.fullName}</span>
-                    <span className="block text-[12px] text-[#5B665E]">
-                      {ROLE_LABELS[r.role]} · {r.organizationOrArea}
-                    </span>
-                    <span className="block text-[12px] text-[#5B665E] tabular-nums">
-                      {r.email || r.phone} · sent {r.submittedAt}
-                    </span>
+
+          {needCount === 0 && (
+            <div className={`${CARD_CLASS} p-5 text-[14px] text-[#17271D] flex items-center gap-3`}>
+              <CheckCircle2 className="w-6 h-6 text-[#3E8E55] flex-shrink-0" strokeWidth={1.5} />
+              All done. No alerts, no one is waiting and all data has arrived.
+            </div>
+          )}
+
+          {signInAlerts.map((a) => {
+            const name = a.accountName.split(' ')[0];
+            return (
+              <article key={a.identifier} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+                <span className="w-11 h-11 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0">
+                  <KeyRound className="w-5 h-5" strokeWidth={1.5} />
+                </span>
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div>
+                    <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">
+                      Someone may be trying to get into {a.accountName}'s account
+                    </h3>
+                    <p className="mt-1 text-[14px] text-[#17271D] leading-relaxed">
+                      {a.count} wrong passwords {plainWhen(a.first).replace(' at ', ', ')} to {a.last.slice(11)}, from{' '}
+                      {a.location.replace(/^Outside /, 'outside ')}.
+                      {a.usualLocation && a.usualLocation !== a.location ? ` ${name} last signed in from ${a.usualLocation}.` : ''}{' '}
+                      <span className="font-semibold">
+                        {a.gotIn ? 'Someone then signed in.' : 'Nobody got in.'}
+                      </span>
+                    </p>
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <button type="button" onClick={() => setRejecting(r)} className={SECONDARY_BUTTON}>
-                      <X className="w-3.5 h-3.5" />
-                      <span>Reject</span>
-                    </button>
-                    <button type="button" onClick={() => onApprove(r.id)} className={PRIMARY_BUTTON}>
+                  <p className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] flex items-start gap-2">
+                    <Phone className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                    <span>
+                      Call {name} first{a.account?.phone ? `: ${a.account.phone}` : ''}. Not {name}? Suspend the account.
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {a.account && a.account.id !== currentAccount?.id && (
+                      <button type="button" onClick={() => setSuspending(a)} className={PRIMARY_BUTTON}>
+                        Suspend account
+                      </button>
+                    )}
+                    <button type="button" onClick={() => onSignInChecked(a.accountName)} className={SECONDARY_BUTTON}>
                       <Check className="w-3.5 h-3.5" />
-                      <span>Approve</span>
+                      It was {name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenSignIns}
+                      className="px-2 h-9 text-[13px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
+                    >
+                      See all sign-ins
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              </article>
+            );
+          })}
 
-        <div className={`${CARD_CLASS} p-5 lg:col-span-4`}>
-          <div className="pb-3 border-b border-[rgba(31,74,52,0.08)] flex items-center justify-between">
-            <h3 className="text-[16px] font-semibold text-[#17271D]">Data source health</h3>
-            <span className="flex items-center gap-1 text-[12px] text-[#5B665E]">
-              <Info className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-              Simulated data
-            </span>
-          </div>
-          <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-            {dataSources.map((d) => (
-              <div key={d.id} className="py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="block text-[13px] font-medium text-[#17271D]">{d.name}</span>
-                  <span className="block text-[12px] text-[#5B665E] tabular-nums">
-                    {d.lastSync} · {d.note}
-                  </span>
+          {pending.map((r) => (
+            <article key={r.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+              <span
+                aria-hidden="true"
+                className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[14px] font-semibold flex items-center justify-center flex-shrink-0"
+              >
+                {r.fullName.split(' ').map((n) => n[0]).slice(0, 2).join('')}
+              </span>
+              <div className="min-w-0 flex-1 space-y-3">
+                <div>
+                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">
+                    {r.fullName} asks to join as {/^[aeiou]/i.test(ROLE_LABELS[r.role]) ? 'an' : 'a'} {ROLE_LABELS[r.role].toLowerCase()}
+                  </h3>
+                  <p className="mt-1 text-[13.5px] text-[#5B665E]">
+                    {r.organizationOrArea} · sent {plainWhen(r.submittedAt)}
+                  </p>
                 </div>
-                <NeutralChip tone={d.status === 'Healthy' ? 'tint' : 'outline'}>
-                  {d.status === 'Healthy' ? <Check className="w-3 h-3" strokeWidth={2} /> : <Clock className="w-3 h-3" strokeWidth={1.5} />}
-                  {PROCESSING_LABELS.sourceStatus[d.status]}
-                </NeutralChip>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Users by role + latest audit events */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className={`${CARD_CLASS} p-5 lg:col-span-4`}>
-          <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-            <h3 className="text-[16px] font-semibold text-[#17271D]">Users by role</h3>
-            <p className="text-[12px] text-[#5B665E] tabular-nums">
-              {totalUsers} accounts{suspended > 0 ? ` · ${suspended} suspended` : ''}
-            </p>
-          </div>
-          <div className="space-y-3 mt-3">
-            {usersByRole.map((r) => (
-              <div key={r.role} className="space-y-1">
-                <div className="flex items-center justify-between text-[12.5px]">
-                  <span className="text-[#17271D]">{ROLE_LABELS[r.role]}</span>
-                  <span className="font-semibold text-[#17271D] tabular-nums">{r.count}</span>
-                </div>
-                <div className="w-full h-2 bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.08)]">
-                  <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${(r.count / maxRoleCount) * 100}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-8`}>
-          <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-            <div>
-              <h3 className="text-[16px] font-semibold text-[#17271D]">Latest audit events</h3>
-              <p className="text-[12px] text-[#5B665E]">Sign-ins, warnings, approvals and changes</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateView('security')}
-              aria-label="Open security & audit"
-              className="w-8 h-8 rounded-full bg-[#1F4A34] text-white flex items-center justify-center hover:bg-[#2C6343] cursor-pointer"
-            >
-              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-            </button>
-          </div>
-          {latestEvents.length === 0 ? (
-            <EmptyState icon={Activity} text="No events yet." />
-          ) : (
-            <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-              {latestEvents.map((e) => (
-                <div key={e.id} className="py-2.5 flex items-start justify-between gap-3 text-[12.5px]">
-                  <div className="min-w-0">
-                    <span className="block text-[#17271D]">
-                      <span className="font-semibold">{e.action}</span> · {e.target}
-                    </span>
-                    <span className="block text-[12px] text-[#5B665E]">
-                      {e.actor} · {e.actorRole === 'system' ? 'System' : ROLE_LABELS[e.actorRole]}
-                    </span>
+                <dl className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] space-y-1">
+                  <div>
+                    <dt className="inline text-[#5B665E]">Check: </dt>
+                    <dd className="inline">{accessRequestDetails(r, accounts)}</dd>
                   </div>
-                  <span className="text-[12px] text-[#5B665E] tabular-nums whitespace-nowrap">{e.at}</span>
+                  <div>
+                    <dt className="inline text-[#5B665E]">Contact: </dt>
+                    <dd className="inline">{[r.phone, r.email].filter(Boolean).join(' · ')}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-[#5B665E]">If you approve, they can: </dt>
+                    <dd className="inline">{canDo(r)}</dd>
+                  </div>
+                </dl>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => onApprove(r.id)} className={PRIMARY_BUTTON} aria-label={`Approve ${r.fullName}`}>
+                    <Check className="w-3.5 h-3.5" />
+                    Approve
+                  </button>
+                  <button type="button" onClick={() => setRejecting(r)} className={SECONDARY_BUTTON} aria-label={`Reject ${r.fullName}`}>
+                    <X className="w-3.5 h-3.5" />
+                    Reject
+                  </button>
                 </div>
+              </div>
+            </article>
+          ))}
+
+          {lateSources.map((d) => (
+            <article key={d.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+              <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                <Clock className="w-5 h-5" strokeWidth={1.5} />
+              </span>
+              <div className="min-w-0 flex-1 space-y-3">
+                <div>
+                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">
+                    {d.name}: {PROCESSING_LABELS.sourceStatus[d.status].toLowerCase()}
+                  </h3>
+                  <p className="mt-1 text-[14px] text-[#17271D]">
+                    {d.note}. Last data came {plainWhen(d.lastSync)}.
+                    {d.kind === 'File upload' ? ' An officer sends it from their Weather data page.' : ''}
+                  </p>
+                </div>
+                <button type="button" onClick={() => onNavigateView('data_sources')} className={SECONDARY_BUTTON}>
+                  Open data sources
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+
+        <div className="lg:col-span-5 space-y-6">
+          {/* Is everything running? One line per part of the system, each opens its page */}
+          <section className={`${CARD_CLASS} p-5`} aria-labelledby="admin-system">
+            <h2 id="admin-system" className="text-[19px] font-semibold text-[#17271D]">Is everything running?</h2>
+            <p className="text-[13.5px] text-[#5B665E]">Simulated data. Tap a line to open it.</p>
+            <div className="mt-3 divide-y divide-[rgba(31,74,52,0.08)]">
+              {systemRows.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => onNavigateView(row.id)}
+                  className="w-full py-3 flex items-center gap-3 text-left cursor-pointer group"
+                >
+                  <IconCircle icon={row.icon} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14.5px] font-semibold text-[#17271D] group-hover:text-[#1F4A34]">{row.label}</span>
+                    <span className="block text-[13px] text-[#5B665E] tabular-nums">{row.line}</span>
+                    <span className="mt-0.5 inline-flex items-center gap-1 text-[13px] font-semibold text-[#17271D]">
+                      {row.ok ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#3E8E55]" strokeWidth={1.75} />
+                      ) : (
+                        <Clock className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.75} />
+                      )}
+                      {row.status}
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#5B665E] flex-shrink-0" />
+                </button>
               ))}
             </div>
-          )}
+          </section>
+
+          {/* Who can sign in */}
+          <section className={`${CARD_CLASS} p-5`} aria-labelledby="admin-people">
+            <h2 id="admin-people" className="text-[19px] font-semibold text-[#17271D]">
+              {activeCount} people can sign in
+            </h2>
+            {notActive.length > 0 && (
+              <p className="text-[13.5px] text-[#5B665E]">{notActive.map((x) => `${x.n} ${x.word}`).join(' · ')}</p>
+            )}
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {people.map((p) => (
+                <li
+                  key={p.role}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E4ECDB] text-[13.5px] text-[#17271D]"
+                >
+                  {ROLE_LABELS[p.role]}
+                  <span className="font-semibold tabular-nums">{p.count}</span>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => onNavigateView('users')} className={`${SECONDARY_BUTTON} mt-4`}>
+              Manage people
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </section>
+
+          {/* What happened last */}
+          <section className={`${CARD_CLASS} p-5`} aria-labelledby="admin-latest">
+            <h2 id="admin-latest" className="text-[19px] font-semibold text-[#17271D]">What happened last</h2>
+            {latestEvents.length === 0 ? (
+              <EmptyState icon={Activity} text="Nothing has been recorded yet." />
+            ) : (
+              <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
+                {latestEvents.map((e) => {
+                  const EventIcon = eventIcon(e.action);
+                  return (
+                    <li key={e.id} className="py-3 flex items-start gap-3">
+                      <EventIcon className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] text-[#17271D]">
+                          <span className="font-semibold">{e.actorRole === 'system' ? 'The system' : e.actor}</span> {lowerFirst(e.action)}
+                        </span>
+                        <span className="block text-[13px] text-[#5B665E]">{e.target}</span>
+                      </span>
+                      <span className="text-[13px] text-[#5B665E] tabular-nums whitespace-nowrap">
+                        {e.at.startsWith(NOW.dateFormatted) ? e.at.slice(11) : formatDaysAgo(e.at.slice(0, 10))}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <button type="button" onClick={() => onNavigateView('security')} className={`${SECONDARY_BUTTON} mt-3`}>
+              See the full record
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </section>
         </div>
       </div>
 
+      <InviteUserModal
+        isOpen={isInviteOpen}
+        accounts={accounts}
+        adminName={currentAccount?.fullName || 'The administrator'}
+        onClose={() => setIsInviteOpen(false)}
+        onInvite={onInviteUser}
+      />
+      <ConfirmModal
+        isOpen={!!suspending}
+        icon={KeyRound}
+        title={`Suspend ${suspending?.accountName}?`}
+        body={`${suspending?.accountName} cannot sign in until you turn the account back on in Users & access.`}
+        confirmLabel="Suspend account"
+        onClose={() => setSuspending(null)}
+        onConfirm={() => {
+          if (suspending?.account) onSuspendAccount(suspending.account.id);
+          setSuspending(null);
+        }}
+      />
       <RejectRequestModal
         request={rejecting}
         onClose={() => setRejecting(null)}

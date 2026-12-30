@@ -19,7 +19,7 @@ import {
   NOW,
   ROLE_LABELS,
   ROLE_ORDER,
-  computeSignInAnomalies,
+  computeOpenSignInAlerts,
   stampSortKey,
 } from '../data/musanzeData';
 import { DatePicker } from './DatePicker';
@@ -38,7 +38,7 @@ import {
   Toggle,
 } from './coop/CoopUi';
 
-type SecurityTab = 'audit' | 'logins' | 'access' | 'settings';
+export type SecurityTab = 'audit' | 'logins' | 'access' | 'settings';
 const PAGE_SIZE = 10;
 const ACCESS_ACTIONS = ['Opened farmer report'];
 const EXPORT_ACTIONS = ['Exported report', 'Exported data', 'Imported users', 'Uploaded station readings', 'Uploaded rain forecast'];
@@ -70,17 +70,24 @@ interface AdminSecurityViewProps {
   securitySettings: SecuritySettings;
   onSaveSettings: (next: SecuritySettings) => void;
   onExport: (what: string) => void;
+  /** Tab to open first (the dashboard's sign-in alert opens Login activity). */
+  initialTab?: SecurityTab;
 }
 
 export const AdminSecurityView: React.FC<AdminSecurityViewProps> = ({
   auditEvents,
   loginAttempts,
+  accounts,
   securitySettings,
   onSaveSettings,
   onExport,
+  initialTab = 'audit',
 }) => {
-  const [tab, setTab] = useState<SecurityTab>('audit');
-  const anomalies = useMemo(() => computeSignInAnomalies(loginAttempts), [loginAttempts]);
+  const [tab, setTab] = useState<SecurityTab>(initialTab);
+  const anomalies = useMemo(
+    () => computeOpenSignInAlerts(loginAttempts, accounts, auditEvents),
+    [loginAttempts, accounts, auditEvents]
+  );
 
   return (
     <div className="space-y-6">
@@ -292,7 +299,7 @@ const AuditLogTab: React.FC<{ events: AuditEvent[]; onExport: (what: string) => 
 // ---------------------------------------------------------------------------
 const LoginActivityTab: React.FC<{
   attempts: LoginAttempt[];
-  anomalies: ReturnType<typeof computeSignInAnomalies>;
+  anomalies: ReturnType<typeof computeOpenSignInAlerts>;
 }> = ({ attempts, anomalies }) => {
   const [result, setResult] = useState('all');
   const sorted = newestFirst(
@@ -323,7 +330,7 @@ const LoginActivityTab: React.FC<{
       <div className={`${CARD_CLASS} p-5 md:p-6 space-y-3`}>
         <h3 className="text-[16px] font-semibold text-[#17271D]">Alerts</h3>
         {anomalies.length === 0 ? (
-          <EmptyState icon={ShieldCheck} text={`No account has ${FAILED_SIGN_IN_ALERT_AT} or more failed sign-ins.`} />
+          <EmptyState icon={ShieldCheck} text={`No open alerts. An alert opens after ${FAILED_SIGN_IN_ALERT_AT} wrong passwords on one account.`} />
         ) : (
           anomalies.map((a) => (
             <div key={a.identifier} className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-[#17271D]/30">

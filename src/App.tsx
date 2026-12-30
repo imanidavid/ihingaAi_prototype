@@ -112,6 +112,8 @@ import {
   NOW_DATE,
   computeCoopGroups,
   computeCoopSummary,
+  computeOpenSignInAlerts,
+  SIGN_IN_ALERT_CHECKED,
   findMemberByName,
   formatDayShort,
   meetingInviteeCount,
@@ -168,7 +170,7 @@ import {
   buildWarningDeliveries,
   warningCategoryFor,
 } from './data/musanzeData';
-import { AdminSecurityView } from './components/AdminSecurityView';
+import { AdminSecurityView, type SecurityTab } from './components/AdminSecurityView';
 import { ResearcherDashboardView } from './components/ResearcherDashboardView';
 import { ResearcherModelView } from './components/ResearcherModelView';
 import { ResearcherFieldDataView } from './components/ResearcherFieldDataView';
@@ -875,6 +877,11 @@ export default function App() {
     [accessRequests, readNotificationIds]
   );
 
+  const openSignInAlerts = useMemo(
+    () => computeOpenSignInAlerts(loginAttempts, accounts, auditEvents),
+    [loginAttempts, accounts, auditEvents]
+  );
+
   const currentRoleNotifications =
     role === 'officer'
       ? officerNotifications
@@ -931,6 +938,7 @@ export default function App() {
 
   // Navigation handlers
   const handleSelectView = (view: NavView) => {
+    setSecurityTab('audit');
     setCurrentView(view);
   };
 
@@ -951,6 +959,8 @@ export default function App() {
   };
 
   // Report the officer should review: opens Observations → To review on that report
+  /** Tab the admin's Security & audit page opens on (the dashboard's sign-in alert opens Login activity). */
+  const [securityTab, setSecurityTab] = useState<SecurityTab>('audit');
   const [reviewReportId, setReviewReportId] = useState<string | undefined>(undefined);
 
   const handleSelectObservation = (report: ReportItem) => {
@@ -1919,6 +1929,8 @@ export default function App() {
           coopMembersUnderWarning={coopSummary.membersUnderWarning}
           coopTotalMembers={coopSummary.totalMembers}
           pendingAccessRequests={accessRequests.filter((r) => r.status === 'pending').length}
+          openSignInAlerts={openSignInAlerts.length}
+          lateDataSources={dataSources.filter((d) => d.status !== 'Healthy').length}
         />
       )}
 
@@ -1997,7 +2009,20 @@ export default function App() {
                 auditEvents={auditEvents}
                 onApprove={handleApproveRequest}
                 onReject={handleRejectRequest}
-                onNavigateView={setCurrentView}
+                onNavigateView={handleSelectView}
+                signInAlerts={openSignInAlerts}
+                onOpenSignIns={() => {
+                  setSecurityTab('logins');
+                  setCurrentView('security');
+                }}
+                onSuspendAccount={(id) => handleSetAccountStatus(id, 'suspended')}
+                onSignInChecked={(name) => {
+                  logAudit(SIGN_IN_ALERT_CHECKED, name);
+                  showToast(`Alert closed for ${name}`);
+                }}
+                activeWarnings={officerActiveWarnings}
+                rolePermissions={rolePermissions}
+                onInviteUser={handleInviteUser}
                 currentAccount={accounts.find((a) => a.id === currentAccountId)}
               />
             )}
@@ -2025,6 +2050,7 @@ export default function App() {
 
             {currentView === 'security' && (
               <AdminSecurityView
+                initialTab={securityTab}
                 auditEvents={auditEvents}
                 loginAttempts={loginAttempts}
                 accounts={accounts}

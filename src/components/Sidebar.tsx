@@ -36,6 +36,9 @@ interface SidebarProps {
   coopTotalMembers?: number;
   /** Access requests waiting for an administrator (computed in App). */
   pendingAccessRequests?: number;
+  /** Open sign-in alerts and late data sources, for the administrator (computed in App). */
+  openSignInAlerts?: number;
+  lateDataSources?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -47,6 +50,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   coopMembersUnderWarning = 0,
   coopTotalMembers = 0,
   pendingAccessRequests = 0,
+  openSignInAlerts = 0,
+  lateDataSources = 0,
 }) => {
   const isOfficer = role === 'officer';
   const isCoop = role === 'cooperative';
@@ -119,8 +124,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   // Counts on the menu item they lead to (replaces the reminder cards at the bottom of the sidebar)
+  const adminBadges: Partial<Record<NavView, number>> = {
+    users: pendingAccessRequests,
+    security: openSignInAlerts,
+    data_sources: lateDataSources,
+  };
   const badgeFor = (id: NavView): number =>
-    isOfficer && id === 'observations' ? reportsToReviewCount : isAdmin && id === 'users' ? pendingAccessRequests : 0;
+    isOfficer && id === 'observations' ? reportsToReviewCount : isAdmin ? adminBadges[id] ?? 0 : 0;
   const settingsItem = { id: 'settings' as NavView, label: 'Settings', icon: Settings };
 
   const navItems = isOfficer
