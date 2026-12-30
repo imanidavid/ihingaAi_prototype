@@ -17,8 +17,8 @@ Roles can be shown in one tab (floating switcher) or in several tabs side by sid
    (grace.i@ihinga.demo, code 246810) → Users & access → approve Esther. Sign out, sign in as
    Esther (code 246810) → officer dashboard. Reject Celestin with a reason → his sign-in shows it.
 7. As Researcher (diane.u@ihinga.demo): dashboard and Model performance reflect step 3's warning
-   and step 2's report; Field data shows no farmer names. As Admin, untick "View research data"
-   for Researcher → Field data is locked.
+   and step 2's report; Field data shows no farmer names. As Admin: Users & access →
+   What each role can do → Researcher → switch off "See research data" → Save → as Researcher, Field data is locked.
 8. As Officer: Warnings → Thresholds & rules → set Watch to 45 mm and save → the farmer's
    "Affected sectors" drops Muhoza (3 of 15). Add crop advice to Late Blight Threat → it appears
    on Jean-Baptiste's dashboard; end Heavy Rain Influx → the bean and maize advice disappear.

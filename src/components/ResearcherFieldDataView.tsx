@@ -48,7 +48,7 @@ export const ResearcherFieldDataView: React.FC<ResearcherFieldDataViewProps> = (
       <div className="space-y-6">
         <PageHeader title="Field data" subtitle="Anonymised field reports" />
         <div className={CARD_CLASS}>
-          <EmptyState icon={Lock} text="Your role no longer has the “View research data” permission. Ask the administrator." />
+          <EmptyState icon={Lock} text="Your role can no longer see research data. Ask the administrator." />
         </div>
       </div>
     );

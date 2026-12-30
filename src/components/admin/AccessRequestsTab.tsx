@@ -1,104 +1,86 @@
 import React, { useState } from 'react';
-import { Check, History, UserCheck, X } from 'lucide-react';
-import { AccessRequest, UserAccount } from '../../types';
-import { ROLE_LABELS, stampSortKey } from '../../data/musanzeData';
-import { CARD_CLASS, EmptyState, NeutralChip, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../coop/CoopUi';
+import { Check, CheckCircle2, X } from 'lucide-react';
+import { AccessRequest, RolePermissions, UserAccount } from '../../types';
+import { ROLE_LABELS, plainWhen, stampSortKey } from '../../data/musanzeData';
+import { CARD_CLASS } from '../coop/CoopUi';
+import { AccessRequestCard } from './AccessRequestCard';
 import { RejectRequestModal } from './RejectRequestModal';
 
-/** What the administrator checks before approving: staff ID, cooperative registration or institution. */
-export function accessRequestDetails(r: AccessRequest, accounts: UserAccount[]): string {
-  const account = accounts.find((a) => a.id === r.accountId);
-  if (account?.officerDetails) return `Staff ID ${account.officerDetails.staffId} · ${account.officerDetails.districtOfAssignment} District`;
-  if (account?.coopDetails)
-    return `Registration ${account.coopDetails.registrationNumber} · ${account.coopDetails.membersCount} members · ${account.coopDetails.sector}`;
-  if (account?.researcherDetails) return `${account.researcherDetails.institution} · ${account.researcherDetails.researchArea}`;
-  return r.organizationOrArea;
-}
-
+/** People who asked for access: decide first, earlier answers below (only once there are some). */
 export const AccessRequestsTab: React.FC<{
   accessRequests: AccessRequest[];
   accounts: UserAccount[];
+  rolePermissions: RolePermissions;
   onApprove: (requestId: string) => void;
   onReject: (requestId: string, reason: string) => void;
-}> = ({ accessRequests, accounts, onApprove, onReject }) => {
+}> = ({ accessRequests, accounts, rolePermissions, onApprove, onReject }) => {
   const [rejecting, setRejecting] = useState<AccessRequest | null>(null);
-  const byNewest = [...accessRequests].sort((a, b) => stampSortKey(b.submittedAt) - stampSortKey(a.submittedAt));
-  const pending = byNewest.filter((r) => r.status === 'pending');
-  const decided = byNewest.filter((r) => r.status !== 'pending');
+  // Longest wait first
+  const pending = accessRequests
+    .filter((r) => r.status === 'pending')
+    .sort((a, b) => stampSortKey(a.submittedAt) - stampSortKey(b.submittedAt));
+  const decided = accessRequests
+    .filter((r) => r.status !== 'pending')
+    .sort((a, b) => stampSortKey(b.decidedAt || b.submittedAt) - stampSortKey(a.decidedAt || a.submittedAt));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className={`${CARD_CLASS} p-5 md:p-6 lg:col-span-7`}>
-        <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Waiting for a decision</h3>
-          <p className="text-[12px] text-[#5B665E]">Approved accounts can sign in at once. Rejected applicants see your reason.</p>
-        </div>
+    <div className="space-y-6">
+      <section className="space-y-4" aria-label="Access requests">
+        {pending.length > 0 && (
+          <div>
+            <h2 className="text-[19px] font-semibold text-[#17271D]">Let them in?</h2>
+            <p className="text-[13.5px] text-[#5B665E]">
+              Check the number, or call. Approved people can sign in at once. Rejected people see your reason.
+            </p>
+          </div>
+        )}
         {pending.length === 0 ? (
-          <EmptyState icon={UserCheck} text="No access requests are waiting." />
+          <div className={`${CARD_CLASS} p-5 text-[14px] text-[#17271D] flex items-center gap-3`}>
+            <CheckCircle2 className="w-6 h-6 text-[#3E8E55] flex-shrink-0" strokeWidth={1.5} />
+            Everyone who asked has an answer. To bring in a new staff member, use Add user.
+          </div>
         ) : (
-          <div className="divide-y divide-[rgba(31,74,52,0.06)]">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
             {pending.map((r) => (
-              <div key={r.id} className="py-4 space-y-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <span className="block text-[14px] font-semibold text-[#17271D]">{r.fullName}</span>
-                    <span className="block text-[12.5px] text-[#5B665E]">
-                      {ROLE_LABELS[r.role]} · {r.organizationOrArea}
-                    </span>
-                  </div>
-                  <span className="text-[12px] text-[#5B665E] tabular-nums">Sent {r.submittedAt}</span>
-                </div>
-                <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#17271D] space-y-0.5 tabular-nums">
-                  <span className="block">{accessRequestDetails(r, accounts)}</span>
-                  <span className="block text-[#5B665E]">
-                    {r.phone}
-                    {r.email ? ` · ${r.email}` : ''}
-                  </span>
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <button type="button" onClick={() => setRejecting(r)} className={SECONDARY_BUTTON}>
-                    <X className="w-3.5 h-3.5" />
-                    <span>Reject</span>
-                  </button>
-                  <button type="button" onClick={() => onApprove(r.id)} className={PRIMARY_BUTTON}>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Approve</span>
-                  </button>
-                </div>
-              </div>
+              <AccessRequestCard
+                key={r.id}
+                request={r}
+                accounts={accounts}
+                rolePermissions={rolePermissions}
+                onApprove={onApprove}
+                onReject={setRejecting}
+              />
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <div className={`${CARD_CLASS} p-5 lg:col-span-5`}>
-        <div className="pb-3 border-b border-[rgba(31,74,52,0.08)]">
-          <h3 className="text-[16px] font-semibold text-[#17271D]">Decided</h3>
-          <p className="text-[12px] text-[#5B665E] tabular-nums">{decided.length} requests</p>
-        </div>
-        {decided.length === 0 ? (
-          <EmptyState icon={History} text="No decisions yet." />
-        ) : (
-          <div className="divide-y divide-[rgba(31,74,52,0.06)]">
+      {decided.length > 0 && (
+        <section className={`${CARD_CLASS} p-5`} aria-labelledby="requests-decided">
+          <h2 id="requests-decided" className="text-[16px] font-semibold text-[#17271D]">
+            Already answered
+          </h2>
+          <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
             {decided.map((r) => (
-              <div key={r.id} className="py-3 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-[#17271D]">{r.fullName}</span>
-                  <NeutralChip tone={r.status === 'approved' ? 'tint' : 'outline'}>
-                    {r.status === 'approved' ? <Check className="w-3 h-3" strokeWidth={2} /> : <X className="w-3 h-3" strokeWidth={2} />}
-                    {r.status === 'approved' ? 'Approved' : 'Rejected'}
-                  </NeutralChip>
-                </div>
-                <span className="block text-[12px] text-[#5B665E]">
-                  {ROLE_LABELS[r.role]} · {r.organizationOrArea}
-                  {r.decidedAt ? ` · ${r.decidedAt}` : ''}
+              <li key={r.id} className="py-3 flex items-start gap-3 text-[14px]">
+                <span className="w-6 h-6 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                  {r.status === 'approved' ? <Check className="w-3.5 h-3.5" strokeWidth={2} /> : <X className="w-3.5 h-3.5" strokeWidth={2} />}
                 </span>
-                {r.decisionReason && <span className="block text-[12px] text-[#17271D]">Reason: {r.decisionReason}</span>}
-              </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[#17271D]">
+                    <span className="font-semibold">{r.fullName}</span> {r.status === 'approved' ? 'was approved' : 'was rejected'}
+                  </span>
+                  <span className="block text-[13px] text-[#5B665E]">
+                    {ROLE_LABELS[r.role]} · {r.organizationOrArea}
+                    {r.decidedAt ? ` · ${plainWhen(r.decidedAt)}` : ''}
+                  </span>
+                  {r.decisionReason && <span className="block text-[13px] text-[#17271D]">Reason: {r.decisionReason}</span>}
+                </span>
+              </li>
             ))}
-          </div>
-        )}
-      </div>
+          </ul>
+        </section>
+      )}
 
       <RejectRequestModal
         request={rejecting}

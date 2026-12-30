@@ -17,7 +17,6 @@ import {
   UserCheck,
   UserPlus,
   Workflow,
-  X,
 } from 'lucide-react';
 import {
   AccessRequest,
@@ -32,13 +31,13 @@ import {
 import {
   NOW,
   NOW_DATE,
-  PERMISSIONS,
   PROCESSING_LABELS,
   PROCESSING_SCHEDULE,
   ROLE_LABELS,
   ROLE_ORDER,
   computeOpenSignInAlerts,
   formatDaysAgo,
+  plainWhen,
   officerHeroImg,
   stampSortKey,
 } from '../data/musanzeData';
@@ -46,7 +45,7 @@ import { CARD_CLASS, ConfirmModal, EmptyState, IconCircle, PRIMARY_BUTTON, SECON
 import { PageHero } from './PageHero';
 import { RejectRequestModal } from './admin/RejectRequestModal';
 import { InviteUserModal } from './admin/InviteUserModal';
-import { accessRequestDetails } from './admin/AccessRequestsTab';
+import { AccessRequestCard } from './admin/AccessRequestCard';
 
 type SignInAlert = ReturnType<typeof computeOpenSignInAlerts>[number];
 type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -68,6 +67,8 @@ interface AdminDashboardViewProps {
   /** The administrator asked the person and it was really them. */
   onSignInChecked: (accountName: string) => void;
   onOpenSignIns: () => void;
+  /** Users & access, on the People tab. */
+  onOpenPeople: () => void;
   onInviteUser: (account: UserAccount) => void;
   onNavigateView: (view: NavView) => void;
   /** The signed-in administrator. */
@@ -75,14 +76,6 @@ interface AdminDashboardViewProps {
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-
-/** 'DD/MM/YYYY HH:MM' or 'DD/MM HH:MM' -> 'today at 12:00' / 'yesterday at 10:15' / '7 days ago (21/09)'. */
-function plainWhen(stamp: string): string {
-  const [day, time] = stamp.split(' ');
-  const full = day.length === 5 ? `${day}/${NOW_DATE.getFullYear()}` : day;
-  const ago = formatDaysAgo(full).toLowerCase();
-  return ago === 'today' || ago === 'yesterday' ? `${ago} at ${time}` : `${ago} (${day.slice(0, 5)})`;
-}
 
 const eventIcon = (action: string): Icon => {
   if (action === 'Signed in') return LogIn;
@@ -107,6 +100,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onSuspendAccount,
   onSignInChecked,
   onOpenSignIns,
+  onOpenPeople,
   onInviteUser,
   onNavigateView,
   currentAccount,
@@ -184,12 +178,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     { n: accounts.filter((a) => a.status === 'suspended').length, word: 'suspended' },
     { n: accounts.filter((a) => a.status === 'invited').length, word: 'invited, not signed in yet' },
   ].filter((x) => x.n > 0);
-
-  /** What approving lets the person do, from the permission matrix. */
-  const canDo = (r: AccessRequest) =>
-    PERMISSIONS.filter((p) => rolePermissions[r.role].includes(p.id))
-      .map((p) => lowerFirst(p.label))
-      .join(', ');
 
   return (
     <div className="space-y-6">
@@ -288,48 +276,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           })}
 
           {pending.map((r) => (
-            <article key={r.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
-              <span
-                aria-hidden="true"
-                className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] text-[14px] font-semibold flex items-center justify-center flex-shrink-0"
-              >
-                {r.fullName.split(' ').map((n) => n[0]).slice(0, 2).join('')}
-              </span>
-              <div className="min-w-0 flex-1 space-y-3">
-                <div>
-                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">
-                    {r.fullName} asks to join as {/^[aeiou]/i.test(ROLE_LABELS[r.role]) ? 'an' : 'a'} {ROLE_LABELS[r.role].toLowerCase()}
-                  </h3>
-                  <p className="mt-1 text-[13.5px] text-[#5B665E]">
-                    {r.organizationOrArea} · sent {plainWhen(r.submittedAt)}
-                  </p>
-                </div>
-                <dl className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] space-y-1">
-                  <div>
-                    <dt className="inline text-[#5B665E]">Check: </dt>
-                    <dd className="inline">{accessRequestDetails(r, accounts)}</dd>
-                  </div>
-                  <div>
-                    <dt className="inline text-[#5B665E]">Contact: </dt>
-                    <dd className="inline">{[r.phone, r.email].filter(Boolean).join(' · ')}</dd>
-                  </div>
-                  <div>
-                    <dt className="inline text-[#5B665E]">If you approve, they can: </dt>
-                    <dd className="inline">{canDo(r)}</dd>
-                  </div>
-                </dl>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => onApprove(r.id)} className={PRIMARY_BUTTON} aria-label={`Approve ${r.fullName}`}>
-                    <Check className="w-3.5 h-3.5" />
-                    Approve
-                  </button>
-                  <button type="button" onClick={() => setRejecting(r)} className={SECONDARY_BUTTON} aria-label={`Reject ${r.fullName}`}>
-                    <X className="w-3.5 h-3.5" />
-                    Reject
-                  </button>
-                </div>
-              </div>
-            </article>
+            <AccessRequestCard
+              key={r.id}
+              request={r}
+              accounts={accounts}
+              rolePermissions={rolePermissions}
+              onApprove={onApprove}
+              onReject={setRejecting}
+            />
           ))}
 
           {lateSources.map((d) => (
@@ -407,7 +361,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={() => onNavigateView('users')} className={`${SECONDARY_BUTTON} mt-4`}>
+            <button type="button" onClick={onOpenPeople} className={`${SECONDARY_BUTTON} mt-4`}>
               Manage people
               <ArrowRight className="w-3.5 h-3.5" />
             </button>

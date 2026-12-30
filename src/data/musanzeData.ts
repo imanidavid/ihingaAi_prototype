@@ -2750,6 +2750,14 @@ export function formatDaysAgo(dmy: string): string {
   return `${days} days ago`;
 }
 
+/** 'DD/MM/YYYY HH:MM' or 'DD/MM HH:MM' -> 'today at 12:00' / 'yesterday at 10:15' / '7 days ago (21/09)'. */
+export function plainWhen(stamp: string): string {
+  const [day, time] = stamp.split(' ');
+  const full = day.length === 5 ? `${day}/${NOW_DATE.getFullYear()}` : day;
+  const ago = formatDaysAgo(full).toLowerCase();
+  return ago === 'today' || ago === 'yesterday' ? `${ago} at ${time}` : `${ago} (${day.slice(0, 5)})`;
+}
+
 // =========================================================================
 // COOPERATIVE MEMBERS (186) — the one record of who is in which group
 // =========================================================================
@@ -3552,22 +3560,32 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 export const ROLE_ORDER: AppRole[] = ['farmer', 'cooperative', 'officer', 'researcher', 'admin'];
 
 export const PERMISSIONS: { id: PermissionId; label: string; hint: string }[] = [
-  { id: 'view_forecasts', label: 'View forecasts', hint: 'Risk forecast and warnings' },
-  { id: 'issue_warnings', label: 'Issue warnings', hint: 'Create, update and end warnings' },
-  { id: 'verify_reports', label: 'Verify reports', hint: 'Review farmer field reports' },
-  { id: 'message_members', label: 'Message members', hint: 'Cooperative broadcasts' },
-  { id: 'manage_members', label: 'Manage members', hint: 'Cooperative members and groups' },
-  { id: 'view_research_data', label: 'View research data', hint: 'Anonymised field data' },
-  { id: 'export_data', label: 'Export data', hint: 'Download reports and CSV files' },
+  { id: 'view_forecasts', label: 'See forecasts', hint: 'The risk forecast and the warnings' },
+  { id: 'issue_warnings', label: 'Issue warnings', hint: 'Send, change and end warnings to farmers' },
+  { id: 'verify_reports', label: 'Check farmer reports', hint: 'Confirm or question what farmers report' },
+  { id: 'message_members', label: 'Message farmers', hint: 'Send messages to the farmers of chosen sectors' },
+  { id: 'manage_members', label: 'Manage cooperative members', hint: 'Accept members and place them in groups' },
+  { id: 'view_research_data', label: 'See research data', hint: 'Farmer reports without names' },
+  { id: 'export_data', label: 'Download data', hint: 'Save reports and data files' },
   { id: 'upload_weather_data', label: 'Upload weather data', hint: 'Station readings and rain forecasts' },
-  { id: 'manage_data_sources', label: 'Manage data sources', hint: 'Connect feeds, sync and schedules' },
-  { id: 'manage_users', label: 'Manage users', hint: 'Accounts, roles and access' },
+  { id: 'manage_data_sources', label: 'Manage data sources', hint: 'Connect and check the data coming in' },
+  { id: 'manage_users', label: 'Manage people', hint: 'Accounts, roles and what each role can do' },
 ];
+
+/** What each role is for, in one plain line (admin: What each role can do, Add user). */
+export const ROLE_PURPOSE: Record<AppRole, string> = {
+  farmer: 'Gets warnings and advice, and reports from the field',
+  cooperative: 'Looks after the members of one cooperative',
+  officer: 'Warns farmers and checks what they report',
+  researcher: 'Studies how good the forecasts are',
+  admin: 'Runs the system and decides who gets in',
+};
 
 export const INITIAL_ROLE_PERMISSIONS: RolePermissions = {
   farmer: ['view_forecasts'],
-  cooperative: ['view_forecasts', 'message_members', 'manage_members'],
-  officer: ['view_forecasts', 'issue_warnings', 'verify_reports', 'export_data', 'upload_weather_data'],
+  cooperative: ['view_forecasts', 'manage_members'],
+  // Broadcasts belong to the officer since 26/11/2026
+  officer: ['view_forecasts', 'issue_warnings', 'verify_reports', 'message_members', 'export_data', 'upload_weather_data'],
   researcher: ['view_forecasts', 'view_research_data', 'export_data'],
   // The administrator keeps the feed connections; the officer uploads the readings and forecasts
   admin: PERMISSIONS.map((p) => p.id).filter((id) => id !== 'upload_weather_data'),

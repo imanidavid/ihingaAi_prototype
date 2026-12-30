@@ -91,7 +91,7 @@ import {
   SOCIAL_SIGN_UP_PROVIDERS,
 } from './data/rwandaAdminData';
 import { AdminDashboardView } from './components/AdminDashboardView';
-import { AdminUsersView } from './components/AdminUsersView';
+import { AdminUsersView, type UsersTabId } from './components/AdminUsersView';
 import { useTabSync } from './useTabSync';
 import { PlaceholderView } from './components/PlaceholderView';
 import {
@@ -901,6 +901,7 @@ export default function App() {
     setReadNotificationIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
 
     if (item.type === 'access_request') {
+      setUsersTab('requests');
       setCurrentView('users');
     } else if (item.type === 'warning') {
       if (role === 'officer' || role === 'researcher') {
@@ -939,6 +940,7 @@ export default function App() {
   // Navigation handlers
   const handleSelectView = (view: NavView) => {
     setSecurityTab('audit');
+    setUsersTab(undefined);
     setCurrentView(view);
   };
 
@@ -960,6 +962,7 @@ export default function App() {
 
   // Report the officer should review: opens Observations → To review on that report
   /** Tab the admin's Security & audit page opens on (the dashboard's sign-in alert opens Login activity). */
+  const [usersTab, setUsersTab] = useState<UsersTabId | undefined>(undefined);
   const [securityTab, setSecurityTab] = useState<SecurityTab>('audit');
   const [reviewReportId, setReviewReportId] = useState<string | undefined>(undefined);
 
@@ -1324,7 +1327,7 @@ export default function App() {
       'Updated sector register',
       changed.map((e) => `${e.sector} ${e.farmers} → ${farmersBySector[e.sector]}`).join(', ') || 'No changes'
     );
-    showToast(`Sector register saved · ${changed.length} ${changed.length === 1 ? 'sector' : 'sectors'} updated`);
+    showToast(`Farmer numbers saved · ${changed.length} ${changed.length === 1 ? 'sector' : 'sectors'} updated`);
   };
 
   const handleEndWarning = (warningId: string) => {
@@ -2015,6 +2018,10 @@ export default function App() {
                   setSecurityTab('logins');
                   setCurrentView('security');
                 }}
+                onOpenPeople={() => {
+                  setUsersTab('users');
+                  setCurrentView('users');
+                }}
                 onSuspendAccount={(id) => handleSetAccountStatus(id, 'suspended')}
                 onSignInChecked={(name) => {
                   logAudit(SIGN_IN_ALERT_CHECKED, name);
@@ -2029,6 +2036,8 @@ export default function App() {
 
             {currentView === 'users' && (
               <AdminUsersView
+                key={usersTab}
+                initialTab={usersTab}
                 accounts={accounts}
                 accessRequests={accessRequests}
                 rolePermissions={rolePermissions}

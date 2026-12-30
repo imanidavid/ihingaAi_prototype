@@ -362,6 +362,10 @@ Admin dashboard (30/12/2026) answers "What needs me today?": open sign-in alerts
 `SIGN_IN_ALERT_CHECKED`), access requests and late data sources as cards to decide on, then "Is
 everything running?", who can sign in and the last events. The sidebar counts use the same numbers.
 
+Users & access tabs (30/12/2026): Waiting for you · People · What each role can do (permission
+matrix, `PermissionMatrixTab`) · Add many farmers (bulk import) · Farmers per sector (sector register).
+`AccessRequestCard` is shared with the admin dashboard; `ROLE_PURPOSE` holds the one-line role descriptions.
+
 Researcher (13/10/2026): the dashboard answers "is IHINGA AI getting it right?" with four cards
 (rain forecast right X of 10 days, warnings that really happened, farmers who saw the active
 warnings from delivery totals, farmer reports that agree) that open Model performance or Field
