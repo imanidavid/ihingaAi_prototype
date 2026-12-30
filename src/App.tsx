@@ -1611,17 +1611,17 @@ export default function App() {
   };
 
   // Data sources, processing and notifications
-  const handleRefreshSource = (sourceId: string) => {
-    const source = dataSources.find((d) => d.id === sourceId);
+  // Checking never pretends new data came: only a late automatic source is brought up to date
+  const handleCheckSources = () => {
+    const automatic = dataSources.filter((d) => d.kind !== 'File upload');
     setDataSources((prev) =>
       prev.map((d) =>
-        d.id === sourceId
-          ? { ...d, status: 'Healthy' as const, lastSync: NOW_STAMP.slice(0, 5) + NOW_STAMP.slice(10), recordsToday: d.expectedToday, note: 'Checked just now' }
+        d.kind !== 'File upload' && d.status !== 'Healthy'
+          ? { ...d, status: 'Healthy' as const, lastSync: NOW_STAMP.slice(0, 5) + NOW_STAMP.slice(10), recordsToday: d.expectedToday, note: 'All data is in' }
           : d
       )
     );
-    logAudit('Refreshed data source', source?.name || sourceId);
-    showToast(`${source?.name}: up to date`);
+    logAudit('Checked data sources', `${automatic.length} sources`);
   };
 
   const handleAddSource = (source: DataSourceStatus) => {
@@ -1751,7 +1751,8 @@ export default function App() {
     ]);
     setDataSources((prev) =>
       prev.map((d) => {
-        if (d.kind !== 'File upload') return d;
+        // A source added in the demo expects no set number of readings, so the weekly file is not counted there
+        if (d.kind !== 'File upload' || d.expectedToday === 0) return d;
         const recordsToday = Math.min(d.expectedToday, d.recordsToday + count);
         const missing = d.expectedToday - recordsToday;
         return {
@@ -2081,7 +2082,8 @@ export default function App() {
               <AdminDataSourcesView
                 dataSources={dataSources}
                 permissions={rolePermissions[role]}
-                onRefresh={handleRefreshSource}
+                onCheckAll={handleCheckSources}
+                officers={accounts.filter((a) => a.role === 'officer' && a.status === 'active')}
                 onAddSource={handleAddSource}
                 lastRun={processingRuns[processingRuns.length - 1]}
                 sectorsForecast={rainForecasts.length}

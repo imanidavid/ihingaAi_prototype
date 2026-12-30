@@ -1,60 +1,46 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AlertCircle,
+  ArrowRight,
   Check,
+  CheckCircle2,
   Clock,
   CloudRain,
   Database,
   FileSpreadsheet,
-  Info,
   Lock,
+  Phone,
   Plug,
   RefreshCw,
   Satellite,
-  UserRound,
   XCircle,
 } from 'lucide-react';
-import { DataSourceStatus, PermissionId } from '../types';
-import { FORECAST_MODEL, NOW, PROCESSING_LABELS, PROCESSING_SCHEDULE, sourceCompleteness } from '../data/musanzeData';
-import { ProcessingRun } from '../types';
+import { DataSourceStatus, PermissionId, ProcessingRun, UserAccount } from '../types';
+import { FORECAST_MODEL, NOW, PROCESSING_LABELS, PROCESSING_SCHEDULE, farmlandImg, plainWhen } from '../data/musanzeData';
+import { MUSANZE_SECTORS } from '../data/rwandaAdminData';
+import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
-import {
-  CARD_CLASS,
-  CoopModal,
-  EmptyState,
-  IconCircle,
-  NeutralChip,
-  PageHeader,
-  PRIMARY_BUTTON,
-  SECONDARY_BUTTON,
-  TEXT_INPUT,
-} from './coop/CoopUi';
+import { CARD_CLASS, CoopModal, EmptyState, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from './coop/CoopUi';
 
-const KIND_ICON: Record<DataSourceStatus['kind'], React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
-  'Station network': CloudRain,
-  Satellite: Satellite,
-  'Crop data': Database,
-  'File upload': FileSpreadsheet,
+type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
+
+/** Each kind of source: its icon, plain name, what it is, and what one record is. */
+const KIND_INFO: Record<DataSourceStatus['kind'], { icon: Icon; label: string; about: string; unit: string }> = {
+  'Station network': { icon: CloudRain, label: 'Weather stations', about: 'Send rain and temperature by themselves', unit: 'readings' },
+  Satellite: { icon: Satellite, label: 'Satellite', about: 'Pictures and rain estimates from space', unit: 'sectors' },
+  'Crop data': { icon: Database, label: 'Crop data', about: 'Crop calendars and planting data', unit: 'sectors' },
+  'File upload': { icon: FileSpreadsheet, label: 'Files from an officer', about: 'An officer uploads them by hand', unit: 'readings' },
 };
 
-const StatusChip: React.FC<{ status: DataSourceStatus['status'] }> = ({ status }) => (
-  <NeutralChip tone={status === 'Healthy' ? 'tint' : 'outline'}>
-    {status === 'Healthy' ? (
-      <Check className="w-3 h-3" strokeWidth={2} />
-    ) : status === 'Delayed' ? (
-      <Clock className="w-3 h-3" strokeWidth={1.5} />
-    ) : (
-      <XCircle className="w-3 h-3" strokeWidth={1.5} />
-    )}
-    {PROCESSING_LABELS.sourceStatus[status]}
-  </NeutralChip>
-);
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 interface AdminDataSourcesViewProps {
   dataSources: DataSourceStatus[];
   permissions: PermissionId[];
-  onRefresh: (sourceId: string) => void;
+  /** Checks every source that sends by itself (officers send the uploaded files). */
+  onCheckAll: () => void;
   onAddSource: (source: DataSourceStatus) => void;
+  /** Officers who can sign in, to call about a late file. */
+  officers: UserAccount[];
   /** Latest processing run (= latest forecast update) and how many sectors have a forecast. */
   lastRun?: ProcessingRun;
   sectorsForecast: number;
@@ -64,132 +50,201 @@ interface AdminDataSourcesViewProps {
 export const AdminDataSourcesView: React.FC<AdminDataSourcesViewProps> = ({
   dataSources,
   permissions,
-  onRefresh,
+  onCheckAll,
   onAddSource,
+  officers,
   lastRun,
   sectorsForecast,
   onOpenProcessing,
 }) => {
   const [isWizardOpen, setIsWizardOpen] = useState(false);
-  const canManage = permissions.includes('manage_data_sources');
-  // Late or incomplete sources first
-  const needsAttention = (d: DataSourceStatus) => d.status !== 'Healthy' || sourceCompleteness(d) < 100;
-  const sorted = [...dataSources].sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a)));
-  const lateCount = dataSources.filter(needsAttention).length;
+  const [check, setCheck] = useState<'idle' | 'checking' | 'done'>('idle');
 
-  if (!canManage) {
+  useEffect(() => {
+    if (check !== 'checking') return;
+    const t = setTimeout(() => {
+      onCheckAll();
+      setCheck('done');
+    }, 900);
+    return () => clearTimeout(t);
+  }, [check, onCheckAll]);
+
+  if (!permissions.includes('manage_data_sources')) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Data sources" subtitle="Feeds behind the forecasts" />
-        <div className={CARD_CLASS}>
-          <EmptyState icon={Lock} text="Your role does not have the “Manage data sources” permission." />
-        </div>
+      <div className={CARD_CLASS}>
+        <EmptyState icon={Lock} text="Your role can no longer manage data sources. An administrator can switch it back on in Users & access." />
       </div>
     );
   }
 
+  const late = dataSources.filter((d) => d.status !== 'Healthy');
+  const onTime = dataSources.filter((d) => d.status === 'Healthy');
+  const automatic = dataSources.filter((d) => d.kind !== 'File upload');
+  const stationsWork = dataSources.some((d) => d.kind === 'Station network' && d.status === 'Healthy');
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Data sources"
-        subtitle={`Where the forecast comes from · ${lateCount === 0 ? 'all data up to date' : `${lateCount} ${lateCount === 1 ? 'source needs' : 'sources need'} attention`} · simulated in the prototype`}
-        actions={
-          <button type="button" onClick={() => setIsWizardOpen(true)} className={PRIMARY_BUTTON}>
-            <Plug className="w-3.5 h-3.5" />
-            <span>Add a source</span>
-          </button>
+      <PageHero
+        badge="Data sources"
+        badgeIcon={Database}
+        title={
+          late.length === 0
+            ? `All ${dataSources.length} data sources are up to date.`
+            : `${late.length} of ${dataSources.length} data sources ${late.length === 1 ? 'needs' : 'need'} a check.`
         }
-      />
+        subtitle="The forecast is made from this weather and crop data. Here you check that it keeps coming in."
+        image={farmlandImg}
+        imageAlt="Farmland from above at dusk"
+      >
+        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={check === 'checking'}
+            onClick={() => setCheck('checking')}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer disabled:cursor-wait"
+          >
+            <RefreshCw className={`w-4 h-4 text-[#1F4A34] ${check === 'checking' ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+            {check === 'checking' ? 'Checking…' : 'Check for new data'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsWizardOpen(true)}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-white border border-white/40 text-[14px] font-semibold hover:bg-white/10 transition-all cursor-pointer"
+          >
+            <Plug className="w-4 h-4" strokeWidth={1.75} />
+            Add a source
+          </button>
+        </div>
+      </PageHero>
 
-      {/* The forecast model */}
-      <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4`}>
+      {check === 'done' && (
+        <div role="status" className="p-4 rounded-xl bg-[#E4ECDB] text-[14px] text-[#17271D] flex items-start gap-3">
+          <CheckCircle2 className="w-5 h-5 text-[#3E8E55] flex-shrink-0" strokeWidth={1.75} />
+          <span>
+            Checked {automatic.length} sources {plainWhen(`${NOW.dateFormatted} ${NOW.timeFormatted}`)}. They are up to date (simulated).
+            {late.some((d) => d.kind === 'File upload') ? ' Files from an officer only arrive when an officer uploads them.' : ''}
+          </span>
+        </div>
+      )}
+
+      {late.length > 0 && (
+        <section className="space-y-3" aria-labelledby="sources-late">
+          <h2 id="sources-late" className="text-[19px] font-semibold text-[#17271D]">Needs a check</h2>
+          {late.map((d) => {
+            const info = KIND_INFO[d.kind];
+            const StatusIcon = d.status === 'Error' ? XCircle : Clock;
+            const isUpload = d.kind === 'File upload';
+            return (
+              <article key={d.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+                <span className="w-11 h-11 rounded-full bg-[#1F4A34] text-white flex items-center justify-center flex-shrink-0">
+                  <StatusIcon className="w-5 h-5" strokeWidth={1.5} />
+                </span>
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div>
+                    <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">
+                      {d.name}: {PROCESSING_LABELS.sourceStatus[d.status].toLowerCase()}
+                    </h3>
+                    <p className="mt-1 text-[14px] text-[#17271D] leading-relaxed">
+                      {d.note}. Last data came {plainWhen(d.lastSync)}.
+                      {isUpload && stationsWork ? ' The weather stations still send their own readings.' : ''}
+                    </p>
+                  </div>
+                  {d.expectedToday > 0 && (
+                    <div className="max-w-md">
+                      <div className="h-2.5 rounded-full bg-[rgba(31,74,52,0.12)] overflow-hidden">
+                        <div className="h-full rounded-full bg-[#3E8E55]" style={{ width: `${(d.recordsToday / d.expectedToday) * 100}%` }} />
+                      </div>
+                      <span className="mt-1 block text-[13.5px] text-[#5B665E] tabular-nums">
+                        {d.recordsToday} of {d.expectedToday} {info.unit} have arrived
+                      </span>
+                    </div>
+                  )}
+                  {isUpload && officers.length > 0 && (
+                    <div className="p-3 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D] flex items-start gap-2">
+                      <Phone className="w-4 h-4 mt-0.5 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
+                      <div>
+                        Ask an officer to upload it on their Weather data page:
+                        {officers.map((o) => (
+                          <span key={o.id} className="block">
+                            {o.fullName}: {o.phone}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      <section className="space-y-3" aria-labelledby="sources-on-time">
+        <div>
+          <h2 id="sources-on-time" className="text-[19px] font-semibold text-[#17271D]">Working well</h2>
+          <p className="text-[13.5px] text-[#5B665E]">Simulated: the prototype does not contact any outside system.</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {onTime.map((d) => {
+            const info = KIND_INFO[d.kind];
+            const KindIcon = info.icon;
+            return (
+              <article key={d.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+                <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                  <KindIcon className="w-5 h-5" strokeWidth={1.5} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">{d.name}</h3>
+                  <p className="text-[14px] text-[#17271D]">{d.note}</p>
+                  <p className="mt-2 flex items-start gap-1.5 text-[13.5px] text-[#5B665E]">
+                    <CheckCircle2 className="w-4 h-4 mt-0.5 text-[#3E8E55] flex-shrink-0" strokeWidth={1.75} />
+                    <span>
+                      {d.expectedToday > 0 ? 'Last came' : 'Added'} {plainWhen(d.lastSync)}
+                      {d.expectedToday > 0 ? ` · ${d.recordsToday} of ${d.expectedToday} ${info.unit}` : ''}
+                      <span className="block">Comes {lowerFirst(d.schedule)}</span>
+                    </span>
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={`${CARD_CLASS} p-5 md:p-6 space-y-4`} aria-labelledby="sources-forecast">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <IconCircle icon={Database} />
-            <div>
-              <h3 className="text-[16px] font-semibold text-[#17271D] leading-tight">{FORECAST_MODEL.name}</h3>
-              <span className="text-[12px] text-[#5B665E]">Makes the rain and temperature forecast for every sector · simulated</span>
-            </div>
+          <div>
+            <h2 id="sources-forecast" className="text-[19px] font-semibold text-[#17271D]">What the forecast does with it</h2>
+            <p className="text-[14px] text-[#17271D]">
+              {lastRun ? `Last forecast: ${plainWhen(lastRun.startedAt)}` : 'No forecast yet'}, for {sectorsForecast} of {MUSANZE_SECTORS.length} sectors.
+              Next one at {PROCESSING_SCHEDULE.nextAt.slice(11)}.
+            </p>
           </div>
           <button type="button" onClick={onOpenProcessing} className={SECONDARY_BUTTON}>
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Updates and history</span>
+            Open data processing
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
-          <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)]">
-            <span className="block text-[#5B665E]">Last forecast update</span>
-            <span className="block text-[14px] font-semibold text-[#17271D] tabular-nums">{lastRun ? lastRun.startedAt : '—'}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)]">
-            <span className="block text-[#5B665E]">Next update</span>
-            <span className="block text-[14px] font-semibold text-[#17271D] tabular-nums">{PROCESSING_SCHEDULE.nextAt}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)]">
-            <span className="block text-[#5B665E]">Sectors with a forecast</span>
-            <span className="block text-[14px] font-semibold text-[#17271D] tabular-nums">{sectorsForecast} of 15</span>
-          </div>
-        </div>
         <div>
-          <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Learned from</span>
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <h3 className="text-[14.5px] font-semibold text-[#17271D]">It learned from earlier years</h3>
+          <ul className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5">
             {FORECAST_MODEL.trainedOn.map((t) => (
-              <li key={t.what} className="p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.08)] text-[12.5px]">
-                <span className="block font-semibold text-[#17271D]">{t.source}</span>
-                <span className="block text-[#5B665E]">
-                  {t.what} · {t.years}
+              <li key={t.what} className="text-[14px] text-[#17271D] flex items-start gap-2">
+                <Check className="w-4 h-4 mt-0.5 text-[#3E8E55] flex-shrink-0" strokeWidth={2} />
+                <span>
+                  {t.what}
+                  <span className="block text-[13px] text-[#5B665E]">
+                    {t.source} · {t.years}
+                  </span>
                 </span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 flex items-start gap-1.5 text-[11.5px] text-[#5B665E]">
-            <Info className="w-3.5 h-3.5 text-[#1F4A34] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-            Prototype: the model and its data are simulated, and the years are illustrative. Naming the data owners does not mean they endorse IHINGA AI.
-          </p>
         </div>
-      </div>
-
-      {/* The data the model reads every update (late ones first) */}
-      <div className={`${CARD_CLASS} p-5 md:p-6`}>
-        <h3 className="text-[16px] font-semibold text-[#17271D] pb-3 border-b border-[rgba(31,74,52,0.08)]">Data coming in</h3>
-        <div className="divide-y divide-[rgba(31,74,52,0.06)]">
-          {sorted.map((d) => {
-            const pct = sourceCompleteness(d);
-            const late = needsAttention(d);
-            return (
-              <div key={d.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <IconCircle icon={KIND_ICON[d.kind]} />
-                  <div className="min-w-0 text-[12.5px]">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-[14px] font-semibold text-[#17271D]">{d.name}</span>
-                      <StatusChip status={d.status} />
-                    </span>
-                    <span className="block text-[#5B665E] mt-0.5">
-                      {d.note} · updates: {d.schedule}
-                    </span>
-                    <span className={`block tabular-nums mt-0.5 ${late ? 'text-[#17271D] font-medium' : 'text-[#5B665E]'}`}>
-                      {late && <AlertCircle className="inline w-3.5 h-3.5 mr-1 -mt-0.5" strokeWidth={1.5} />}
-                      Received today: {d.recordsToday} of {d.expectedToday} ({pct}%) · last update {d.lastSync}
-                    </span>
-                  </div>
-                </div>
-                {d.kind === 'File upload' ? (
-                  <NeutralChip tone="outline">
-                    <UserRound className="w-3 h-3" strokeWidth={1.5} />
-                    Sent by the agricultural officer
-                  </NeutralChip>
-                ) : (
-                  <button type="button" onClick={() => onRefresh(d.id)} className={SECONDARY_BUTTON}>
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Check now</span>
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+        <p className="text-[13px] text-[#5B665E]">
+          The forecast and its data are simulated and the years are illustrative. Naming a data owner does not mean they support IHINGA AI.
+        </p>
+      </section>
 
       <ConnectionWizard
         isOpen={isWizardOpen}
@@ -205,10 +260,14 @@ export const AdminDataSourcesView: React.FC<AdminDataSourcesViewProps> = ({
 };
 
 // ---------------------------------------------------------------------------
-const WIZARD_STEPS = ['Type', 'Web address', 'Sign-in', 'How often', 'Test'] as const;
-const KINDS: DataSourceStatus['kind'][] = ['Station network', 'Satellite', 'Crop data', 'File upload'];
+const WIZARD_STEPS = ['What is it?', 'Where does it come from?', 'Try it'] as const;
+const KINDS = Object.keys(KIND_INFO) as DataSourceStatus['kind'][];
 const SCHEDULES = ['Every 15 minutes', 'Every hour', 'Every 6 hours', 'Daily at 12:00', 'Weekly on Sunday'];
+/** People cannot send a file every few minutes. */
+const UPLOAD_SCHEDULES = ['Every day', 'Every week', 'Every month'];
+const FIELD_LABEL = 'block text-[13px] font-semibold text-[#17271D] mb-1.5';
 
+/** Connect a source in three steps: what it is → where it comes from → try it and save. */
 const ConnectionWizard: React.FC<{
   isOpen: boolean;
   onClose: () => void;
@@ -225,16 +284,15 @@ const ConnectionWizard: React.FC<{
   const [tested, setTested] = useState<'idle' | 'testing' | 'ok'>('idle');
 
   useEffect(() => {
-    if (isOpen) {
-      setStep(0);
-      setKind('Station network');
-      setName('');
-      setEndpoint('');
-      setUsername('');
-      setSecret('');
-      setSchedule(SCHEDULES[1]);
-      setTested('idle');
-    }
+    if (!isOpen) return;
+    setStep(0);
+    setKind('Station network');
+    setName('');
+    setEndpoint('');
+    setUsername('');
+    setSecret('');
+    setSchedule(SCHEDULES[1]);
+    setTested('idle');
   }, [isOpen]);
 
   useEffect(() => {
@@ -243,27 +301,31 @@ const ConnectionWizard: React.FC<{
     return () => clearTimeout(t);
   }, [tested]);
 
+  const isUpload = kind === 'File upload';
+  const schedules = isUpload ? UPLOAD_SCHEDULES : SCHEDULES;
   const nameTaken = existingNames.includes(name.trim().toLowerCase());
-  const canNext =
+  // What still stops the next step, so the button is never greyed out without a reason
+  const missing = (
     step === 0
-      ? name.trim() !== '' && !nameTaken
-      : step === 1
-      ? endpoint.trim() !== ''
-      : step === 2
-      ? kind === 'File upload' || (username.trim() !== '' && secret.trim() !== '')
-      : step === 3
-      ? true
-      : tested === 'ok';
+      ? [name.trim() === '' && 'a name']
+      : step === 1 && !isUpload
+      ? [endpoint.trim() === '' && 'web address', username.trim() === '' && 'user name', secret.trim() === '' && 'access key']
+      : step === 2 && !isUpload
+      ? [tested !== 'ok' && 'try the connection']
+      : []
+  ).filter(Boolean) as string[];
+  const canNext = missing.length === 0 && !nameTaken;
 
   return (
     <CoopModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Connect a data source"
-      subtitle={`Step ${step + 1} of ${WIZARD_STEPS.length}: ${WIZARD_STEPS[step]} · simulated connection`}
+      title="Add a source"
+      subtitle={`Step ${step + 1} of ${WIZARD_STEPS.length}: ${WIZARD_STEPS[step]}`}
       icon={Plug}
       footer={
         <>
+          {missing.length > 0 && <span className="mr-auto text-[13px] text-[#5B665E]">Still needed: {missing.join(', ')}</span>}
           <button type="button" onClick={step === 0 ? onClose : () => setStep(step - 1)} className={SECONDARY_BUTTON}>
             {step === 0 ? 'Cancel' : 'Back'}
           </button>
@@ -282,8 +344,8 @@ const ConnectionWizard: React.FC<{
                   kind,
                   status: 'Healthy',
                   lastSync: `${NOW.dateFormatted.slice(0, 5)} ${NOW.timeFormatted}`,
-                  note: 'Connected just now',
-                  endpoint: endpoint.trim(),
+                  note: isUpload ? 'Waiting for the first file' : 'Waiting for the first data',
+                  endpoint: isUpload ? 'Officer upload (Weather data page)' : endpoint.trim(),
                   schedule,
                   recordsToday: 0,
                   expectedToday: 0,
@@ -298,7 +360,7 @@ const ConnectionWizard: React.FC<{
         </>
       }
     >
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5" aria-hidden="true">
         {WIZARD_STEPS.map((s, i) => (
           <div key={s} className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-[#3E8E55]' : 'bg-[#E4ECDB]'}`} />
         ))}
@@ -306,73 +368,99 @@ const ConnectionWizard: React.FC<{
 
       {step === 0 && (
         <>
-          <PillSelect label="Source type" value={kind} onChange={(v) => setKind(v as DataSourceStatus['kind'])} options={KINDS.map((k) => ({ value: k, label: k }))} />
+          <div role="radiogroup" aria-label="Type of source" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {KINDS.map((k) => {
+              const info = KIND_INFO[k];
+              const KindIcon = info.icon;
+              const on = kind === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    setKind(k);
+                    setSchedule(k === 'File upload' ? UPLOAD_SCHEDULES[1] : SCHEDULES[1]);
+                  }}
+                  className={`p-3.5 rounded-[16px] border text-left flex items-start gap-3 cursor-pointer transition-colors ${
+                    on ? 'bg-[#1F4A34] border-[#1F4A34] text-white' : 'bg-white border-[rgba(31,74,52,0.18)] text-[#17271D] hover:border-[#1F4A34]'
+                  }`}
+                >
+                  <KindIcon className="w-5 h-5 mt-0.5 flex-shrink-0" strokeWidth={1.5} />
+                  <span>
+                    <span className="block text-[14.5px] font-semibold">{info.label}</span>
+                    <span className={`block text-[13px] ${on ? 'text-white/85' : 'text-[#5B665E]'}`}>{info.about}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
           <label className="block">
-            <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Name</span>
+            <span className={FIELD_LABEL}>Name it</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cyuve rain gauges" className={TEXT_INPUT} />
-            {nameTaken && <span className="block mt-1 text-[12px] text-[#17271D]">A source with this name already exists.</span>}
+            {nameTaken && <span className="block mt-1 text-[13px] font-medium text-[#17271D]">A source with this name already exists.</span>}
           </label>
         </>
       )}
+
       {step === 1 && (
-        <label className="block">
-          <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Web address of the data</span>
-          <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="e.g. gauges.ihinga.demo/cyuve" className={TEXT_INPUT} />
-          <span className="block mt-1 text-[12px] text-[#5B665E]">In the prototype no real connection is made.</span>
-        </label>
-      )}
-      {step === 2 &&
-        (kind === 'File upload' ? (
-          <p className="text-[12.5px] text-[#5B665E]">File uploads need no sign-in. The agricultural officer adds files on the Weather data page.</p>
-        ) : (
-          <>
-            <label className="block">
-              <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">User name</span>
-              <input value={username} onChange={(e) => setUsername(e.target.value)} className={TEXT_INPUT} autoComplete="off" />
-            </label>
-            <label className="block">
-              <span className="block text-[12px] font-semibold text-[#17271D] mb-1.5">Access key</span>
-              <input
-                type="password"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                className={TEXT_INPUT}
-                autoComplete="new-password"
-              />
-              <span className="block mt-1 text-[12px] text-[#5B665E]">Shown masked and never displayed again.</span>
-            </label>
-          </>
-        ))}
-      {step === 3 && (
-        <PillSelect label="How often to check" value={schedule} onChange={setSchedule} options={SCHEDULES.map((s) => ({ value: s, label: s }))} />
-      )}
-      {step === 4 && (
-        <div className="space-y-3">
-          <div className="p-3.5 rounded-xl bg-[#F4F6EF] border border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#17271D] space-y-0.5">
-            <span className="block">
-              <span className="font-semibold">{name}</span> · {kind}
-            </span>
-            <span className="block text-[#5B665E] break-all">{endpoint}</span>
-            <span className="block text-[#5B665E]">
-              {schedule}
-              {kind !== 'File upload' && secret ? ` · key ${'•'.repeat(Math.min(8, secret.length))}` : ''}
-            </span>
-          </div>
-          <button type="button" disabled={tested === 'testing'} onClick={() => setTested('testing')} className={SECONDARY_BUTTON}>
-            <RefreshCw className={`w-3.5 h-3.5 ${tested === 'testing' ? 'animate-spin' : ''}`} />
-            <span>{tested === 'testing' ? 'Testing…' : 'Test connection'}</span>
-          </button>
-          {tested === 'ok' && (
-            <p className="flex items-center gap-1.5 text-[12.5px] text-[#17271D]">
-              <Check className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
-              Test passed (simulated). Save to start syncing.
+        <>
+          {isUpload ? (
+            <p className="text-[14px] text-[#17271D]">
+              No connection is needed. An officer adds the files on their Weather data page.
             </p>
+          ) : (
+            <>
+              <label className="block">
+                <span className={FIELD_LABEL}>Web address of the data</span>
+                <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="e.g. gauges.ihinga.demo/cyuve" className={TEXT_INPUT} />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className={FIELD_LABEL}>User name</span>
+                  <input value={username} onChange={(e) => setUsername(e.target.value)} className={TEXT_INPUT} autoComplete="off" />
+                </label>
+                <label className="block">
+                  <span className={FIELD_LABEL}>Access key</span>
+                  <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} className={TEXT_INPUT} autoComplete="new-password" />
+                </label>
+              </div>
+              <p className="text-[13px] text-[#5B665E]">The data owner gives you these. The key stays hidden and is not saved in this prototype.</p>
+            </>
           )}
-          <p className="flex items-center gap-1.5 text-[12px] text-[#5B665E]">
-            <Info className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
-            Simulated feed — the prototype does not contact any outside system.
-          </p>
-        </div>
+          <PillSelect
+            label={isUpload ? 'How often should a file come?' : 'How often should we check it?'}
+            value={schedule}
+            onChange={setSchedule}
+            options={schedules.map((s) => ({ value: s, label: s }))}
+          />
+        </>
+      )}
+
+      {step === 2 && (
+        <>
+          <div className="p-3.5 rounded-xl bg-[#F4F6EF] text-[14px] text-[#17271D]">
+            <span className="block font-semibold">{name}</span>
+            <span className="block text-[#5B665E]">
+              {KIND_INFO[kind].label} · {lowerFirst(schedule)}
+            </span>
+            {!isUpload && <span className="block text-[#5B665E] break-all">{endpoint}</span>}
+          </div>
+          {isUpload ? (
+            <p className="text-[14px] text-[#17271D]">Ready to save. Then tell your officers to start uploading.</p>
+          ) : tested === 'ok' ? (
+            <p role="status" className="flex items-center gap-2 text-[14px] text-[#17271D]">
+              <CheckCircle2 className="w-5 h-5 text-[#3E8E55]" strokeWidth={1.75} />
+              It works (simulated). Save to start.
+            </p>
+          ) : (
+            <button type="button" disabled={tested === 'testing'} onClick={() => setTested('testing')} className={PRIMARY_BUTTON}>
+              <RefreshCw className={`w-3.5 h-3.5 ${tested === 'testing' ? 'animate-spin' : ''}`} />
+              {tested === 'testing' ? 'Trying…' : 'Try the connection'}
+            </button>
+          )}
+        </>
       )}
     </CoopModal>
   );

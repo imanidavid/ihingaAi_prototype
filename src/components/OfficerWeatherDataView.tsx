@@ -94,10 +94,10 @@ export const OfficerWeatherDataView: React.FC<OfficerWeatherDataViewProps> = ({
           </div>
           <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-3xl">
             {expected === 0
-              ? 'No hand uploads are expected today.'
+              ? 'No hand uploads are expected this week.'
               : missing === 0
-              ? `All ${expected} hand-uploaded readings are in for today.`
-              : `${received} of ${expected} hand-uploaded readings are in for today. ${missing} still to upload.`}
+              ? `All ${expected} hand-uploaded readings are in for this week.`
+              : `${received} of ${expected} hand-uploaded readings are in for this week. ${missing} still to upload.`}
           </h1>
           <p className="mt-2 text-[15px] text-white/90 max-w-3xl">
             The station network sends most readings by itself. Upload the ones it cannot send, and forecast days when needed. Farmers&rsquo; weather and sector risk change as soon as you import.
@@ -105,7 +105,7 @@ export const OfficerWeatherDataView: React.FC<OfficerWeatherDataViewProps> = ({
           <div className="mt-4 flex flex-wrap gap-2">
             {manualSources.map((d) => (
               <span key={d.id} className="px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[13px] tabular-nums">
-                {d.name}: {sourceCompleteness(d)}% · last upload {d.lastSync}
+                {d.name}: {d.expectedToday > 0 ? `${sourceCompleteness(d)}% · last upload ${d.lastSync}` : 'waiting for the first file'}
               </span>
             ))}
             <span className="px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[13px]">{plainForecastSource(forecastSource)}</span>

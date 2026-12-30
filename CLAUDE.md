@@ -350,10 +350,11 @@ row), then the selected sector in detail (dry spell, temperature, season onset f
 `computeHazardCards` / `computeSeasonOnset`, the rain chart whose caption is the computed forecast
 skill, `computeForecastSkill`, simulated gauge data) and the district crop risk table.
 
-Admin data (13/10/2026): Data sources shows the forecast model first (`FORECAST_MODEL`: learned
-from Meteo Rwanda station rain and temperature, MINAGRI crop data, satellite rain and crop
-greenness; simulated, years illustrative, with a note that naming the data owners is not an
-endorsement), then one "Data coming in" list (late sources first). Admin pages use plain words:
+Admin data (13/10/2026, reworked 30/12/2026): Data sources opens with how many sources need a check, then
+late sources (officers to call for hand uploads), the sources that work, and what the forecast does with
+them (`FORECAST_MODEL`; simulated, years illustrative, with a note that naming the data owners is not an
+endorsement). "Check for new data" checks every automatic source at once. A source added in the demo has
+`expectedToday` 0: show it as waiting, never as received. Admin pages use plain words:
 `PROCESSING_LABELS` maps the stored technical values (gap method, outlier threshold,
 interpolation, aggregation, run trigger and result, source status) to everyday labels.
 
