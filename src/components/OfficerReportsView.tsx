@@ -1,1871 +1,313 @@
-import React, { useState, useMemo } from 'react';
-import { DateTimeRangePicker } from './DateTimeRangePicker';
+import React, { useMemo, useState } from 'react';
+import { CalendarClock, CheckCircle2, FileText, Pencil, Plus } from 'lucide-react';
+import { GeneratedReport, GeneratedReportType, ScheduledReportItem } from '../types';
+import { NOW, OFFICER_DATA, SEASON_START_DATE, formatDMY, formatDayShort } from '../data/musanzeData';
 import {
-  FileText,
-  Plus,
-  Calendar,
-  Clock,
-  Send,
-  Download,
-  Check,
-  ChevronDown,
-  X,
-  Printer,
-  CheckCircle2,
-  ToggleLeft,
-  ToggleRight,
-  Trash2,
-} from 'lucide-react';
-import {
-  WarningItem,
-  ReportItem,
-  GeneratedReport,
-  ScheduledReportItem,
-  GeneratedReportType,
-  ReportSectionConfig,
-  RiskLevel,
-  SectorRegisterEntry,
-} from '../types';
-import {
-  CROP_LOSS_ILLUSTRATIVE,
-  INITIAL_GENERATED_REPORTS,
-  INITIAL_SCHEDULED_REPORTS,
+  REPORT_TYPE_INFO,
+  ReportStore,
+  buildReportContent,
+  nextScheduleDate,
+  periodWords,
+  reportToCsv,
+  scheduleWords,
+  scopeWords,
 } from '../data/reportsModuleData';
-import {
-  computeSectorClimateRisk,
-  computeDistrictClimateRisk,
-  registeredFarmers,
-  totalRegisteredFarmers,
-  reportsInLastDays,
-  warningCoversSector,
-  NOW,
-  parseDMY,
-  reportsThisSeason,
-  LOW_RESPONSE_PCT,
-  RISK_LEVEL_COLORS,
-  OFFICER_DATA,
-} from '../data/musanzeData';
+import { PageHero } from './PageHero';
+import { CARD_CLASS, EmptyState, PRIMARY_BUTTON, SECONDARY_BUTTON, SegmentedTabs, Toggle } from './coop/CoopUi';
+import { NewReport, NewReportModal, ScheduleModal, SendReportModal } from './reports/ReportModals';
+import { ReportPreview } from './reports/ReportPreview';
+import { SeasonNumbers } from './reports/SeasonNumbers';
 
-interface OfficerReportsViewProps {
-  warnings: WarningItem[];
-  reports: ReportItem[];
-  reportsList?: GeneratedReport[];
-  onReportsListChange?: React.Dispatch<React.SetStateAction<GeneratedReport[]>>;
-  onShowToast: (message: string) => void;
-  /** Report types offered in "New report" (officer/admin: the five district types; researcher: research types). */
-  reportTypes?: GeneratedReportType[];
-  /** Short name of the signed-in author, e.g. "Claudine M.". */
-  authorName?: string;
-  /** Each sector's forecast risk (forecast series + threshold rules). */
-  forecastRisk: Record<string, RiskLevel>;
-  /** Registered farmers per sector (administrator's sector register). */
-  sectorRegister: SectorRegisterEntry[];
-}
+type ReportsTab = 'library' | 'automatic' | 'season';
+const PAGE_SIZE = 6;
 
-export const DISTRICT_REPORT_TYPES: GeneratedReportType[] = [
+const DISTRICT_REPORT_TYPES: GeneratedReportType[] = [
   'District risk summary',
-  'Seasonal forecast',
+  'Situation report',
   'Warning effectiveness',
   'Farmer engagement',
-  'Situation report',
+  'Seasonal forecast',
 ];
 
-// Preset section configurations and descriptions per report type
-const REPORT_TYPE_PRESETS: Record<
-  GeneratedReportType,
-  {
-    description: string;
-    sections: ReportSectionConfig;
-  }
-> = {
-  'District risk summary': {
-    description: 'District risk summary — risk by sector, active warnings, field reports.',
-    sections: {
-      executiveSummary: true,
-      riskBySector: true,
-      warnings: true,
-      fieldReports: true,
-      cropLossEstimate: false,
-      engagement: false,
-    },
-  },
-  'Seasonal forecast': {
-    description: 'Seasonal forecast — executive summary, risk by sector, crop loss estimate.',
-    sections: {
-      executiveSummary: true,
-      riskBySector: true,
-      cropLossEstimate: true,
-      warnings: false,
-      fieldReports: false,
-      engagement: false,
-    },
-  },
-  'Warning effectiveness': {
-    description: 'Warning effectiveness — executive summary, warnings, engagement.',
-    sections: {
-      executiveSummary: true,
-      warnings: true,
-      engagement: true,
-      riskBySector: false,
-      fieldReports: false,
-      cropLossEstimate: false,
-    },
-  },
-  'Farmer engagement': {
-    description: 'Farmer engagement — executive summary, engagement, field reports.',
-    sections: {
-      executiveSummary: true,
-      engagement: true,
-      fieldReports: true,
-      riskBySector: false,
-      warnings: false,
-      cropLossEstimate: false,
-    },
-  },
-  'Model validation': {
-    description: 'Model validation — executive summary, warnings and whether field reports confirmed them.',
-    sections: {
-      executiveSummary: true,
-      warnings: true,
-      fieldReports: true,
-      riskBySector: false,
-      cropLossEstimate: false,
-      engagement: false,
-    },
-  },
-  'Field data summary': {
-    description: 'Field data summary — executive summary, risk by sector, field reports (no farmer names).',
-    sections: {
-      executiveSummary: true,
-      riskBySector: true,
-      fieldReports: true,
-      warnings: false,
-      cropLossEstimate: false,
-      engagement: false,
-    },
-  },
-  'Situation report': {
-    description: 'Situation report — executive summary, warnings, risk by sector, crop loss estimate.',
-    sections: {
-      executiveSummary: true,
-      warnings: true,
-      riskBySector: true,
-      cropLossEstimate: true,
-      fieldReports: false,
-      engagement: false,
-    },
-  },
-};
+interface OfficerReportsViewProps {
+  store: ReportStore;
+  reportsList: GeneratedReport[];
+  onReportsListChange: React.Dispatch<React.SetStateAction<GeneratedReport[]>>;
+  schedules: ScheduledReportItem[];
+  onSchedulesChange: React.Dispatch<React.SetStateAction<ScheduledReportItem[]>>;
+  /** Report types offered (officer and administrator: the district types; researcher: research types). */
+  reportTypes?: GeneratedReportType[];
+  /** Short name of the signed-in author, e.g. "Claudine M.". */
+  authorName: string;
+  /** "Download data" permission: without it reports can be read and sent, not saved as files. */
+  canDownload: boolean;
+  /** How warnings arrived (SMS, call, app). Off for the administrator, who has it on Notifications. */
+  showChannels: boolean;
+  /** Writes to the audit log. */
+  onLog: (action: string, target: string) => void;
+  onShowToast: (message: string) => void;
+}
 
+/** Reports for officers, administrators and researchers: make one, read it, send it. */
 export const OfficerReportsView: React.FC<OfficerReportsViewProps> = ({
-  warnings,
-  reports,
-  reportsList: propsReportsList,
+  store,
+  reportsList,
   onReportsListChange,
-  onShowToast,
+  schedules,
+  onSchedulesChange,
   reportTypes = DISTRICT_REPORT_TYPES,
-  authorName = 'Claudine M.',
-  forecastRisk,
-  sectorRegister,
+  authorName,
+  canDownload,
+  showChannels,
+  onLog,
+  onShowToast,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'library' | 'scheduled'>('overview');
-  const [internalReportsList, setInternalReportsList] = useState<GeneratedReport[]>(INITIAL_GENERATED_REPORTS);
-  const reportsList = propsReportsList || internalReportsList;
-  const setReportsList = onReportsListChange || setInternalReportsList;
-  const [scheduledList, setScheduledList] = useState<ScheduledReportItem[]>(INITIAL_SCHEDULED_REPORTS);
+  const [tab, setTab] = useState<ReportsTab>('library');
+  const [isMaking, setIsMaking] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [editing, setEditing] = useState<ScheduledReportItem | 'new' | null>(null);
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
-  // Modals & Drawers state
-  const [previewReport, setPreviewReport] = useState<GeneratedReport | null>(null);
-  const [isNewReportModalOpen, setIsNewReportModalOpen] = useState(false);
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
-  const [editingSchedule, setEditingSchedule] = useState<ScheduledReportItem | null>(null);
-  const [sendReportTarget, setSendReportTarget] = useState<GeneratedReport | null>(null);
+  const open = reportsList.find((r) => r.id === openId) ?? null;
+  const content = useMemo(() => (open ? buildReportContent(open, store) : null), [open, store]);
+  const season = useMemo(() => buildReportContent({ from: SEASON_START_DATE, to: NOW.dateFormatted, sectors: ['All'] }, store), [store]);
 
-  // -------------------------------------------------------------------------
-  // NEW REPORT BUILDER STATE
-  // -------------------------------------------------------------------------
-  const [newType, setNewType] = useState<GeneratedReportType>(reportTypes[0]);
-  const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
-  const [newPeriodType, setNewPeriodType] = useState<'season' | 'month' | 'week' | 'custom'>('season');
-  const [customStartDate, setCustomStartDate] = useState('21/09/2026');
-  const [customEndDate, setCustomEndDate] = useState('28/09/2026');
-  const [newSectorsMode, setNewSectorsMode] = useState<'all' | 'selected'>('all');
-  const [selectedSectors, setSelectedSectors] = useState<string[]>([
-    'Kinigi',
-    'Busogo',
-    'Remera',
-    'Muhoza',
-  ]);
-  const [newSections, setNewSections] = useState<ReportSectionConfig>(
-    REPORT_TYPE_PRESETS['District risk summary'].sections
-  );
-  const [isCustomizeSectionsOpen, setIsCustomizeSectionsOpen] = useState(false);
-  const [reportName, setReportName] = useState('District risk summary · Season 2026/27 A');
-  const [isNameManuallyEdited, setIsNameManuallyEdited] = useState(false);
+  const drafts = reportsList.filter((r) => r.status === 'Draft');
+  const sent = reportsList.filter((r) => r.status === 'Sent');
+  const next = schedules
+    .filter((s) => s.enabled)
+    .map((s) => ({ s, at: nextScheduleDate(s) }))
+    .sort((a, b) => a.at.getTime() - b.at.getTime())[0];
 
-  // Schedule Modal form state
-  const [schedType, setSchedType] = useState<GeneratedReportType>('District risk summary');
-  const [schedFrequency, setSchedFrequency] = useState('Every Monday 07:00');
-  const [schedFormat, setSchedFormat] = useState<'PDF' | 'Excel' | 'PDF + Excel'>('PDF');
-  const [schedRecipients, setSchedRecipients] = useState<{ name: string; email: string }[]>([
-    { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
-  ]);
-  const [newRecipientName, setNewRecipientName] = useState('');
-  const [newRecipientEmail, setNewRecipientEmail] = useState('');
-
-  // Send Modal state
-  const [sendRecipients, setSendRecipients] = useState<
-    { name: string; email: string; selected: boolean }[]
-  >([
-    { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo', selected: true },
-    { name: 'Partner extension team (demo)', email: 'extension.partner@ihinga.demo', selected: true },
-    { name: 'District executive office (demo)', email: 'district.exec@ihinga.demo', selected: false },
-  ]);
-
-  // =========================================================================
-  // DYNAMIC COMPUTATIONS FROM SHARED STORE
-  // =========================================================================
-  const allSectorNames = useMemo(() => sectorRegister.map((s) => s.sector), [sectorRegister]);
-  const totalFarmers = totalRegisteredFarmers(sectorRegister);
-  const reports7Days = useMemo(() => reportsInLastDays(reports), [reports]);
-  const activeWarnings = useMemo(() => warnings.filter((w) => w.status === 'Active'), [warnings]);
-  const districtRisk = useMemo(
-    () => computeDistrictClimateRisk(allSectorNames, activeWarnings, forecastRisk),
-    [allSectorNames, activeWarnings, forecastRisk]
-  );
-
-  // A warning nobody has acknowledged yet (issued in this demo) is too early to measure.
-  // Acknowledgement comes from the delivery records, the same ones the officer dashboard reads.
-  const isDemoSessionWarning = (w: WarningItem): boolean => (w.totalAcknowledged ?? 0) === 0;
-
-  // Warnings measurable for acknowledgment (the 5 original warnings with delivery data)
-  const measurableWarnings = useMemo(
-    () => warnings.filter((w) => !isDemoSessionWarning(w) && w.acknowledgedPct !== undefined),
-    [warnings]
-  );
-
-  // Average acknowledged = mean of the measurable warnings' bars, computed. With original 5 warnings: 62%
-  // (Heavy Rain Influx 65 + Late Blight Threat 58 + Strong Ridge Winds 66 + Terrace Runoff 71 + Early-season dry spell 52) / 5 = 62.4% -> 62%
-  const avgAcknowledged = useMemo(() => {
-    if (!measurableWarnings.length) return 0;
-    const totalPct = measurableWarnings.reduce((acc, w) => acc + (w.acknowledgedPct || 0), 0);
-    return Math.round(totalPct / measurableWarnings.length);
-  }, [measurableWarnings]);
-
-  const warningsThisSeason = warnings.length;
-  const fieldReportsThisSeason = reportsThisSeason(reports).length;
-  // Engagement, all from the store: who confirmed the active warnings, who sent a report this week
-  const activeSent = activeWarnings.reduce((n, w) => n + (w.totalSent ?? 0), 0);
-  const activeConfirmed = activeWarnings.reduce((n, w) => n + (w.totalAcknowledged ?? 0), 0);
-  const activeConfirmedPct = activeSent > 0 ? Math.round((activeConfirmed / activeSent) * 100) : 0;
-  const reportingFarmers7 = new Set(reports7Days.map((r) => r.farmer)).size;
-  // How warnings reached farmers: delivered per channel across every warning's delivery records
-  const channelTotals = useMemo(() => {
-    const t: Record<'SMS' | 'Voice' | 'In-app', number> = { SMS: 0, Voice: 0, 'In-app': 0 };
-    warnings.forEach((w) => (w.channels || []).forEach((c) => (t[c.channel] += c.delivered)));
-    const all = t.SMS + t.Voice + t['In-app'];
-    return (['SMS', 'In-app', 'Voice'] as const).map((ch) => ({ channel: ch, delivered: t[ch], pct: all > 0 ? Math.round((t[ch] / all) * 100) : 0 }));
-  }, [warnings]);
-  const channelLine = channelTotals.map((c) => `${c.channel} ${c.pct}%`).join(' · ');
-
-  // 15 Sectors computed table data
-  const sectorRows = useMemo(() => {
-    return sectorRegister.map((sec) => ({
-      name: sec.sector,
-      risk: computeSectorClimateRisk(sec.sector, activeWarnings, forecastRisk),
-      activeWarningsCount: activeWarnings.filter((w) => warningCoversSector(w, sec.sector)).length,
-      reportsCount: reports7Days.filter((r) => r.sector === sec.sector).length,
-      farmersCount: sec.farmers,
-    }));
-  }, [sectorRegister, activeWarnings, reports7Days, forecastRisk]);
-
-  // Dynamic Executive Summary 3 sentences (updates if store changes)
-  const dynamicExecutiveSummary = useMemo(() => {
-    // Sentence 1: Musanze is at [districtRisk] level.
-    const sentence1 = `Musanze is at ${districtRisk} level.`;
-
-    // Sentence 2: [N] warnings are active, covering [X] of 15 sectors and [Y] farmers.
-    const activeCount = activeWarnings.length;
-    const coveredSectorsSet = new Set<string>();
-    activeWarnings.forEach((w) => {
-      if (w.sectors && (w.sectors.includes('All sectors') || w.sectors.length === 15)) {
-        allSectorNames.forEach((s) => coveredSectorsSet.add(s));
-      } else if (w.sectors) {
-        w.sectors.forEach((s) => coveredSectorsSet.add(s));
-      }
-    });
-
-    const sectorsCoveredCount = coveredSectorsSet.size;
-    const farmersCovered = Array.from(coveredSectorsSet).reduce(
-      (acc, s) => acc + registeredFarmers(sectorRegister, s),
-      0
-    );
-
-    const sentence2 =
-      activeCount > 0
-        ? `${activeCount} ${activeCount === 1 ? 'warning is' : 'warnings are'} active, covering ${sectorsCoveredCount} of ${
-            allSectorNames.length
-          } sectors and ${farmersCovered.toLocaleString()} farmers.`
-        : 'No warnings are currently active across the district.';
-
-    // Sentence 3: Busogo has the lowest response to the Heavy Rain Influx warning at 41%.
-    let sentence3 = '';
-    if (activeWarnings.length > 0) {
-      let lowestPct = 999;
-      let lowestSector = '';
-      let lowestWarningTitle = '';
-
-      activeWarnings.filter((w) => !isDemoSessionWarning(w)).forEach((w) => {
-        w.sectorBreakdown?.forEach((sb) => {
-          if (sb.percentage < lowestPct) {
-            lowestPct = sb.percentage;
-            lowestSector = sb.sector;
-            lowestWarningTitle = w.title;
-          }
-        });
-      });
-
-      if (lowestSector && lowestPct < 999) {
-        sentence3 = `${lowestSector} has the lowest response to the ${lowestWarningTitle} warning at ${lowestPct}%.`;
-      }
-    }
-
-    return [sentence1, sentence2, sentence3].filter(Boolean).join(' ');
-  }, [districtRisk, activeWarnings, allSectorNames, sectorRegister]);
-
-  // Compute period text for new report builder
-  const getPeriodLabel = (pType: 'season' | 'month' | 'week' | 'custom'): string => {
-    switch (pType) {
-      case 'season':
-        return 'Season 2026/27 A';
-      case 'month':
-        return 'This month (01–28/09)';
-      case 'week':
-        return 'Last 7 days (21–28/09)';
-      case 'custom':
-        return `${customStartDate} – ${customEndDate}`;
-    }
+  const make = (r: NewReport) => {
+    const report: GeneratedReport = { ...r, id: `rep-demo-${Date.now()}`, createdBy: authorName, date: NOW.dateFormatted, status: 'Draft' };
+    onReportsListChange((prev) => [report, ...prev]);
+    onLog('Made district report', report.title);
+    setIsMaking(false);
+    setTab('library');
+    setOpenId(report.id);
   };
 
-  // When report type changes, preset sections and update report name
-  const handleSelectReportType = (selectedType: GeneratedReportType) => {
-    setNewType(selectedType);
-    setIsTypeDropdownOpen(false);
-
-    // Preset the sections for this report type
-    const presetConfig = REPORT_TYPE_PRESETS[selectedType];
-    setNewSections({ ...presetConfig.sections });
-
-    // Update auto-filled name if user hasn't manually edited it
-    if (!isNameManuallyEdited) {
-      const periodLabel = getPeriodLabel(newPeriodType);
-      setReportName(`${selectedType} · ${periodLabel}`);
-    }
-  };
-
-  const handlePeriodChange = (pType: 'season' | 'month' | 'week' | 'custom') => {
-    setNewPeriodType(pType);
-    if (!isNameManuallyEdited) {
-      const periodLabel = getPeriodLabel(pType);
-      setReportName(`${newType} · ${periodLabel}`);
-    }
-  };
-
-  // Section count for builder summary line
-  const activeSectionCount = useMemo(() => {
-    return Object.values(newSections).filter(Boolean).length;
-  }, [newSections]);
-
-  const sectorsSummaryText = useMemo(() => {
-    if (newSectorsMode === 'all') return 'all 15 sectors';
-    return `${selectedSectors.length} selected sectors`;
-  }, [newSectorsMode, selectedSectors]);
-
-  // =========================================================================
-  // ACTIONS: CSV EXPORT
-  // =========================================================================
-  const handleDownloadCsv = (report: GeneratedReport) => {
-    const lines: string[] = [];
-
-    // Header
-    lines.push(`"IHINGA AI — Musanze District report"`);
-    lines.push(`"Report title","${report.title}"`);
-    lines.push(`"Report type","${report.type}"`);
-    lines.push(`"Period","${report.period}"`);
-    lines.push(`"Created by","${report.createdBy}"`);
-    lines.push(`"Generated date","${report.date}"`);
-    lines.push(`"Status","${report.status}"`);
-    lines.push(``);
-
-    // Executive summary (sentence case)
-    if (report.sections.executiveSummary) {
-      lines.push(`"Executive summary"`);
-      lines.push(`"${dynamicExecutiveSummary.replace(/"/g, '""')}"`);
-      lines.push(``);
-    }
-
-    // Risk by sector (sentence case)
-    if (report.sections.riskBySector) {
-      lines.push(`"Risk by sector (${sectorRows.length} sectors)"`);
-      lines.push(`"Sector","Climate risk","Active warnings","Field reports (7d)","Registered farmers"`);
-      sectorRows.forEach((r) => {
-        lines.push(`"${r.name}","${r.risk}","${r.activeWarningsCount}","${r.reportsCount}","${r.farmersCount}"`);
-      });
-      lines.push(``);
-    }
-
-    // Warnings (sentence case)
-    if (report.sections.warnings) {
-      lines.push(`"Warnings summary"`);
-      lines.push(`"Warning","Severity","Status","Category","Acknowledged %","Farmers reached","Timeframe"`);
-      warnings.forEach((w) => {
-        lines.push(
-          `"${w.title}","${w.severity}","${w.status}","${w.category || w.riskType}","${w.acknowledgedPct || 0}%","${w.farmersReached || 0}","${w.timeframe}"`
-        );
-      });
-      lines.push(``);
-    }
-
-    // Field reports (sentence case)
-    if (report.sections.fieldReports) {
-      lines.push(`"Field reports summary (last 7 days)"`);
-      lines.push(`"Report type","Count"`);
-      const countsByType: Record<string, number> = {
-        Rainfall: reports7Days.filter((r) => r.type === 'Rainfall').length,
-        'Flood / damage': reports7Days.filter((r) => r.type === 'Flood / damage').length,
-        'Crop condition': reports7Days.filter((r) => r.type === 'Crop condition').length,
-        'Pest / disease': reports7Days.filter((r) => r.type === 'Pest / disease').length,
-        Other: reports7Days.filter((r) => r.type === 'Other').length,
-      };
-      Object.entries(countsByType).forEach(([t, count]) => {
-        lines.push(`"${t}","${count}"`);
-      });
-      lines.push(`"Total 7-day reports","${reports7Days.length}"`);
-      lines.push(`"Total season reports","${fieldReportsThisSeason}"`);
-      lines.push(``);
-    }
-
-    // Crop loss estimate (sentence case)
-    if (report.sections.cropLossEstimate) {
-      lines.push(`"Crop loss estimate (illustrative, not measured)"`);
-      lines.push(`"Crop","Area at risk","Risk level","Note"`);
-      CROP_LOSS_ILLUSTRATIVE.forEach((c) => lines.push(`"${c.crop}","${c.areaHa} ha","${c.level}","${c.note}"`));
-      lines.push(``);
-    }
-
-    // Engagement (sentence case)
-    if (report.sections.engagement) {
-      lines.push(`"Farmer engagement"`);
-      lines.push(`"Metric","Value"`);
-      lines.push(`"Total registered farmers in Musanze","${totalFarmers.toLocaleString()}"`);
-      lines.push(`"Farmers who confirmed the active warnings","${activeConfirmed.toLocaleString()} of ${activeSent.toLocaleString()} (${activeConfirmedPct}%)"`);
-      lines.push(`"Farmers who sent a field report (last 7 days)","${reportingFarmers7}"`);
-      channelTotals.forEach((c) => lines.push(`"Delivered by ${c.channel}","${c.delivered.toLocaleString()} (${c.pct}%)"`));
-    }
-
-    const csvContent = lines.join('\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeTitle = report.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    link.href = url;
-    link.setAttribute('download', `${safeTitle}-2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const saveExcel = () => {
+    if (!open || !content) return;
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + reportToCsv(open, content)], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${open.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+    a.click();
     URL.revokeObjectURL(url);
-
-    onShowToast(`Downloaded ${report.title}.csv`);
+    onLog('Exported report', `${open.title} · Excel`);
+    onShowToast('Excel file saved');
   };
 
-  // =========================================================================
-  // ACTIONS: PDF PRINT EXPORT
-  // =========================================================================
-  const handlePrintPdf = (report: GeneratedReport) => {
-    setPreviewReport(report);
-    setTimeout(() => {
-      window.print();
-      onShowToast('Print dialog opened for PDF export');
-    }, 200);
+  const savePdf = () => {
+    if (!open) return;
+    onLog('Exported report', `${open.title} · PDF`);
+    window.print();
   };
 
-  // =========================================================================
-  // ACTIONS: SEND REPORT
-  // =========================================================================
-  const handleOpenSendModal = (report: GeneratedReport) => {
-    setSendReportTarget(report);
-  };
-
-  const handleConfirmSend = () => {
-    if (!sendReportTarget) return;
-    const selectedCount = sendRecipients.filter((r) => r.selected).length;
-
-    // Update status to 'Sent' in library
-    setReportsList((prev) =>
-      prev.map((r) => (r.id === sendReportTarget.id ? { ...r, status: 'Sent' as const } : r))
-    );
-
-    if (previewReport && previewReport.id === sendReportTarget.id) {
-      setPreviewReport((prev) => (prev ? { ...prev, status: 'Sent' } : null));
-    }
-
-    setSendReportTarget(null);
-    onShowToast(`Report sent to ${selectedCount} recipients`);
-  };
-
-  // =========================================================================
-  // ACTIONS: GENERATE NEW REPORT
-  // =========================================================================
-  const handleGenerateReport = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (
-      newPeriodType === 'custom' &&
-      (!customStartDate || !customEndDate || parseDMY(customEndDate).getTime() < parseDMY(customStartDate).getTime())
-    ) {
-      onShowToast('The end date must be on or after the start date');
-      return;
-    }
-
-    const computedPeriod = getPeriodLabel(newPeriodType);
-
-    const newReport: GeneratedReport = {
-      id: `rep-lib-${Date.now()}`,
-      title: reportName.trim() || `${newType} · ${computedPeriod}`,
-      type: newType,
-      period: computedPeriod,
-      createdBy: authorName,
-      date: '28/09',
-      status: 'Draft',
-      sectors: newSectorsMode === 'all' ? ['All'] : selectedSectors,
-      sections: { ...newSections },
-    };
-
-    setReportsList((prev) => [newReport, ...prev]);
-    setIsNewReportModalOpen(false);
-    setPreviewReport(newReport);
-    onShowToast('Report generated as Draft and opened in preview');
-  };
-
-  // =========================================================================
-  // ACTIONS: SCHEDULE MANAGEMENT
-  // =========================================================================
-  const handleToggleSchedule = (id: string) => {
-    setScheduledList((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          const nextState = !item.enabled;
-          onShowToast(`Schedule ${item.title} ${nextState ? 'resumed' : 'paused'}`);
-          return { ...item, enabled: nextState };
-        }
-        return item;
-      })
-    );
-  };
-
-  const handleOpenScheduleModal = (item?: ScheduledReportItem) => {
-    if (item) {
-      setEditingSchedule(item);
-      setSchedType(item.type);
-      setSchedFrequency(item.frequency);
-      setSchedFormat(item.format);
-      setSchedRecipients([...item.recipients]);
-    } else {
-      setEditingSchedule(null);
-      setSchedType('District risk summary');
-      setSchedFrequency('Every Monday 07:00');
-      setSchedFormat('PDF');
-      setSchedRecipients([
-        { name: 'District agriculture office (demo)', email: 'agri.office@ihinga.demo' },
-      ]);
-    }
-    setNewRecipientName('');
-    setNewRecipientEmail('');
-    setIsScheduleModalOpen(true);
-  };
-
-  const handleSaveSchedule = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingSchedule) {
-      setScheduledList((prev) =>
-        prev.map((item) =>
-          item.id === editingSchedule.id
-            ? {
-                ...item,
-                type: schedType,
-                title: schedType,
-                frequency: schedFrequency,
-                format: schedFormat,
-                recipients: schedRecipients,
-              }
-            : item
-        )
-      );
-      onShowToast('Schedule updated');
-    } else {
-      const newSchedule: ScheduledReportItem = {
-        id: `sched-${Date.now()}`,
-        title: schedType,
-        type: schedType,
-        frequency: schedFrequency,
-        format: schedFormat,
-        recipients: schedRecipients,
-        enabled: true,
-      };
-      setScheduledList((prev) => [...prev, newSchedule]);
-      onShowToast('Schedule created');
-    }
-    setIsScheduleModalOpen(false);
-  };
-
-  const handleAddRecipientToSchedule = () => {
-    if (!newRecipientEmail) return;
-    setSchedRecipients((prev) => [
-      ...prev,
-      { name: newRecipientName || newRecipientEmail.split('@')[0], email: newRecipientEmail },
-    ]);
-    setNewRecipientName('');
-    setNewRecipientEmail('');
-  };
-
-  const handleRemoveRecipientFromSchedule = (index: number) => {
-    setSchedRecipients((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // Helper for status badge styling
-  const renderStatusChip = (status: 'Draft' | 'Final' | 'Sent') => {
-    switch (status) {
-      case 'Sent':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E4ECDB] text-[#1F4A34] border border-[#1F4A34]/20">
-            <CheckCircle2 className="w-3 h-3 text-[#3E8E55]" strokeWidth={2} />
-            <span>Sent</span>
-          </span>
-        );
-      case 'Final':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F6EF] text-[#17271D] border border-[rgba(31,74,52,0.18)]">
-            <FileText className="w-3 h-3 text-[#1F4A34]" strokeWidth={1.5} />
-            <span>Final</span>
-          </span>
-        );
-      case 'Draft':
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBFCF8] text-[#5B665E] border border-[rgba(31,74,52,0.12)]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#5B665E]" />
-            <span>Draft</span>
-          </span>
-        );
-    }
-  };
+  const card = (r: GeneratedReport) => (
+    <article key={r.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+      <span
+        className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${
+          r.status === 'Draft' ? 'bg-[#1F4A34] text-white' : 'bg-[#E4ECDB] text-[#1F4A34]'
+        }`}
+      >
+        {r.status === 'Draft' ? <Pencil className="w-5 h-5" strokeWidth={1.5} /> : <CheckCircle2 className="w-5 h-5" strokeWidth={1.5} />}
+      </span>
+      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">{r.title}</h3>
+          <p className="text-[14px] text-[#17271D]">{REPORT_TYPE_INFO[r.type].about}</p>
+          <p className="text-[13.5px] text-[#5B665E]">
+            {periodWords(r)} · {scopeWords(r.sectors)} · by {r.createdBy}
+            {r.sentTo && r.sentTo.length > 0 && <span className="block">Sent to {r.sentTo.join(', ')}</span>}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpenId(r.id)}
+          aria-label={`Open ${r.title}`}
+          className={`${r.status === 'Draft' ? PRIMARY_BUTTON : SECONDARY_BUTTON} mt-3 sm:mt-0 flex-shrink-0`}
+        >
+          {r.status === 'Draft' ? 'Read and send' : 'Open'}
+        </button>
+      </div>
+    </article>
+  );
 
   return (
     <div className="space-y-6">
-      {/* Hero: the answer first — what is ready to share, and what goes out next */}
-      <div className="relative w-full rounded-[16px] overflow-hidden shadow-[0_2px_12px_rgba(31,74,52,0.08)] bg-[#1F4A34]">
-        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">
-          <img src={OFFICER_DATA.heroPhoto} alt="Musanze farms from above" className="w-full h-full object-cover object-center" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1F4A34]/95 via-[#1F4A34]/75 to-[#1F4A34]/10" />
-          <div className="absolute inset-0 bg-[#1F4A34]/20 mix-blend-multiply" />
-        </div>
-        <div className="relative z-10 p-6 md:p-8 text-white">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[12px] font-medium mb-3">
-            <FileText className="w-3.5 h-3.5 text-[#E4ECDB]" strokeWidth={2} />
-            <span>Reports · Musanze</span>
-          </div>
-          <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight max-w-3xl">
-            {reportsList.length} {reportsList.length === 1 ? 'report' : 'reports'} in the library
-            {reportsList.filter((r) => r.status === 'Draft').length > 0 ? `, ${reportsList.filter((r) => r.status === 'Draft').length} still a draft` : ''}.
-            {scheduledList.some((x) => x.enabled) ? ` Next by itself: ${scheduledList.find((x) => x.enabled)!.title}, ${scheduledList.find((x) => x.enabled)!.frequency.replace(/^Every /, 'every ')}.` : ''}
-          </h1>
-          <p className="mt-2 text-[15px] text-white/90 max-w-3xl">
-            Turn the season&rsquo;s numbers into reports for district leaders and partners: read the summary, make a report, then send it or let it go out by itself.
-          </p>
+      <PageHero
+        badge="Reports"
+        badgeIcon={FileText}
+        title={
+          drafts.length > 0
+            ? `${drafts.length} ${drafts.length === 1 ? 'report is' : 'reports are'} waiting to be sent.`
+            : reportsList.length > 0
+            ? 'All reports are sent.'
+            : 'No report made yet.'
+        }
+        subtitle="Here you turn the season's numbers into a report, read it, and send it to district leaders and partners."
+        image={OFFICER_DATA.heroPhoto}
+        imageAlt="Musanze farms from above"
+      >
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              // Reset builder to default preset
-              setNewType('District risk summary');
-              setNewSections(REPORT_TYPE_PRESETS['District risk summary'].sections);
-              setNewPeriodType('season');
-              setReportName('District risk summary · Season 2026/27 A');
-              setIsNameManuallyEdited(false);
-              setIsCustomizeSectionsOpen(false);
-              setIsNewReportModalOpen(true);
-            }}
-            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#17271D] text-[13px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
+            onClick={() => setIsMaking(true)}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-[#1F4A34]" />
+            <Plus className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
             New report
           </button>
-        </div>
-      </div>
-
-      {/* ========================================================================= */}
-      {/* SEGMENTED CONTROL: [Overview] [Report library] [Scheduled] */}
-      {/* ========================================================================= */}
-      <div className="flex items-center justify-between">
-        <div className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
-              activeTab === 'overview'
-                ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            This season
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('library')}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'library'
-                ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            <span>Report library</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-semibold ${
-                activeTab === 'library'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[#1F4A34]/10 text-[#1F4A34]'
-              }`}
-            >
-              {reportsList.length}
+          {next && (
+            <span className="text-[14px] text-white/90">
+              Next one by itself: {next.s.type}, {formatDayShort(formatDMY(next.at))} at {next.s.time}.
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('scheduled')}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'scheduled'
-                ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                : 'text-[#5B665E] hover:text-[#17271D]'
-            }`}
-          >
-            <span>Scheduled</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-semibold ${
-                activeTab === 'scheduled'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[#1F4A34]/10 text-[#1F4A34]'
-              }`}
-            >
-              {scheduledList.filter((s) => s.enabled).length}
-            </span>
-          </button>
+          )}
         </div>
-      </div>
+      </PageHero>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: OVERVIEW */}
-      {/* ========================================================================= */}
-      {activeTab === 'overview' && (
+      <SegmentedTabs<ReportsTab>
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'library', label: 'All reports' },
+          { id: 'automatic', label: 'Sent by themselves' },
+          { id: 'season', label: 'This season in numbers' },
+        ]}
+      />
+
+      {tab === 'library' && (
         <div className="space-y-6">
-          {/* The summary every report starts with, in one paragraph */}
-          <div className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] border-l-[6px] border-l-[#1F4A34] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-            <span className="block text-[12.5px] font-semibold text-[#1F4A34]">Summary right now (the first lines of every report)</span>
-            <p className="mt-1.5 text-[16px] text-[#17271D] leading-relaxed">{dynamicExecutiveSummary}</p>
-          </div>
-
-          {/* Four numbers, all computed */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { big: `${warningsThisSeason}`, label: 'Warnings this season', sub: `${activeWarnings.length} active now` },
-              { big: `${avgAcknowledged}%`, label: 'Average confirmed', sub: 'farmers who confirmed each warning' },
-              { big: `${activeConfirmed.toLocaleString()}`, label: 'Confirmed the active warnings', sub: `of ${activeSent.toLocaleString()} reached (${activeConfirmedPct}%)` },
-              { big: `${fieldReportsThisSeason}`, label: 'Field reports this season', sub: `${reports7Days.length} in the last 7 days, from ${reportingFarmers7} farmers` },
-            ].map((k) => (
-              <div key={k.label} className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]">
-                <span className="block text-[28px] font-semibold text-[#17271D] leading-none tabular-nums">{k.big}</span>
-                <span className="block text-[14px] font-semibold text-[#17271D] mt-1.5">{k.label}</span>
-                <span className="block text-[12.5px] text-[#5B665E]">{k.sub}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Did each warning reach farmers? */}
-            <div className="lg:col-span-8 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-              <div>
-                <h2 className="text-[17px] font-semibold text-[#17271D]">Did each warning reach farmers?</h2>
-                <p className="text-[13px] text-[#5B665E]">Share of farmers who confirmed it. Under {LOW_RESPONSE_PCT}% needs a reminder.</p>
-              </div>
-              <div className="space-y-3.5">
-                {warnings.map((w) => {
-                  const tooEarly = isDemoSessionWarning(w);
-                  const pct = w.acknowledgedPct ?? 0;
-                  return (
-                    <div key={w.id} className="space-y-1.5">
-                      <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: RISK_LEVEL_COLORS[w.severity as RiskLevel] }} />
-                          <span className="font-medium text-[#17271D] truncate">{w.title}</span>
-                          {w.status === 'Active' && <span className="text-[12px] text-[#5B665E]">· active</span>}
-                          {w.confirmedByReports && (
-                            <span className="inline-flex items-center gap-0.5 text-[12px] text-[#1F4A34]">
-                              <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
-                              came true
-                            </span>
-                          )}
-                        </span>
-                        <span className="font-semibold text-[#17271D] tabular-nums flex-shrink-0">{tooEarly ? 'Too early to tell' : `${pct}%`}</span>
-                      </div>
-                      {!tooEarly && (
-                        <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
-                          <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${pct}%` }} />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="pt-3 border-t border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#5B665E]">Average: {avgAcknowledged}% of farmers confirmed.</p>
+          {reportsList.length === 0 && (
+            <div className={CARD_CLASS}>
+              <EmptyState icon={FileText} text="No report yet. Use “New report” to make the first one." />
             </div>
-
-            {/* How warnings reached farmers, from the delivery records */}
-            <div className="lg:col-span-4 bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4">
-              <div>
-                <h2 className="text-[17px] font-semibold text-[#17271D]">How warnings reached farmers</h2>
-                <p className="text-[13px] text-[#5B665E]">Delivered messages by channel, all warnings this season.</p>
-              </div>
-              {channelTotals.map((c) => (
-                <div key={c.channel} className="space-y-1">
-                  <div className="flex items-center justify-between text-[13.5px]">
-                    <span className="font-medium text-[#17271D]">{c.channel === 'In-app' ? 'In the app' : c.channel === 'Voice' ? 'Voice call' : 'SMS'}</span>
-                    <span className="font-semibold text-[#17271D] tabular-nums">
-                      {c.pct}% <span className="font-normal text-[#5B665E]">· {c.delivered.toLocaleString()}</span>
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full bg-[#F4F6EF] rounded-full overflow-hidden border border-[rgba(31,74,52,0.06)]">
-                    <div className="h-full bg-[#3E8E55] rounded-full" style={{ width: `${c.pct}%` }} />
-                  </div>
-                </div>
-              ))}
-              <p className="pt-3 border-t border-[rgba(31,74,52,0.06)] text-[12.5px] text-[#5B665E]">
-                {totalFarmers.toLocaleString()} farmers registered across {allSectorNames.length} sectors.
-              </p>
-            </div>
-          </div>
-
-          {/* Crop loss estimate: illustrative, clearly labelled */}
-          <div className="bg-[#FBFCF8] rounded-[16px] p-5 md:p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[17px] font-semibold text-[#17271D]">Crop loss estimate</h2>
-                <p className="text-[13px] text-[#5B665E]">An example of what reports will show once area per crop is recorded.</p>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#F4F6EF] text-[#5B665E] text-[12px] font-semibold border border-[rgba(31,74,52,0.12)]">Illustrative</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {CROP_LOSS_ILLUSTRATIVE.map((c) => (
-                <div key={c.crop} className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] border-l-[5px]" style={{ borderLeftColor: RISK_LEVEL_COLORS[c.level] }}>
-                  <span className="flex items-center justify-between">
-                    <span className="text-[14.5px] font-semibold text-[#17271D]">{c.crop}</span>
-                    <span className="text-[12.5px] font-semibold text-[#17271D]">{c.level}</span>
-                  </span>
-                  <span className="block text-[22px] font-semibold text-[#17271D] mt-1 tabular-nums">{c.areaHa} ha</span>
-                  <span className="block text-[12.5px] text-[#5B665E] leading-snug">{c.note}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 2: REPORT LIBRARY */}
-      {/* ========================================================================= */}
-      {activeTab === 'library' && (
-        <div className="space-y-4">
-          <div className="bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] overflow-hidden">
-            {reportsList.length === 0 ? (
-              <div className="p-12 text-center space-y-3">
-                <FileText className="w-10 h-10 text-[#5B665E] mx-auto opacity-50" />
-                <h3 className="text-[16px] font-semibold text-[#17271D]">No reports in the library</h3>
-                <p className="text-[12.5px] text-[#5B665E]">
-                  Generate a new report or restore defaults to view reports here.
-                </p>
-                <button
-                  onClick={() => setIsNewReportModalOpen(true)}
-                  className="mt-2 px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors"
-                >
-                  Create report
+          )}
+          {drafts.length > 0 && (
+            <section className="space-y-3" aria-labelledby="drafts-title">
+              <h2 id="drafts-title" className="text-[19px] font-semibold text-[#17271D]">Not sent yet</h2>
+              {drafts.map(card)}
+            </section>
+          )}
+          {sent.length > 0 && (
+            <section className="space-y-3" aria-labelledby="sent-reports-title">
+              <h2 id="sent-reports-title" className="text-[19px] font-semibold text-[#17271D]">Already sent</h2>
+              {sent.slice(0, limit).map(card)}
+              {sent.length > limit && (
+                <button type="button" onClick={() => setLimit((n) => n + PAGE_SIZE)} className={SECONDARY_BUTTON}>
+                  Show {Math.min(PAGE_SIZE, sent.length - limit)} more
                 </button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[12.5px] border-collapse">
-                  <thead>
-                    <tr className="border-b border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/60 text-[#5B665E] font-medium">
-                      <th className="py-3 px-4">Report</th>
-                      <th className="py-3 px-4">Type</th>
-                      <th className="py-3 px-4">Period</th>
-                      <th className="py-3 px-4">Created by</th>
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[rgba(31,74,52,0.06)] bg-white">
-                    {reportsList.map((row) => (
-                      <tr key={row.id} className="hover:bg-[#F4F6EF]/40 transition-colors">
-                        <td className="py-3.5 px-4 font-semibold text-[#17271D]">
-                          <button
-                            onClick={() => setPreviewReport(row)}
-                            className="hover:text-[#1F4A34] hover:underline text-left cursor-pointer"
-                          >
-                            {row.title}
-                          </button>
-                        </td>
-                        <td className="py-3.5 px-4 text-[#5B665E]">{row.type}</td>
-                        <td className="py-3.5 px-4 text-[#17271D]">{row.period}</td>
-                        <td className="py-3.5 px-4 text-[#5B665E]">{row.createdBy}</td>
-                        <td className="py-3.5 px-4 text-[#5B665E]">{row.date}</td>
-                        <td className="py-3.5 px-4">{renderStatusChip(row.status)}</td>
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5 justify-end">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewReport(row)}
-                              className="px-2.5 py-1 rounded-md text-[11.5px] font-medium text-[#1F4A34] hover:bg-[#E4ECDB]/60 transition-colors cursor-pointer"
-                              title="Preview document"
-                            >
-                              Preview
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handlePrintPdf(row)}
-                              className="px-2 py-1 rounded-md text-[11.5px] font-medium text-[#5B665E] hover:text-[#17271D] hover:bg-[#F4F6EF] transition-colors cursor-pointer"
-                              title="Print / Save PDF"
-                            >
-                              PDF
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadCsv(row)}
-                              className="px-2 py-1 rounded-md text-[11.5px] font-medium text-[#5B665E] hover:text-[#17271D] hover:bg-[#F4F6EF] transition-colors cursor-pointer"
-                              title="Download Excel / CSV"
-                            >
-                              Excel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenSendModal(row)}
-                              className="px-2.5 py-1 rounded-md text-[11.5px] font-medium bg-[#1F4A34] text-white hover:bg-[#2C6343] transition-colors shadow-2xs cursor-pointer ml-1"
-                              title="Send to stakeholders"
-                            >
-                              Send
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 3: SCHEDULED */}
-      {/* ========================================================================= */}
-      {activeTab === 'scheduled' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between pb-1">
-            <p className="text-[12.5px] text-[#5B665E]">
-              Reports that go out by themselves, on a fixed day, to the people you choose.
-            </p>
-            <button
-              type="button"
-              onClick={() => handleOpenScheduleModal()}
-              className="px-3.5 py-1.5 rounded-full bg-white text-[#1F4A34] border border-[#1F4A34]/30 hover:bg-[#F4F6EF] text-[12px] font-medium transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Schedule report</span>
-            </button>
-          </div>
-
-          {scheduledList.length === 0 ? (
-            <div className="bg-[#FBFCF8] rounded-[16px] p-12 text-center border border-[rgba(31,74,52,0.10)] space-y-3">
-              <Calendar className="w-10 h-10 text-[#5B665E] mx-auto opacity-50" />
-              <h3 className="text-[16px] font-semibold text-[#17271D]">No scheduled reports</h3>
-              <p className="text-[12.5px] text-[#5B665E]">
-                Add an automated reporting schedule to keep regional leaders aligned.
-              </p>
-              <button
-                onClick={() => handleOpenScheduleModal()}
-                className="mt-2 px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors"
-              >
-                Schedule report
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {scheduledList.map((sched) => (
-                <div
-                  key={sched.id}
-                  className="p-5 rounded-[16px] bg-[#FBFCF8] border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 flex-1">
-                    <div className="flex items-center gap-2.5">
-                      <h3 className="text-[15px] font-semibold text-[#17271D]">{sched.title}</h3>
-                      <span className="px-2 py-0.5 rounded-md bg-[#F4F6EF] text-[#17271D] text-[11px] font-medium border border-[rgba(31,74,52,0.10)]">
-                        {sched.format}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#5B665E]">
-                      <span className="flex items-center gap-1 font-medium text-[#17271D]">
-                        <Clock className="w-3.5 h-3.5 text-[#1F4A34]" />
-                        <span>{sched.frequency}</span>
-                      </span>
-                      <span>·</span>
-                      <span>
-                        to: {sched.recipients.map((r) => r.name).join('; ')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 self-end md:self-auto flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSchedule(sched.id)}
-                      className="flex items-center gap-1.5 text-[12px] font-medium text-[#5B665E] hover:text-[#17271D] cursor-pointer"
-                      title={sched.enabled ? 'Click to pause schedule' : 'Click to activate schedule'}
-                    >
-                      {sched.enabled ? (
-                        <ToggleRight className="w-6 h-6 text-[#1F4A34]" strokeWidth={2} />
-                      ) : (
-                        <ToggleLeft className="w-6 h-6 text-[#5B665E]" strokeWidth={2} />
-                      )}
-                      <span className={sched.enabled ? 'text-[#1F4A34] font-semibold' : 'text-[#5B665E]'}>
-                        {sched.enabled ? 'Active' : 'Paused'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleOpenScheduleModal(sched)}
-                      className="px-3 py-1.5 rounded-full bg-white text-[#17271D] border border-[rgba(31,74,52,0.18)] hover:bg-[#F4F6EF] text-[12px] font-medium transition-colors cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+              )}
+            </section>
           )}
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* DOCUMENT PREVIEW MODAL (White page, max-width 800px, Sentence Case Headers) */}
-      {/* ========================================================================= */}
-      {previewReport && (
-        <div
-          id="printable-report-backdrop"
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto"
-        >
-          <div className="max-w-[840px] w-full max-h-[92vh] flex flex-col bg-transparent">
-            {/* Modal Controls Bar (hidden during PDF print) */}
-            <div className="no-print bg-[#1F4A34] text-white px-5 py-3 rounded-t-2xl flex items-center justify-between shadow-md">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#E4ECDB]" />
-                <span className="text-[13px] font-medium truncate max-w-sm">
-                  Document preview · {previewReport.title}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handlePrintPdf(previewReport)}
-                  className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>PDF</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDownloadCsv(previewReport)}
-                  className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Excel</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleOpenSendModal(previewReport)}
-                  className="px-3 py-1.5 rounded-full bg-white text-[#1F4A34] hover:bg-[#E4ECDB] text-[12px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Send</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPreviewReport(null)}
-                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center transition-colors ml-2 cursor-pointer"
-                  title="Close preview"
-                >
-                  <X className="w-4 h-4 text-white" />
-                </button>
-              </div>
+      {tab === 'automatic' && (
+        <section className="space-y-3" aria-labelledby="automatic-title">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="automatic-title" className="text-[19px] font-semibold text-[#17271D]">Reports that send themselves</h2>
+              <p className="text-[13.5px] text-[#5B665E]">Made and sent on a fixed day (simulated: no real email).</p>
             </div>
-
-            {/* Document Content Paper */}
-            <div
-              id="printable-report"
-              className="bg-white rounded-b-2xl shadow-xl p-8 md:p-12 overflow-y-auto max-h-[82vh] font-sans text-[#17271D] space-y-8 border-x border-b border-[rgba(31,74,52,0.12)]"
-            >
-              {/* Report Document Header */}
-              <div className="border-b border-[#17271D]/15 pb-6">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-[#5B665E] mb-2">
-                  <span>IHINGA AI · Musanze District</span>
-                  <span>{previewReport.period}</span>
-                </div>
-                <h1 className="text-[26px] font-bold text-[#17271D] tracking-tight leading-tight">
-                  {previewReport.title}
-                </h1>
-                <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#5B665E] mt-2">
-                  <span>Prepared by: {previewReport.createdBy}</span>
-                  <span>·</span>
-                  <span>Generated: {previewReport.date} 14:00</span>
-                  <span>·</span>
-                  <span>Status: {previewReport.status}</span>
-                </div>
-              </div>
-
-              {/* 1. Executive summary (Sentence case) */}
-              {previewReport.sections.executiveSummary && (
-                <section className="space-y-2">
-                  <h2 className="text-[15px] font-semibold text-[#17271D]">
-                    Executive summary
-                  </h2>
-                  <div className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.10)]">
-                    <p className="text-[13.5px] text-[#17271D] leading-relaxed font-normal">
-                      {dynamicExecutiveSummary}
-                    </p>
-                  </div>
-                </section>
-              )}
-
-              {/* 2. Risk by sector (Sentence case) */}
-              {previewReport.sections.riskBySector && (
-                <section className="space-y-3">
-                  <div className="flex items-baseline justify-between">
-                    <h2 className="text-[15px] font-semibold text-[#17271D]">
-                      Risk by sector
-                    </h2>
-                    <span className="text-[11.5px] text-[#5B665E]">15 sectors of Musanze</span>
-                  </div>
-
-                  <div className="border border-[rgba(31,74,52,0.12)] rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-[12px] border-collapse">
-                      <thead>
-                        <tr className="bg-[#F4F6EF] text-[#5B665E] font-semibold border-b border-[rgba(31,74,52,0.10)]">
-                          <th className="py-2.5 px-3">Sector</th>
-                          <th className="py-2.5 px-3">Climate risk</th>
-                          <th className="py-2.5 px-3">Active warnings</th>
-                          <th className="py-2.5 px-3">Reports (7d)</th>
-                          <th className="py-2.5 px-3 text-right">Farmers</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-                        {sectorRows.map((sec) => (
-                          <tr key={sec.name} className="hover:bg-[#F4F6EF]/30">
-                            <td className="py-2 px-3 font-semibold text-[#17271D]">{sec.name}</td>
-                            <td className="py-2 px-3">
-                              <span
-                                className={`inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
-                                  sec.risk === 'Critical'
-                                    ? 'bg-[#C93B3B] text-white'
-                                    : sec.risk === 'High'
-                                    ? 'bg-[#D9772F]/15 text-[#D9772F]'
-                                    : sec.risk === 'Watch'
-                                    ? 'bg-[#D9A032]/20 text-[#9E6905]'
-                                    : 'bg-[#E4ECDB] text-[#1F4A34]'
-                                }`}
-                              >
-                                {sec.risk}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 text-[#5B665E]">{sec.activeWarningsCount}</td>
-                            <td className="py-2 px-3 text-[#5B665E]">{sec.reportsCount}</td>
-                            <td className="py-2 px-3 text-right font-medium text-[#17271D]">
-                              {sec.farmersCount.toLocaleString()}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
-
-              {/* 3. Early warnings (Sentence case) */}
-              {previewReport.sections.warnings && (
-                <section className="space-y-3">
-                  <div className="flex items-baseline justify-between">
-                    <h2 className="text-[15px] font-semibold text-[#17271D]">
-                      Early warnings
-                    </h2>
-                    <span className="text-[11.5px] text-[#5B665E]">Active + history</span>
-                  </div>
-
-                  <div className="border border-[rgba(31,74,52,0.12)] rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-[12px] border-collapse">
-                      <thead>
-                        <tr className="bg-[#F4F6EF] text-[#5B665E] font-semibold border-b border-[rgba(31,74,52,0.10)]">
-                          <th className="py-2.5 px-3">Warning</th>
-                          <th className="py-2.5 px-3">Severity</th>
-                          <th className="py-2.5 px-3">Status</th>
-                          <th className="py-2.5 px-3">Area</th>
-                          <th className="py-2.5 px-3 text-right">Acknowledged</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[rgba(31,74,52,0.06)]">
-                        {warnings.map((w) => (
-                          <tr key={w.id} className="hover:bg-[#F4F6EF]/30">
-                            <td className="py-2 px-3 font-semibold text-[#17271D]">{w.title}</td>
-                            <td className="py-2 px-3 text-[#5B665E]">{w.severity}</td>
-                            <td className="py-2 px-3">
-                              <span
-                                className={`text-[11px] font-medium ${
-                                  w.status === 'Active' ? 'text-[#1F4A34] font-bold' : 'text-[#5B665E]'
-                                }`}
-                              >
-                                {w.status}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 text-[#5B665E]">{w.affectedArea}</td>
-                            <td className="py-2 px-3 text-right font-medium text-[#17271D]">
-                              {isDemoSessionWarning(w) ? 'Too early to measure' : `${w.acknowledgedPct}%`}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
-
-              {/* 4. Field reports summary (Sentence case) */}
-              {previewReport.sections.fieldReports && (
-                <section className="space-y-3">
-                  <div className="flex items-baseline justify-between">
-                    <h2 className="text-[15px] font-semibold text-[#17271D]">
-                      Field reports summary
-                    </h2>
-                    <span className="text-[11.5px] text-[#5B665E]">{reports7Days.length} reports in last 7 days</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3 rounded-lg bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.08)]">
-                      <span className="text-[11px] text-[#5B665E] block">Rainfall</span>
-                      <span className="text-[18px] font-bold text-[#17271D]">
-                        {reports.filter((r) => r.type === 'Rainfall').length}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-lg bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.08)]">
-                      <span className="text-[11px] text-[#5B665E] block">Flood / damage</span>
-                      <span className="text-[18px] font-bold text-[#17271D]">
-                        {reports.filter((r) => r.type === 'Flood / damage').length}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-lg bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.08)]">
-                      <span className="text-[11px] text-[#5B665E] block">Crop condition</span>
-                      <span className="text-[18px] font-bold text-[#17271D]">
-                        {reports.filter((r) => r.type === 'Crop condition').length}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-lg bg-[#F4F6EF]/80 border border-[rgba(31,74,52,0.08)]">
-                      <span className="text-[11px] text-[#5B665E] block">Pest / disease</span>
-                      <span className="text-[18px] font-bold text-[#17271D]">
-                        {reports.filter((r) => r.type === 'Pest / disease').length}
-                      </span>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* 5. Crop loss estimate (Sentence case) */}
-              {previewReport.sections.cropLossEstimate && (
-                <section className="space-y-2">
-                  <h2 className="text-[15px] font-semibold text-[#17271D]">
-                    Crop loss estimate
-                  </h2>
-                  <div className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] space-y-2 text-[12.5px]">
-                    {CROP_LOSS_ILLUSTRATIVE.map((c) => (
-                      <div key={c.crop} className="flex items-start gap-2">
-                        <span className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0" style={{ backgroundColor: RISK_LEVEL_COLORS[c.level] }} />
-                        <p>
-                          <strong className="text-[#17271D]">{c.crop}:</strong> {c.areaHa} ha at {c.level} · {c.note}.
-                        </p>
-                      </div>
-                    ))}
-                    <p className="text-[11px] text-[#5B665E] italic pt-1 border-t border-[rgba(31,74,52,0.06)] mt-2">
-                      Illustrative estimate for the prototype, based on area at risk.
-                    </p>
-                  </div>
-                </section>
-              )}
-
-              {/* 6. Engagement (Sentence case) */}
-              {previewReport.sections.engagement && (
-                <section className="space-y-2">
-                  <h2 className="text-[15px] font-semibold text-[#17271D]">
-                    Engagement
-                  </h2>
-                  <div className="p-4 rounded-xl bg-[#F4F6EF]/70 border border-[rgba(31,74,52,0.08)] grid grid-cols-1 sm:grid-cols-3 gap-4 text-[12px]">
-                    <div>
-                      <span className="text-[#5B665E] block">Confirmed the active warnings</span>
-                      <span className="text-[16px] font-bold text-[#17271D] tabular-nums">
-                        {activeConfirmed.toLocaleString()} of {activeSent.toLocaleString()}
-                      </span>
-                      <span className="text-[11px] text-[#5B665E] block">{activeConfirmedPct}%</span>
-                    </div>
-                    <div>
-                      <span className="text-[#5B665E] block">Sent a field report (7 days)</span>
-                      <span className="text-[16px] font-bold text-[#17271D] tabular-nums">{reportingFarmers7} farmers</span>
-                      <span className="text-[11px] text-[#5B665E] block">{reports7Days.length} reports</span>
-                    </div>
-                    <div>
-                      <span className="text-[#5B665E] block">Warnings delivered by</span>
-                      <span className="text-[14px] font-bold text-[#17271D]">{channelLine}</span>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* Document Footer */}
-              <div className="pt-6 border-t border-[#17271D]/15 flex items-center justify-between text-[11px] text-[#5B665E]">
-                <span>IHINGA AI prototype · Musanze District · simulated data</span>
-                <span>Page 1 of 1</span>
-              </div>
-            </div>
+            <button type="button" onClick={() => setEditing('new')} className={SECONDARY_BUTTON}>
+              <Plus className="w-3.5 h-3.5" />
+              Add one
+            </button>
           </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 1. NEW REPORT BUILDER MODAL */}
-      {/* ========================================================================= */}
-      {isNewReportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-              <div>
-                <h3 className="text-[17px] font-semibold text-[#17271D]">New report</h3>
-                <p className="text-[12px] text-[#5B665E]">
-                  Select a report type to automatically configure parameters
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsNewReportModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#F4F6EF] hover:bg-[#E4ECDB] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4 text-[#5B665E]" />
-              </button>
+          {schedules.length === 0 && (
+            <div className={CARD_CLASS}>
+              <EmptyState icon={CalendarClock} text="No report sends itself yet." />
             </div>
-
-            <form onSubmit={handleGenerateReport} className="space-y-4 text-[12.5px]">
-              {/* 1. Report Type: Custom Pill Dropdown */}
-              <div className="space-y-1.5 relative">
-                <label className="font-semibold text-[#17271D] block">Report type</label>
-
-                {/* Custom Pill Dropdown Toggle Button */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsTypeDropdownOpen(!isTypeDropdownOpen)}
-                    className="w-full py-2.5 px-4 rounded-full bg-white border border-[rgba(31,74,52,0.22)] font-semibold text-[#17271D] flex items-center justify-between shadow-2xs hover:border-[#1F4A34] transition-colors cursor-pointer"
-                  >
-                    <span>{newType}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-[#1F4A34] transition-transform duration-200 ${
-                        isTypeDropdownOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-
-                  {/* Dropdown Menu */}
-                  {isTypeDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-20 bg-white rounded-2xl border border-[rgba(31,74,52,0.15)] shadow-xl overflow-hidden py-1 divide-y divide-[rgba(31,74,52,0.06)] animate-in fade-in slide-in-from-top-1">
-                      {reportTypes.map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => handleSelectReportType(t)}
-                          className={`w-full px-4 py-2.5 text-left text-[12.5px] transition-colors flex items-center justify-between cursor-pointer ${
-                            newType === t
-                              ? 'bg-[#E4ECDB]/60 text-[#1F4A34] font-semibold'
-                              : 'text-[#17271D] hover:bg-[#F4F6EF]'
-                          }`}
-                        >
-                          <span>{t}</span>
-                          {newType === t && <Check className="w-4 h-4 text-[#1F4A34]" />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Muted line describing the type and the sections it includes */}
-                <p className="text-[12px] text-[#5B665E] pt-0.5">
-                  {REPORT_TYPE_PRESETS[newType].description}
-                </p>
-              </div>
-
-              {/* 2. Report Name: Auto-filled, editable */}
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[#17271D] block">Report name</label>
-                <input
-                  type="text"
-                  value={reportName}
-                  onChange={(e) => {
-                    setReportName(e.target.value);
-                    setIsNameManuallyEdited(true);
-                  }}
-                  placeholder="e.g. District risk summary · Season 2026/27 A"
-                  className="w-full py-2 px-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[#17271D] text-[12.5px] focus:outline-hidden focus:border-[#1F4A34]"
-                  required
-                />
-              </div>
-
-              {/* 3. Period */}
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[#17271D] block">Period</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['season', 'month', 'week', 'custom'] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => handlePeriodChange(p)}
-                      className={`py-1.5 px-2 rounded-lg text-center text-[12px] font-medium border transition-colors cursor-pointer ${
-                        newPeriodType === p
-                          ? 'bg-[#1F4A34] text-white border-[#1F4A34]'
-                          : 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.15)] hover:bg-[#F4F6EF]'
-                      }`}
-                    >
-                      {p === 'season' && 'Season'}
-                      {p === 'month' && 'This month'}
-                      {p === 'week' && 'Last 7 days (21–28/09)'}
-                      {p === 'custom' && 'Custom'}
-                    </button>
-                  ))}
-                </div>
-
-                {newPeriodType === 'custom' && (
-                  <div className="pt-2">
-                    <DateTimeRangePicker
-                      withTime={false}
-                      allowSame
-                      start={customStartDate}
-                      end={customEndDate}
-                      maxDate={NOW.dateFormatted}
-                      startLabel="Start date"
-                      endLabel="End date"
-                      onChange={(st, en) => {
-                        setCustomStartDate(st);
-                        setCustomEndDate(en);
-                        if (!isNameManuallyEdited) setReportName(`${newType} · ${st} – ${en}`);
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* 4. Sectors */}
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[#17271D] block">Sectors</label>
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="sectorsMode"
-                      checked={newSectorsMode === 'all'}
-                      onChange={() => setNewSectorsMode('all')}
-                      className="text-[#1F4A34] focus:ring-[#1F4A34]"
-                    />
-                    <span>All sectors (15)</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="sectorsMode"
-                      checked={newSectorsMode === 'selected'}
-                      onChange={() => setNewSectorsMode('selected')}
-                      className="text-[#1F4A34] focus:ring-[#1F4A34]"
-                    />
-                    <span>Selected sectors</span>
-                  </label>
-                </div>
-
-                {newSectorsMode === 'selected' && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.15)] max-h-32 overflow-y-auto grid grid-cols-2 gap-1.5 text-[11.5px]">
-                    {allSectorNames.map((s) => (
-                      <label key={s} className="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={selectedSectors.includes(s)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedSectors((prev) => [...prev, s]);
-                            } else {
-                              setSelectedSectors((prev) => prev.filter((x) => x !== s));
-                            }
-                          }}
-                          className="rounded-sm text-[#1F4A34]"
-                        />
-                        <span>{s}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 5. Sections: Collapsed under "Customize sections" link */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomizeSectionsOpen(!isCustomizeSectionsOpen)}
-                    className="text-[12px] font-medium text-[#1F4A34] hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Customize sections</span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                        isCustomizeSectionsOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-                  <span className="text-[11.5px] text-[#5B665E]">
-                    {activeSectionCount} of 6 included
-                  </span>
-                </div>
-
-                {isCustomizeSectionsOpen && (
-                  <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-white border border-[rgba(31,74,52,0.15)] text-[12px] animate-in fade-in duration-200">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSections.executiveSummary}
-                        onChange={(e) =>
-                          setNewSections((prev) => ({ ...prev, executiveSummary: e.target.checked }))
-                        }
-                        className="rounded-sm text-[#1F4A34]"
-                      />
-                      <span>Executive summary</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSections.riskBySector}
-                        onChange={(e) =>
-                          setNewSections((prev) => ({ ...prev, riskBySector: e.target.checked }))
-                        }
-                        className="rounded-sm text-[#1F4A34]"
-                      />
-                      <span>Risk by sector</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSections.warnings}
-                        onChange={(e) =>
-                          setNewSections((prev) => ({ ...prev, warnings: e.target.checked }))
-                        }
-                        className="rounded-sm text-[#1F4A34]"
-                      />
-                      <span>Warnings</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSections.fieldReports}
-                        onChange={(e) =>
-                          setNewSections((prev) => ({ ...prev, fieldReports: e.target.checked }))
-                        }
-                        className="rounded-sm text-[#1F4A34]"
-                      />
-                      <span>Field reports</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSections.cropLossEstimate}
-                        onChange={(e) =>
-                          setNewSections((prev) => ({ ...prev, cropLossEstimate: e.target.checked }))
-                        }
-                        className="rounded-sm text-[#1F4A34]"
-                      />
-                      <span>Crop loss estimate</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSections.engagement}
-                        onChange={(e) =>
-                          setNewSections((prev) => ({ ...prev, engagement: e.target.checked }))
-                        }
-                        className="rounded-sm text-[#1F4A34]"
-                      />
-                      <span>Engagement</span>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* Summary line above buttons */}
-              <div className="pt-2 text-[12px] text-[#5B665E] border-t border-[rgba(31,74,52,0.08)]">
-                This report covers {getPeriodLabel(newPeriodType)} · {sectorsSummaryText} ·{' '}
-                {activeSectionCount} {activeSectionCount === 1 ? 'section' : 'sections'}.
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsNewReportModalOpen(false)}
-                  className="px-4 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.18)] text-[#5B665E] hover:text-[#17271D] text-[12px] font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors shadow-xs cursor-pointer"
-                >
-                  Generate
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* SCHEDULE MODAL */}
-      {/* ========================================================================= */}
-      {isScheduleModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-lg w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-              <div>
-                <h3 className="text-[17px] font-semibold text-[#17271D]">
-                  {editingSchedule ? 'Edit schedule' : 'Schedule report'}
-                </h3>
-                <p className="text-[12px] text-[#5B665E]">
-                  Configure recurring automated delivery to leadership
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsScheduleModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#F4F6EF] hover:bg-[#E4ECDB] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4 text-[#5B665E]" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveSchedule} className="space-y-4 text-[12.5px]">
-              {/* Report Type */}
-              <div className="space-y-1">
-                <label className="font-semibold text-[#17271D]">Report type</label>
-                <select
-                  value={schedType}
-                  onChange={(e) => setSchedType(e.target.value as GeneratedReportType)}
-                  className="w-full py-2 px-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[#17271D]"
-                >
-                  <option value="District risk summary">District risk summary</option>
-                  <option value="Seasonal forecast">Seasonal forecast</option>
-                  <option value="Warning effectiveness">Warning effectiveness</option>
-                  <option value="Farmer engagement">Farmer engagement</option>
-                  <option value="Situation report">Situation report</option>
-                </select>
-              </div>
-
-              {/* Frequency */}
-              <div className="space-y-1">
-                <label className="font-semibold text-[#17271D]">Frequency, day and time</label>
-                <input
-                  type="text"
-                  value={schedFrequency}
-                  onChange={(e) => setSchedFrequency(e.target.value)}
-                  placeholder="e.g. Every Monday 07:00, 1st of each month 08:00"
-                  className="w-full py-2 px-3 rounded-xl bg-white border border-[rgba(31,74,52,0.18)] text-[#17271D]"
-                  required
-                />
-              </div>
-
-              {/* Format */}
-              <div className="space-y-1">
-                <label className="font-semibold text-[#17271D]">Format</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['PDF', 'Excel', 'PDF + Excel'] as const).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => setSchedFormat(fmt)}
-                      className={`py-1.5 px-2 rounded-lg text-center text-[12px] font-medium border transition-colors cursor-pointer ${
-                        schedFormat === fmt
-                          ? 'bg-[#1F4A34] text-white border-[#1F4A34]'
-                          : 'bg-white text-[#5B665E] border-[rgba(31,74,52,0.15)] hover:bg-[#F4F6EF]'
-                      }`}
-                    >
-                      {fmt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Recipients list with add / remove */}
-              <div className="space-y-2">
-                <label className="font-semibold text-[#17271D]">Recipients</label>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                  {schedRecipients.map((rec, idx) => (
-                    <div
-                      key={idx}
-                      className="p-2 rounded-lg bg-white border border-[rgba(31,74,52,0.12)] flex items-center justify-between text-[11.5px]"
-                    >
-                      <div className="truncate mr-2">
-                        <span className="font-semibold text-[#17271D]">{rec.name}</span>
-                        <span className="text-[#5B665E] ml-1">({rec.email})</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveRecipientFromSchedule(idx)}
-                        className="text-[#C93B3B] hover:text-red-700 p-1 cursor-pointer"
-                        title="Remove recipient"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Add Recipient Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
-                  <input
-                    type="text"
-                    placeholder="Recipient title / name"
-                    value={newRecipientName}
-                    onChange={(e) => setNewRecipientName(e.target.value)}
-                    className="sm:col-span-6 py-1.5 px-2.5 rounded-lg bg-white border border-[rgba(31,74,52,0.18)] text-[11.5px]"
-                  />
-                  <input
-                    type="email"
-                    placeholder="name@example.org"
-                    value={newRecipientEmail}
-                    onChange={(e) => setNewRecipientEmail(e.target.value)}
-                    className="sm:col-span-4 py-1.5 px-2.5 rounded-lg bg-white border border-[rgba(31,74,52,0.18)] text-[11.5px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddRecipientToSchedule}
-                    className="sm:col-span-2 py-1.5 px-2 rounded-lg bg-[#E4ECDB] text-[#1F4A34] text-[11.5px] font-semibold hover:bg-[#d6e2cc] cursor-pointer"
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
-
-              {/* Submit / Cancel */}
-              <div className="pt-3 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsScheduleModalOpen(false)}
-                  className="px-4 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.18)] text-[#5B665E] hover:text-[#17271D] text-[12px] font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors shadow-xs"
-                >
-                  Save schedule
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* SEND REPORT MODAL */}
-      {/* ========================================================================= */}
-      {sendReportTarget && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#FBFCF8] rounded-[20px] max-w-md w-full border border-[rgba(31,74,52,0.12)] shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[rgba(31,74,52,0.08)]">
-              <div>
-                <h3 className="text-[17px] font-semibold text-[#17271D]">Send report</h3>
-                <p className="text-[12px] text-[#5B665E] truncate max-w-xs">{sendReportTarget.title}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSendReportTarget(null)}
-                className="w-7 h-7 rounded-full bg-[#F4F6EF] hover:bg-[#E4ECDB] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4 text-[#5B665E]" />
-              </button>
-            </div>
-
-            <div className="space-y-2 text-[12.5px]">
-              <span className="font-semibold text-[#17271D] block">
-                Select recipients (prefilled from schedule)
+          )}
+          {schedules.map((s) => (
+            <article key={s.id} className={`${CARD_CLASS} p-5 flex items-start gap-4`}>
+              <span className="w-11 h-11 rounded-full bg-[#E4ECDB] text-[#1F4A34] flex items-center justify-center flex-shrink-0">
+                <CalendarClock className="w-5 h-5" strokeWidth={1.5} />
               </span>
-              <div className="space-y-2 bg-white p-3 rounded-xl border border-[rgba(31,74,52,0.12)] max-h-48 overflow-y-auto">
-                {sendRecipients.map((rec, idx) => (
-                  <label key={idx} className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={rec.selected}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setSendRecipients((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, selected: checked } : r))
-                        );
+              <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-6">
+                <div className="min-w-0">
+                  <h3 className="text-[16px] font-semibold text-[#17271D] leading-snug">{s.type}</h3>
+                  <p className="text-[14px] text-[#17271D]">
+                    {scheduleWords(s)}. {s.enabled ? `Next: ${formatDayShort(formatDMY(nextScheduleDate(s)))}.` : 'Paused.'}
+                  </p>
+                  <p className="text-[13.5px] text-[#5B665E]">
+                    To {s.recipients.map((r) => r.name).join(', ')} · {s.format === 'PDF + Excel' ? 'PDF and Excel' : s.format}
+                  </p>
+                </div>
+                <div className="mt-3 sm:mt-0 flex items-center gap-4 flex-shrink-0">
+                  <span className="inline-flex items-center gap-2 text-[14px] text-[#17271D]">
+                    <Toggle
+                      checked={s.enabled}
+                      label={`${s.type} sends itself`}
+                      onChange={(enabled) => {
+                        onSchedulesChange((prev) => prev.map((x) => (x.id === s.id ? { ...x, enabled } : x)));
+                        onLog(enabled ? 'Turned on automatic district report' : 'Paused automatic district report', s.type);
                       }}
-                      className="mt-0.5 rounded-sm text-[#1F4A34] focus:ring-[#1F4A34]"
                     />
-                    <div>
-                      <div className="font-medium text-[#17271D]">{rec.name}</div>
-                      <div className="text-[11px] text-[#5B665E]">{rec.email}</div>
-                    </div>
-                  </label>
-                ))}
+                    {s.enabled ? 'On' : 'Paused'}
+                  </span>
+                  <button type="button" onClick={() => setEditing(s)} aria-label={`Change ${s.type}`} className={SECONDARY_BUTTON}>
+                    Change
+                  </button>
+                </div>
               </div>
-            </div>
+            </article>
+          ))}
+        </section>
+      )}
 
-            <div className="pt-2 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setSendReportTarget(null)}
-                className="px-4 py-2 rounded-full bg-white border border-[rgba(31,74,52,0.18)] text-[#5B665E] hover:text-[#17271D] text-[12px] font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmSend}
-                className="px-5 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-colors shadow-xs flex items-center gap-1.5"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Send now</span>
-              </button>
-            </div>
-          </div>
-        </div>
+      {tab === 'season' && <SeasonNumbers content={season} showChannels={showChannels} />}
+
+      {isMaking && (
+        <NewReportModal types={reportTypes} sectorNames={store.sectorRegister.map((s) => s.sector)} onClose={() => setIsMaking(false)} onMake={make} />
+      )}
+      {editing && (
+        <ScheduleModal
+          types={reportTypes}
+          schedule={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSave={(s) => {
+            onSchedulesChange((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
+            onLog(editing === 'new' ? 'Added automatic district report' : 'Changed automatic district report', `${s.type} · ${scheduleWords(s)}`);
+            onShowToast('Saved');
+            setEditing(null);
+          }}
+        />
+      )}
+      {open && content && (
+        <ReportPreview
+          report={open}
+          content={content}
+          canDownload={canDownload}
+          onPdf={savePdf}
+          onExcel={saveExcel}
+          onSend={() => setIsSending(true)}
+          onClose={() => {
+            setOpenId(null);
+            setIsSending(false);
+          }}
+        />
+      )}
+      {open && isSending && (
+        <SendReportModal
+          report={open}
+          onClose={() => setIsSending(false)}
+          onSend={(to) => {
+            const names = to.map((p) => p.name);
+            onReportsListChange((prev) =>
+              prev.map((r) => (r.id === open.id ? { ...r, status: 'Sent' as const, sentTo: Array.from(new Set([...(r.sentTo ?? []), ...names])) } : r))
+            );
+            onLog('Sent district report', `${open.title} · to ${names.join(', ')}`);
+            onShowToast(`Sent to ${names.length} ${names.length === 1 ? 'person' : 'people'} (simulated)`);
+            setIsSending(false);
+            setOpenId(null);
+          }}
+        />
       )}
     </div>
   );

@@ -19,6 +19,7 @@ import {
   ThresholdRuleItem,
   NotificationItem,
   GeneratedReport,
+  ScheduledReportItem,
   UserAccount,
   AccessRequest,
   CoopGroup,
@@ -83,7 +84,7 @@ import { MessageComposerModal } from './components/MessageComposerModal';
 import { LandingPage } from './components/landing/LandingPage';
 import { FaqPage } from './components/landing/FaqPage';
 import { SignInView } from './components/SignInView';
-import { INITIAL_GENERATED_REPORTS } from './data/reportsModuleData';
+import { INITIAL_GENERATED_REPORTS, INITIAL_SCHEDULED_REPORTS } from './data/reportsModuleData';
 import {
   INITIAL_USER_ACCOUNTS,
   INITIAL_ACCESS_REQUESTS,
@@ -196,6 +197,7 @@ export default function App() {
   // Authentication & session state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [generatedReports, setGeneratedReports] = useState<GeneratedReport[]>(INITIAL_GENERATED_REPORTS);
+  const [reportSchedules, setReportSchedules] = useState<ScheduledReportItem[]>(INITIAL_SCHEDULED_REPORTS);
 
   // Officer broadcasts (sidebar Messages): one record per broadcast to one or more sectors
   const [messages, setMessages] = useState<CoopMessage[]>(INITIAL_COOP_MESSAGES);
@@ -504,6 +506,7 @@ export default function App() {
       accounts,
       accessRequests,
       generatedReports,
+      reportSchedules,
       savedItemIds,
       readNotificationIds,
       coopMembers,
@@ -531,7 +534,7 @@ export default function App() {
       trainingMaterials,
       trainingShares,
     }),
-    [warningRecords, reports, thresholdRules, userSettings, messages, accounts, accessRequests, generatedReports, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
+    [warningRecords, reports, thresholdRules, userSettings, messages, accounts, accessRequests, generatedReports, reportSchedules, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
   );
   useTabSync(storeSnapshot, (state) => {
     if ('warnings' in state) setWarnings(state.warnings as typeof warningRecords);
@@ -542,6 +545,7 @@ export default function App() {
     if ('accounts' in state) setAccounts(state.accounts as typeof accounts);
     if ('accessRequests' in state) setAccessRequests(state.accessRequests as typeof accessRequests);
     if ('generatedReports' in state) setGeneratedReports(state.generatedReports as typeof generatedReports);
+    if ('reportSchedules' in state) setReportSchedules(state.reportSchedules as typeof reportSchedules);
     if ('savedItemIds' in state) setSavedItemIds(state.savedItemIds as typeof savedItemIds);
     if ('readNotificationIds' in state) setReadNotificationIds(state.readNotificationIds as typeof readNotificationIds);
     if ('coopMembers' in state) setCoopMembers(state.coopMembers as typeof coopMembers);
@@ -1829,6 +1833,7 @@ export default function App() {
     setVoiceSettings(INITIAL_VOICE_SETTINGS);
     setCurrentAccountId(DEMO_ACCOUNT_ID_BY_ROLE[role]);
     setGeneratedReports(INITIAL_GENERATED_REPORTS);
+    setReportSchedules(INITIAL_SCHEDULED_REPORTS);
     setMessages(INITIAL_COOP_MESSAGES);
     setSavedItemIds(['plan-4']);
     setReadNotificationIds(['feedback-obs-3', 'feedback-obs-5']);
@@ -2484,23 +2489,19 @@ export default function App() {
 
             {currentView === 'reports' && (
               <OfficerReportsView
-                forecastRisk={sectorForecastRisk}
+                store={{ warnings, reports, sectorRegister, forecastRisk: sectorForecastRisk, rainForecasts }}
                 authorName={reportNameOf(accounts.find((a) => a.id === currentAccountId)?.fullName || 'Claudine Mukamana')}
                 reportTypes={
                   role === 'researcher' ? ['Model validation', 'Field data summary', 'Seasonal forecast'] : undefined
                 }
-                warnings={warnings}
-                reports={reports}
-                sectorRegister={sectorRegister}
                 reportsList={generatedReports}
                 onReportsListChange={setGeneratedReports}
-                onShowToast={(msg) => {
-                  // Export tracking: downloads and PDF exports go to the audit log
-                  if (msg.startsWith('Downloaded ')) logAudit('Exported report', msg.replace('Downloaded ', ''));
-                  if (msg.includes('PDF export')) logAudit('Exported report', 'PDF');
-                  setToastMessage(msg);
-                  setTimeout(() => setToastMessage(null), 3000);
-                }}
+                schedules={reportSchedules}
+                onSchedulesChange={setReportSchedules}
+                canDownload={rolePermissions[role].includes('export_data')}
+                showChannels={role !== 'admin'}
+                onLog={logAudit}
+                onShowToast={showToast}
               />
             )}
           </main>

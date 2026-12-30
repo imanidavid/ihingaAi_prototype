@@ -3609,8 +3609,8 @@ export const INITIAL_AUDIT_EVENTS: AuditEvent[] = [
 export type AuditKind = 'sign_ins' | 'farmer_data' | 'files' | 'warnings' | 'people' | 'system';
 export const AUDIT_KINDS: { id: AuditKind; label: string; about: string; match: RegExp }[] = [
   { id: 'sign_ins', label: 'Sign-ins', about: 'Who signed in or signed up.', match: /^Signed |sign-in alert/ },
-  { id: 'farmer_data', label: 'Farmer reports', about: "Who opened, confirmed or rejected a farmer's report.", match: /report$/ },
-  { id: 'files', label: 'Downloads and uploads', about: 'Files taken out of the system or put into it.', match: /^(Exported|Uploaded|Imported)/ },
+  { id: 'farmer_data', label: 'Farmer reports', about: "Who opened, confirmed or rejected a farmer's report.", match: /(?<!district )report$/ },
+  { id: 'files', label: 'Reports and files', about: 'Reports made or sent, and files taken out of the system or put into it.', match: /^(Exported|Uploaded|Imported)|district report/ },
   { id: 'warnings', label: 'Warnings and advice', about: 'What was sent to farmers, and the rules behind it.', match: /warning|risk type|threshold|question|message|advice|plan-ahead|lesson|told in person/ },
   { id: 'people', label: 'People and access', about: 'Who was let in, changed or suspended.', match: /access|user|invitation|role|permissions|request|profile|register/ },
   { id: 'system', label: 'Settings and other', about: 'Settings, data processing, meetings and bookings.', match: /.*/ },

@@ -60,7 +60,8 @@ Farmer dashboard — sources still missing (08/10/2026):
 Officer dashboard computed (09/10/2026):
 - [ ] Officer bell count is still `OFFICER_DATA.profile.bellCount` (3); compute it from reports under review and attention items.
 - [x] ~~Risk forecast page, officer cell drawer: hard-coded growers and acknowledgement.~~ The drawer now reads the crop risk model cell and the linked warning's delivery totals (12/10/2026).
-- [ ] Reports page engagement figures (active farmers 2,890, weekly 1,980 · 2,310 · 2,640 · 2,890, 70%) and "196 reports this season" have no source in the store.
+- [x] ~~Reports page engagement figures and "196 reports this season" have no source in the store.~~ Removed 25/12/2026.
+- [ ] Reports keep their days and sectors, not a frozen copy: a sent report opened later shows today's risk, rain and confirmations (the page says so). "Sent by themselves" schedules are saved, but nothing is really sent.
 - [ ] Nothing moves `acknowledged` on a delivery record yet (farmer Acknowledge button, SMS "1" reply). Wire both to `warningDeliveries` with the member-record fix above.
 - [ ] The issue-warning form keeps the last sectors and risk type between opens; reset it on open.
 - [ ] Sector register changes only affect warnings issued afterwards (delivery records keep what was sent). Intentional.

@@ -619,7 +619,7 @@ export type GeneratedReportType =
   | 'Model validation'
   | 'Field data summary';
 
-export type GeneratedReportStatus = 'Draft' | 'Final' | 'Sent';
+export type GeneratedReportStatus = 'Draft' | 'Sent';
 
 export interface ReportSectionConfig {
   executiveSummary: boolean;
@@ -634,19 +634,28 @@ export interface GeneratedReport {
   id: string;
   title: string;
   type: GeneratedReportType;
-  period: string;
+  /** First and last day the report covers, DD/MM/YYYY. */
+  from: string;
+  to: string;
   createdBy: string;
+  /** DD/MM/YYYY */
   date: string;
   status: GeneratedReportStatus;
+  /** Names of the people it was sent to (status Sent). */
+  sentTo?: string[];
+  /** ['All'] or sector names. */
   sectors: string[];
   sections: ReportSectionConfig;
 }
 
 export interface ScheduledReportItem {
   id: string;
-  title: string;
   type: GeneratedReportType;
-  frequency: string;
+  every: 'week' | 'month';
+  /** Every week: 1 = Monday … 7 = Sunday. Every month: day of the month (1–28). */
+  day: number;
+  /** HH:MM */
+  time: string;
   format: 'PDF' | 'Excel' | 'PDF + Excel';
   recipients: { name: string; email: string }[];
   enabled: boolean;

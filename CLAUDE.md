@@ -34,7 +34,7 @@ module, no context and no reducer; state is passed down as props. Fields:
 `auditEvents` · `loginAttempts` · `securitySettings` · `dataSources` · `processingRuns` ·
 `processingSettings` · `messageTemplates` · `voiceSettings` · `rainForecasts` ·
 `stationReadings` · `cropAdvisories` · `warningDeliveries` · `riskTypes` · `sectorRegister` ·
-`planAheadItems` · `cropPlantings` · `coopJoinRequests` · `trainingMaterials` · `trainingShares`
+`planAheadItems` · `cropPlantings` · `coopJoinRequests` · `trainingMaterials` · `trainingShares` · `reportSchedules`
 
 Derived once in `App.tsx` and passed down: `coopGroups` (`computeCoopGroups`), `coopSummary`
 (`computeCoopSummary`), `sectorForecastRisk` (`computeSectorForecastRisk`), `affectedSectors`,
@@ -120,13 +120,13 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
     (`src/components/PillSelect.tsx`) for every new form. Date/time ranges use
     `DateTimeRangePicker` (Starts/Ends = date + half-hour pill, optional "Next 24/48/72 h" chips
     from NOW); store the two values (`startsAt`/`endsAt`, 'DD/MM/YYYY HH:MM') and build the text
-    with `formatTimeframe()` — never a typed range. 7 older native `<select>` elements
+    with `formatTimeframe()` — never a typed range. 6 older native `<select>` elements
     remain; replace them in the consistency pass (Task 9).
 13. **The floating demo control never covers content.** `<main>` carries `pb-32` (128px) —
     keep it at ≥ 96px.
 14. **Reset demo** (`handleResetDemo`, `App.tsx`) must restore every store field to its
     initial value, including anything created during the demo. It currently resets all
-    thirty-four fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
+    thirty-five fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
 15. **Keep it simple — never overwhelm users.** One clear component per question; never show the
     same data twice (e.g. a chart and day cards, a map and per-type bars). Fold extra detail into
     that one component (filter chips, tap for detail) instead of adding sections. Every
@@ -217,8 +217,8 @@ Views per role come from `src/components/Sidebar.tsx`. Cooperative pages:
 
 ## Known code drift (fix deliberately, in its own task — don't "tidy" it mid-task)
 
-- **7 native `<select>`** elements: `SignUpWizard` 6, `OfficerReportsView` 1 (breaks rule 12).
-  Settings, the report form and the phone frame use `PillSelect` / the shared `ReportFlow` now.
+- **6 native `<select>`** elements, all in `SignUpWizard` (breaks rule 12).
+  Settings, Reports, the report form and the phone frame use `PillSelect` / the shared `ReportFlow` now.
 - **Rainfall normal contradicts the month total.** 13 mm/day × 30 = 390 mm, but the month
   card says 300 mm is "above normal", and the season chart's normal is 65 mm/month. The values
   now live in one place (`musanzeData.ts`), but the numbers themselves need a decision.
@@ -368,6 +368,13 @@ who stopped SMS) · Wording and calls (saved only). SMS questions come from `com
 officer answers on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
 (STOP replies + seeded). `SCHEDULED_MESSAGES` belong to a warning and show only while it is active. The
 `message_members` permission hides New message for admin and officer.
+
+Reports (30/12/2026, officer, admin and researcher share `OfficerReportsView`; parts in
+`src/components/reports/`): All reports (drafts to read and send, then sent) · Sent by themselves (store field
+`reportSchedules`, day and time stored as values, `nextScheduleDate`) · This season in numbers. One builder,
+`buildReportContent` (`reportsModuleData.ts`), feeds the screen, the PDF, the Excel file and the season tab, and
+really limits them to the report's days (`from`/`to`) and sectors; risk and rain are always as of today. PDF and
+Excel need the `export_data` permission. Audit actions for these end in "district report".
 
 Admin dashboard (30/12/2026) answers "What needs me today?": open sign-in alerts
 (`computeOpenSignInAlerts`: closed by suspending the account or by the audit event
