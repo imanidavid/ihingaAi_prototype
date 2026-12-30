@@ -402,7 +402,7 @@ export const MessageComposerModal: React.FC<MessageComposerModalProps> = ({
                   <span>IHINGA AI · Musanze</span>
                   <span className="text-[10px] text-[#5B665E] font-normal">Now</span>
                 </div>
-                <p className="text-[12px] text-[#17271D] mt-1 leading-snug whitespace-pre-wrap">
+                <p lang={previewTab} className="text-[12px] text-[#17271D] mt-1 leading-snug whitespace-pre-wrap">
                   {(previewTab === 'rw' ? messageRw.trim() || messageEn.trim() : messageEn.trim() || messageRw.trim()) || (
                     <span className="text-[#5B665E]">Your message appears here as you write it.</span>
                   )}

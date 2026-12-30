@@ -1358,7 +1358,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RISK_LEVEL_COLORS[level] }} />
                       IHINGA AI · {warningTitle || 'Warning'}
                     </span>
-                    <p className="text-[#17271D]">{messageEn || 'No message entered yet.'}</p>
+                    <p lang={messageEn ? 'en' : undefined} className="text-[#17271D]">{messageEn || 'No message entered yet.'}</p>
                     {[action1, action2, action3].filter((a) => a.trim()).length > 0 && (
                       <ol className="list-decimal pl-4 text-[#17271D] space-y-0.5">
                         {[action1, action2, action3]

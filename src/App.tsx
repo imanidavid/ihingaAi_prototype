@@ -94,6 +94,7 @@ import {
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AdminUsersView, type UsersTabId } from './components/AdminUsersView';
 import { useTabSync } from './useTabSync';
+import { setLanguage, t, type Language } from './i18n/translate';
 import { PlaceholderView } from './components/PlaceholderView';
 import {
   INITIAL_USER_SETTINGS,
@@ -301,6 +302,8 @@ export default function App() {
   };
 
   // Before sign-in: the landing page first, then sign-in or sign-up
+  // Language tapped on the sign-in page; it becomes the person's own language when they sign in
+  const [signInLanguage, setSignInLanguage] = useState<Language | null>(null);
   const [landingScreen, setLandingScreen] = useState<'landing' | 'sign_in' | 'sign_up' | 'faq'>('landing');
   // The FAQ page opens at this topic or question; the landing page opens at this section.
   const [faqFocusId, setFaqFocusId] = useState<string | null>(null);
@@ -323,9 +326,13 @@ export default function App() {
       setPreviewMode('desktop');
     }
     const accountId = userAccount?.id || DEMO_ACCOUNT_ID_BY_ROLE[signedInRole];
-    const account = userAccount || accounts.find((a) => a.id === accountId);
+    const stored = userAccount || accounts.find((a) => a.id === accountId);
+    const account = stored && signInLanguage ? { ...stored, preferredLanguage: signInLanguage } : stored;
+    setSignInLanguage(null);
     setCurrentAccountId(accountId);
-    setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, lastSignIn: NOW_STAMP } : a)));
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === accountId ? { ...a, lastSignIn: NOW_STAMP, preferredLanguage: signInLanguage ?? a.preferredLanguage } : a))
+    );
     if (account) {
       logAudit('Signed in', ROLE_LABELS[signedInRole], { name: account.fullName, role: signedInRole });
       setLoginAttempts((prev) => [
@@ -344,7 +351,7 @@ export default function App() {
     }
     // If a farmer signed in:
     if (signedInRole === 'farmer' && userAccount) {
-      setUserSettings((prev) => userSettingsFromAccount(userAccount, prev));
+      setUserSettings((prev) => userSettingsFromAccount(account ?? userAccount, prev));
       // If a newly created farmer, start personal lists empty:
       if (userAccount.id !== 'acc-farmer-jb') {
         setSavedItemIds([]);
@@ -726,6 +733,24 @@ export default function App() {
     [equipmentBookings, farmerMember]
   );
 
+  // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
+  const signedInAccount = accounts.find((a) => a.id === currentAccountId);
+
+  // The language on screen: the signed-in person's own choice (Settings), before that the sign-in page's
+  const language: Language = !isAuthenticated
+    ? landingScreen === 'sign_in' || landingScreen === 'sign_up'
+      ? (signInLanguage ?? 'en')
+      : 'en'
+    : role === 'farmer'
+    ? userSettings.preferredLanguage === 'English'
+      ? 'en'
+      : 'rw'
+    : (signedInAccount?.preferredLanguage ?? 'en');
+  setLanguage(language);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   // Farmer notifications: active warnings covering Kinigi + officer feedback for Jean-Baptiste
   const farmerNotifications: NotificationItem[] = useMemo(() => {
     return [
@@ -772,7 +797,7 @@ export default function App() {
             id: notifId,
             type: 'message' as const,
             title: `Broadcast from your agricultural officer`,
-            subtitle: m.messageEn,
+            subtitle: language === 'rw' ? m.messageRw : m.messageEn,
             time: m.sentAt || '28/09 14:00',
             isRead: readNotificationIds.includes(notifId),
             targetId: m.id,
@@ -808,7 +833,7 @@ export default function App() {
         };
       }),
     ];
-  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds]);
+  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds, language]);
 
   // Officer notifications: reports awaiting review + active officer warnings
   const officerNotifications: NotificationItem[] = useMemo(() => {
@@ -1230,9 +1255,6 @@ export default function App() {
     setToastMessage('Report rejected');
     setTimeout(() => setToastMessage(null), 3000);
   };
-
-  // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
-  const signedInAccount = accounts.find((a) => a.id === currentAccountId);
 
   // Staff settings: the account itself is the record
   const handleSaveOwnProfile = (change: ProfileChange) => {
@@ -1935,6 +1957,8 @@ export default function App() {
         <SignInView
           key={landingScreen}
           initialMode={landingScreen === 'sign_up' ? 'sign_up' : 'sign_in'}
+          initialLanguage={signInLanguage ?? 'en'}
+          onLanguageChange={setSignInLanguage}
           onBackToHome={() => setLandingScreen('landing')}
           onSignInSuccess={handleSignInSuccess}
           accounts={accounts}

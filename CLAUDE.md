@@ -15,7 +15,7 @@ Stack: React 19 + TypeScript + Vite 8 + Tailwind v4 (`@tailwindcss/vite`), `luci
 | Pages / components | `src/components/` (auth wizards in `src/components/auth/`) |
 | Seed data | `src/data/` — four files, see below |
 | Types | `src/types.ts` |
-| Kinyarwanda / English strings | `src/translations/signInTranslations.ts` |
+| Kinyarwanda | `src/translations/rw/` (every page) and `src/translations/signInTranslations.ts` (sign-in, sign-up); how it works: `src/i18n/translate.ts` |
 | Images | Existing five: `src/assets/images/` (imported directly). New media: `public/media/` (served at `/media/…`) |
 | Docs | `docs/` — `requirements.md`, `remaining-work.md`, `demo-script.md`, `media-manifest.md`, `fix-in-code-later.md` |
 | Skills | `.claude/skills/<name>/SKILL.md` |
@@ -432,6 +432,16 @@ in plain farmer words, with app facts read from `src/data/` (`FORECAST_RISK_DAYS
 `RISK_LEVEL_MEANING`, `MUSANZE_SECTORS`). Search, topic list that follows the scroll (chips on phones),
 "Still have a question?", the landing footer. Footer links to landing sections go home and scroll there
 (`landingSection` → `LandingPage initialSection`).
+
+Language (30/12/2026): write every page in English; do not add translation calls. `vite.config.ts` points JSX at
+`src/i18n/jsx-runtime.ts`, which passes each text, placeholder and aria-label through `t()`, and `t()` looks it up in
+`src/translations/rw/` (one file per part of the app). **Every new or changed text needs its Kinyarwanda there**: key =
+the English sentence, `{}` = a changing part, `{n}` = a number, put back with {1}, {2}. A text without one stays English;
+in development `[...window.__untranslated]` lists those seen so far. App sets the language while rendering
+(`language`, from the account; the farmer's `userSettings`; the sign-in page's choice before that). An element with a
+`lang` prop is left as written: use it for the two versions of a message. Text used outside JSX (speech, search) calls
+`t()` itself. A file starting with `/** @jsxImportSource react */` stays English (the demo bar). The landing page, FAQ
+and CSV/Excel files are English only. Never compare or store translated text: the store stays English.
 
 Smaller deferred items live in `docs/fix-in-code-later.md`.
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n/translate';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -443,15 +444,17 @@ export const Topbar: React.FC<TopbarProps> = ({
     if (!trimmedQuery) return [];
 
     const items: SearchItem[] = [];
+    // Found by the words on screen or by the English ones
+    const has = (text: string) => [text, t(text)].some((x) => x.toLowerCase().includes(trimmedQuery));
 
     // 1. Match Warnings / Alerts
     warnings.forEach((alert) => {
-      const matchInTitle = alert.title.toLowerCase().includes(trimmedQuery);
-      const matchInCategory = (alert.category || alert.riskType || '').toLowerCase().includes(trimmedQuery);
-      const matchInArea = (alert.affectedArea || '').toLowerCase().includes(trimmedQuery);
-      const matchInSeverity = (alert.severity || '').toLowerCase().includes(trimmedQuery);
+      const matchInTitle = has(alert.title);
+      const matchInCategory = has(alert.category || alert.riskType || '');
+      const matchInArea = has(alert.affectedArea || '');
+      const matchInSeverity = has(alert.severity || '');
       const matchInActions = alert.recommendedActions?.some((a) =>
-        a.toLowerCase().includes(trimmedQuery)
+        has(a)
       );
 
       if (matchInTitle || matchInCategory || matchInArea || matchInSeverity || matchInActions) {
@@ -475,13 +478,13 @@ export const Topbar: React.FC<TopbarProps> = ({
     // 2. Match Crop Advisories (Farmer only)
     if (!isOfficer) {
       advisories.forEach((adv) => {
-        const matchInCrop = adv.crop.toLowerCase().includes(trimmedQuery);
-        const matchInTitle = adv.title.toLowerCase().includes(trimmedQuery);
-        const matchInCategory = adv.category.toLowerCase().includes(trimmedQuery);
-        const matchInAdvice = adv.oneLineAdvice.toLowerCase().includes(trimmedQuery);
-        const matchInWhy = adv.whyAdvice.toLowerCase().includes(trimmedQuery);
+        const matchInCrop = has(adv.crop);
+        const matchInTitle = has(adv.title);
+        const matchInCategory = has(adv.category);
+        const matchInAdvice = has(adv.oneLineAdvice);
+        const matchInWhy = has(adv.whyAdvice);
         const matchInSteps = adv.mitigationSteps.some((s) =>
-          s.toLowerCase().includes(trimmedQuery)
+          has(s)
         );
 
         if (matchInCrop || matchInTitle || matchInCategory || matchInAdvice || matchInWhy || matchInSteps) {
@@ -504,8 +507,8 @@ export const Topbar: React.FC<TopbarProps> = ({
 
     // 3. Match Sectors & Cells
     Object.entries(MUSANZE_SECTORS_CELLS).forEach(([sectorName, cells]) => {
-      const matchSector = sectorName.toLowerCase().includes(trimmedQuery);
-      const matchCells = cells.some((c) => c.toLowerCase().includes(trimmedQuery));
+      const matchSector = has(sectorName);
+      const matchCells = cells.some((c) => has(c));
       const isWatch = atRiskSectors.includes(sectorName);
 
       if (matchSector || matchCells) {
@@ -528,8 +531,8 @@ export const Topbar: React.FC<TopbarProps> = ({
 
     // 4. Match App Views / Pages
     appViews.forEach((view) => {
-      const matchTitle = view.title.toLowerCase().includes(trimmedQuery);
-      const matchSubtitle = view.subtitle.toLowerCase().includes(trimmedQuery);
+      const matchTitle = has(view.title);
+      const matchSubtitle = has(view.subtitle);
       const matchKeywords = view.keywords.some((kw) => kw.includes(trimmedQuery));
 
       if (matchTitle || matchSubtitle || matchKeywords) {

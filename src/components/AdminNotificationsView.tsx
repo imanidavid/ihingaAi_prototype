@@ -1,3 +1,4 @@
+import { getLanguage } from '../i18n/translate';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -201,7 +202,7 @@ const MessagesTab: React.FC<AdminNotificationsViewProps & { activeWarnings: Warn
       sortKey: dmKey(m.sentAt),
       when: m.sentAt,
       kind: 'message',
-      title: m.messageEn,
+      title: getLanguage() === 'rw' ? m.messageRw : m.messageEn,
       audience: m.sectors.join(', '),
       sent: m.recipientCount,
       arrived: { SMS: m.channelSplit.sms, Voice: m.channelSplit.voice, 'In-app': m.channelSplit.inApp },
@@ -459,7 +460,7 @@ const FromFarmersTab: React.FC<AdminNotificationsViewProps> = ({ questions, offi
 
 // ---------------------------------------------------------------------------
 /** The message with its blanks shown as words ("{sector}" -> a marked "sector"). */
-const TemplateText: React.FC<{ text: string }> = ({ text }) => (
+const TemplateText: React.FC<{ text: string; lang: 'rw' | 'en' }> = ({ text, lang }) => (
   <>
     {text.split(/(\{\w+\})/).map((part, i) => {
       const key = part.match(/^\{(\w+)\}$/)?.[1];
@@ -468,7 +469,7 @@ const TemplateText: React.FC<{ text: string }> = ({ text }) => (
           {TEMPLATE_BLANKS[key] ?? key}
         </span>
       ) : (
-        <React.Fragment key={i}>{part}</React.Fragment>
+        <span key={i} lang={lang}>{part}</span>
       );
     })}
   </>
@@ -525,7 +526,7 @@ const WordingTab: React.FC<AdminNotificationsViewProps> = ({ templates, voiceSet
                 </button>
               </div>
               <p lang={lang} className="p-3.5 rounded-[16px] rounded-tl-none bg-[#F4F6EF] text-[14.5px] leading-7 text-[#17271D]">
-                <TemplateText text={t[lang]} />
+                <TemplateText text={t[lang]} lang={lang} />
               </p>
             </article>
           ))}

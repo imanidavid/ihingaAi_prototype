@@ -143,8 +143,8 @@ export const OfficerMessagesView: React.FC<OfficerMessagesViewProps> = ({
                       </span>
                       <span>{msg.senderName}</span>
                     </span>
-                    <span className="block mt-2 text-[15.5px] font-semibold text-[#17271D] leading-snug group-hover:text-[#1F4A34]">{msg.messageRw}</span>
-                    <span className="block mt-1 text-[13.5px] text-[#5B665E] leading-snug">{msg.messageEn}</span>
+                    <span lang="rw" className="block mt-2 text-[15.5px] font-semibold text-[#17271D] leading-snug group-hover:text-[#1F4A34]">{msg.messageRw}</span>
+                    <span lang="en" className="block mt-1 text-[13.5px] text-[#5B665E] leading-snug">{msg.messageEn}</span>
                   </span>
 
                   {/* Did it arrive: delivered bar and channels */}

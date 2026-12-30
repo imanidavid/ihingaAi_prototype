@@ -2,6 +2,7 @@ import React from 'react';
 import { Home, Volume2 } from 'lucide-react';
 import { farmerRiskWord, heroImg, MUSANZE_RECORD } from '../data/musanzeData';
 import { RiskLevel } from '../types';
+import { speakText } from './PageHero';
 
 interface HeroBannerProps {
   riskLevel?: RiskLevel;
@@ -76,11 +77,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         <div className="flex flex-wrap items-center gap-3 mt-5">
           <button
             type="button"
-            onClick={() => {
-              if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-              window.speechSynthesis.cancel();
-              window.speechSynthesis.speak(new SpeechSynthesisUtterance(listenText));
-            }}
+            onClick={() => speakText(listenText)}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white text-[#17271D] text-[14px] font-semibold hover:bg-[#F4F6EF] transition-all shadow-xs cursor-pointer active:scale-98"
           >
             <Volume2 className="w-4 h-4" strokeWidth={1.75} />

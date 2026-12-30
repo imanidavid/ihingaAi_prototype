@@ -308,7 +308,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </section>
 
           <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="settings-language">
-            <CardHead id="settings-language" icon={Languages} title="Your language" about="Kept on your account. Staff pages are in English for now." />
+            <CardHead id="settings-language" icon={Languages} title="Your language" about="The pages change as soon as you choose. It is kept on your account." />
             <div role="radiogroup" aria-labelledby="settings-language" className="grid grid-cols-2 gap-3">
               {(
                 [

@@ -3,8 +3,9 @@
 - [ ] A newly signed-up farmer still sees "Jean-Baptiste" on the dashboard — use the signed-in account's name and sector.
 - [ ] Mobile Forecast "This month": peak label shows "300 mm total" — should be "Peak 48 mm" (total stays in the chip).
 - [ ] Warning drawer: confirm [Acknowledge warning] changes state to "Acknowledged ✓" and updates counts.
-- [ ] Kinyarwanda strings in src/translations/ — reviewed by the owner (native speaker).
-- [ ] Sign-up with Google / Apple / Microsoft / Facebook: its new texts (provider window, "Almost done", "Phone" step, "Add your farm") are English only; add Kinyarwanda in `signInTranslations.ts`.
+- [ ] Kinyarwanda strings in `src/translations/` (sign-in strings and about 2,950 texts in `rw/`) are a first draft: to be read and corrected by the owner (native speaker). Start with `farmer.ts` and `data.ts`, which farmers read.
+- [ ] Still English when Kinyarwanda is chosen: the landing page and FAQ, CSV and Excel files, and field report descriptions (shown as the farmer wrote them).
+- [ ] Listen reads the Kinyarwanda text, but few phones and computers have a Kinyarwanda voice (`rw-RW`); planned audio recordings would solve it.
 - [ ] Farmer Settings accepts a farm size of 0 ha (a farmer who signed up with Google starts at 0); ask for a size above 0 or allow "Not sure".
 - [ ] Verify all cell names per sector against the official administrative list.
 
@@ -20,7 +21,6 @@ Found during Task A (07/10/2026):
 Found during Task 1 (08/10/2026):
 - [ ] Farmer warning drawer [Acknowledge warning] is local state only; it does not set `acknowledged` on Jean-Baptiste's member record, so cooperative acknowledgement counts do not move. Wire it when fixing the acknowledgement item above.
 - [ ] Meeting SMS invitations are a flag on the meeting (`smsInvite`): Notifications lists them with the number invited, but when they were sent and whether they arrived is not recorded.
-- [ ] Farmer bell shows a cooperative message's English text as the subtitle; the drawer shows Kinyarwanda first. Decide one order for both.
 - [x] `farmerMyReports` matched reports on the full name, so officer feedback never reached the farmer bell — fixed (matches `reportNameOf()` + sector).
 - [ ] The Sep/Oct calendar shows sprayer bookings from Tue 29/09; booking slots before the spray window opens (Tue 14:00) only show a note, they are not blocked.
 
@@ -37,7 +37,6 @@ Found during Tasks 3–5 (08/10/2026):
 - [ ] Message templates are stored and editable but the composers don't use them yet.
 - [ ] Data retention is recorded only (no data is deleted). The password rules now apply in staff Settings (30/12/2026), but not yet in sign-up, invitations, "Forgot password" or the farmer's Settings.
 - [ ] Farmer Settings: "Change password" and "Sign out on your other phones" only show a message; nothing is saved. Reuse the staff password check.
-- [ ] Staff language is kept on the account, but staff pages exist in English only. The page says so.
 
 Found during Task 6 (08/10/2026):
 - [ ] Report-based validation is computed from the store: weather reports (rainfall, flood/damage) that reached an officer = 34, matched 33 (97%). The task spec said 38 / 33 / 87%; the seeded reports don't support that. Decide whether to change the seed data or keep the computed figure.

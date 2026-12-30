@@ -2,6 +2,10 @@
 
 Roles can be shown in one tab (floating switcher) or in several tabs side by side — the tabs share the demo data.
 
+Language: Farmer (Jean-Baptiste) and Cooperative (Aline) open in Kinyarwanda, the others in English, because
+that is the language on their account. Change it under Settings → Your language. The demo bar stays English.
+This script uses the English names.
+
 0. The app opens on the landing page → Sign in (or Create account → sign-up wizard).
 1. Sign in as Officer (code 246810). Observations → verify Jean-Baptiste's "Steady overnight rain"
    with a message. Switch to Farmer: report shows Verified + message; "Verified by an officer" 2 → 3.

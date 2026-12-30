@@ -1,3 +1,4 @@
+import { speakText } from './PageHero';
 import React, { useMemo } from 'react';
 import { ArrowRight, CloudRain, CloudRainWind, Sprout, Sun, Thermometer, Volume2 } from 'lucide-react';
 import { CropAdvisory, RiskLevel, SectorRainForecast, ThresholdRuleItem } from '../types';
@@ -50,12 +51,6 @@ const RiskWord: React.FC<{ level: RiskLevel; solid?: boolean }> = ({ level, soli
 function vsUsual(days: number | null): string | null {
   if (days === null || Math.abs(days) < 3) return null;
   return `${Math.abs(days)} days ${days > 0 ? 'later' : 'earlier'} than usual`;
-}
-
-function speak(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
 }
 
 /**
@@ -114,7 +109,7 @@ export const FarmerRiskForecastView: React.FC<FarmerRiskForecastViewProps> = ({
           </p>
           <button
             type="button"
-            onClick={() => speak(listenText)}
+            onClick={() => speakText(listenText)}
             className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/15 border border-white/25 text-white text-[13px] font-semibold hover:bg-white/25 transition-colors cursor-pointer"
           >
             <Volume2 className="w-4 h-4" strokeWidth={1.75} />

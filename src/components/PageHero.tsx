@@ -1,3 +1,4 @@
+import { getLanguage, t } from '../i18n/translate';
 import React from 'react';
 
 type Icon = React.ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -39,11 +40,13 @@ export const PageHero: React.FC<PageHeroProps> = ({ badge, badgeIcon: BadgeIcon,
   </section>
 );
 
-/** Read text aloud (the Listen buttons). */
+/** Read text aloud (the Listen buttons), in the language on screen. */
 export function speakText(text: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  const spoken = new SpeechSynthesisUtterance(t(text));
+  spoken.lang = getLanguage() === 'rw' ? 'rw-RW' : 'en';
+  window.speechSynthesis.speak(spoken);
 }
 
 /** The white Listen button used inside heroes. */

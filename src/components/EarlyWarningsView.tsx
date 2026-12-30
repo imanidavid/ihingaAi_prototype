@@ -1,3 +1,4 @@
+import { speakText } from './PageHero';
 import React, { useState } from 'react';
 import {
   AlertTriangle,
@@ -70,15 +71,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
 
   const speak = (e: React.MouseEvent, text: string) => {
     e.stopPropagation();
-    say(text);
-  };
-  const say = (text: string) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en';
-      window.speechSynthesis.speak(u);
-    }
+    speakText(text);
   };
 
   return (
@@ -103,7 +96,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
             <button
               type="button"
               onClick={() =>
-                say(
+                speakText(
                   activeWarnings
                     .map((w) => `${w.farmerTitle ?? w.title}. ${w.farmerAction ?? w.recommendedActions[0] ?? ''}`)
                     .join(' ')

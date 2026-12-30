@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { t } from '../i18n/translate';
 
 export interface PillSelectOption {
   value: string;
@@ -47,7 +48,7 @@ export const PillSelect: React.FC<PillSelectProps> = ({
 
   const selected = options.find((o) => o.value === value);
   const visible = searchable && query.trim()
-    ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    ? options.filter((o) => [o.label, t(o.label)].some((l) => l.toLowerCase().includes(query.trim().toLowerCase())))
     : options;
 
   useEffect(() => {

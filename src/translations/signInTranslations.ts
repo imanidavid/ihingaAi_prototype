@@ -321,7 +321,7 @@ export const SIGN_IN_TRANSLATIONS: Record<SignInLanguage, SignInTranslationStrin
     // to be reviewed by a native speaker
     farmerName: 'Jean-Baptiste Ndayisaba',
     // to be reviewed by a native speaker
-    officerRole: 'Umukozi w’ubuhinzi',
+    officerRole: 'Ushinzwe ubuhinzi',
     // to be reviewed by a native speaker
     officerName: 'Claudine Mukamana',
     // to be reviewed by a native speaker
@@ -400,7 +400,7 @@ export const SIGN_IN_TRANSLATIONS: Record<SignInLanguage, SignInTranslationStrin
     // to be reviewed by a native speaker
     researcherCardDesc: 'Kureba iteganyagihe, raporo zo mu murima n’ukuri kw’icyitegererezo.',
     // to be reviewed by a native speaker
-    adminCardNote: 'Abayobozi ba koperative, abakozi b’ubuhinzi, abashakashatsi n’abayobozi ba sisitemu ntibiyandikisha hano. Umuyobozi wa sisitemu ni we ubafungurira konti akaboherereza ubutumire kuri email.',
+    adminCardNote: 'Abayobozi ba koperative, abashinzwe ubuhinzi, abashakashatsi n’abayobozi ba sisitemu ntibiyandikisha hano. Umuyobozi wa sisitemu ni we ubafungurira konti akaboherereza ubutumire kuri email.',
 
     // to be reviewed by a native speaker
     detailsTitle: 'Imyirondoro yawe',

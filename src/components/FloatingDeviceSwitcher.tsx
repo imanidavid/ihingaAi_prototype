@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+// The presenter's demo bar stays in English
 import React from 'react';
 import { Monitor, Smartphone, Sprout, ShieldCheck, RotateCcw, Clock, Users, UserCog, FlaskConical } from 'lucide-react';
 import { AppRole } from '../types';

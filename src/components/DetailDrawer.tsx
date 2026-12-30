@@ -558,7 +558,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   <label className="text-[12px] font-semibold text-[#17271D]">
                     Message (Kinyarwanda)
                   </label>
-                  <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.12)] text-[12.5px] leading-relaxed text-[#17271D] whitespace-pre-wrap">
+                  <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.12)] text-[12.5px] leading-relaxed text-[#17271D] whitespace-pre-wrap" lang="rw">
                     {messageData.messageRw}
                   </div>
                 </div>
@@ -568,7 +568,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   <label className="text-[12px] font-semibold text-[#17271D]">
                     Message (English)
                   </label>
-                  <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.12)] text-[12.5px] leading-relaxed text-[#17271D] whitespace-pre-wrap">
+                  <div className="p-3.5 rounded-xl bg-white border border-[rgba(31,74,52,0.12)] text-[12.5px] leading-relaxed text-[#17271D] whitespace-pre-wrap" lang="en">
                     {messageData.messageEn}
                   </div>
                 </div>

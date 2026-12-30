@@ -32,6 +32,7 @@ interface SignInViewProps {
   onAddNewAccount?: (account: UserAccount) => void;
   onAddAccessRequest?: (account: UserAccount, request: AccessRequest) => void;
   initialLanguage?: SignInLanguage;
+  onLanguageChange?: (language: SignInLanguage) => void;
   /** Failed sign-ins are recorded for Security & audit. */
   onSignInFailed?: (identifier: string, reason: string, account?: UserAccount) => void;
   /** Roles that must enter the two-step code (Security & audit settings). */
@@ -57,6 +58,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
   onAddNewAccount = () => {},
   onAddAccessRequest = () => {},
   initialLanguage = 'en',
+  onLanguageChange,
   onSignInFailed = () => {},
   twoStepRoles = ['officer', 'admin'],
   lockAfterFailed = 5,
@@ -65,7 +67,11 @@ export const SignInView: React.FC<SignInViewProps> = ({
   onAcceptInvite = () => {},
   onResetPassword = () => {},
 }) => {
-  const [lang, setLang] = useState<SignInLanguage>(initialLanguage);
+  const [lang, setLangState] = useState<SignInLanguage>(initialLanguage);
+  const setLang = (language: SignInLanguage) => {
+    setLangState(language);
+    onLanguageChange?.(language);
+  };
   const [authMode, setAuthMode] = useState<AuthMode>(initialMode);
   // Accepting an email invitation (accounts the administrator created)
   const [invitedAccount, setInvitedAccount] = useState<UserAccount | null>(null);
