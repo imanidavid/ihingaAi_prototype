@@ -3,7 +3,7 @@
 Roles can be shown in one tab (floating switcher) or in several tabs side by side — the tabs share the demo data.
 
 Language: Farmer (Jean-Baptiste) and Cooperative (Aline) open in Kinyarwanda, the others in English, because
-that is the language on their account. Change it under Settings → Your language. The demo bar stays English.
+that is the language on their account. Change it with the switch in the top bar (or in Settings). The demo bar stays English.
 This script uses the English names.
 
 0. The app opens on the landing page → Sign in (or Create account → sign-up wizard).

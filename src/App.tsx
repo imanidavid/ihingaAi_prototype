@@ -1269,6 +1269,15 @@ export default function App() {
     showToast('Saved');
   };
 
+  /** The switch in the top bar: the same choice as in Settings, kept on the account. */
+  const handleChangeLanguage = (next: Language) => {
+    if (role === 'farmer') {
+      const name = next === 'rw' ? 'Kinyarwanda' : 'English';
+      setUserSettings((prev) => ({ ...prev, preferredLanguage: name, messageLanguage: name }));
+    }
+    setAccounts((prev) => prev.map((a) => (a.id === currentAccountId ? { ...a, preferredLanguage: next } : a)));
+  };
+
   /** A new password, from Settings or "Forgot password" (then nobody is signed in yet). */
   const handleChangePassword = (accountId: string, password: string) => {
     const account = accounts.find((a) => a.id === accountId);
@@ -2022,6 +2031,8 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onOpenSettings={() => setCurrentView('settings')}
+          language={language}
+          onLanguageChange={handleChangeLanguage}
           onSignOut={handleSignOut}
           onSelectAlert={handleSelectAlert}
           onSelectAdvisory={handleSelectAdvisory}

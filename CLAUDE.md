@@ -438,7 +438,8 @@ Language (30/12/2026): write every page in English; do not add translation calls
 `src/translations/rw/` (one file per part of the app). **Every new or changed text needs its Kinyarwanda there**: key =
 the English sentence, `{}` = a changing part, `{n}` = a number, put back with {1}, {2}. A text without one stays English;
 in development `[...window.__untranslated]` lists those seen so far. App sets the language while rendering
-(`language`, from the account; the farmer's `userSettings`; the sign-in page's choice before that). An element with a
+(`language`, from the account; the farmer's `userSettings`; the sign-in page's choice before that). `LanguageSwitch` is in the top bar of every page and on the
+sign-in page (`handleChangeLanguage`); Settings shows the same choice. An element with a
 `lang` prop is left as written: use it for the two versions of a message. Text used outside JSX (speech, search) calls
 `t()` itself. A file starting with `/** @jsxImportSource react */` stays English (the demo bar). The landing page, FAQ
 and CSV/Excel files are English only. Read text aloud only with `ListenButton`: it hides when the device has no

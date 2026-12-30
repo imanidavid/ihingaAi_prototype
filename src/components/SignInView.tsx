@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LanguageSwitch } from './LanguageSwitch';
 import {
   Eye,
   EyeOff,
@@ -346,30 +347,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
       <div className="lg:w-[55%] flex-1 flex flex-col justify-between p-6 md:p-10 lg:p-12 relative overflow-y-auto">
         {/* Top-Right Language Toggle */}
         <div className="flex justify-end mb-6">
-          <div className="inline-flex p-1 rounded-full bg-[#E4ECDB]/60 border border-[rgba(31,74,52,0.12)]">
-            <button
-              type="button"
-              onClick={() => setLang('rw')}
-              className={`px-3.5 py-1 rounded-full text-[11.5px] font-medium transition-all cursor-pointer ${
-                lang === 'rw'
-                  ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                  : 'text-[#5B665E] hover:text-[#17271D]'
-              }`}
-            >
-              Kinyarwanda
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang('en')}
-              className={`px-3.5 py-1 rounded-full text-[11.5px] font-medium transition-all cursor-pointer ${
-                lang === 'en'
-                  ? 'bg-[#1F4A34] text-white shadow-xs font-semibold'
-                  : 'text-[#5B665E] hover:text-[#17271D]'
-              }`}
-            >
-              English
-            </button>
-          </div>
+          <LanguageSwitch language={lang} onChange={setLang} />
         </div>
 
         {/* ======================================================================= */}

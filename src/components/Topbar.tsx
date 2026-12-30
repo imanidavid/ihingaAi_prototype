@@ -1,4 +1,5 @@
-import { t } from '../i18n/translate';
+import { t, type Language } from '../i18n/translate';
+import { LanguageSwitch } from './LanguageSwitch';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -38,6 +39,8 @@ interface TopbarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onOpenSettings?: () => void;
+  language: Language;
+  onLanguageChange: (language: Language) => void;
   onSignOut?: () => void;
   onSelectAlert?: (alert: AlertItem) => void;
   onSelectAdvisory?: (advisory: CropAdvisory) => void;
@@ -326,6 +329,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   searchQuery,
   onSearchChange,
   onOpenSettings,
+  language,
+  onLanguageChange,
   onSignOut,
   onSelectAlert,
   onSelectAdvisory,
@@ -774,10 +779,12 @@ export const Topbar: React.FC<TopbarProps> = ({
       {/* Right Controls */}
       <div className="flex items-center gap-3">
         {/* District Chip */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] text-[12px] font-medium text-[#17271D]">
+        <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E4ECDB] border border-[rgba(31,74,52,0.12)] text-[12px] font-medium text-[#17271D]">
           <MapPin className="w-3.5 h-3.5 text-[#1F4A34]" strokeWidth={1.5} />
           <span>{MUSANZE_RECORD.districtName}</span>
         </div>
+
+        <LanguageSwitch compact language={language} onChange={onLanguageChange} />
 
         {/* Bell with Unread Badge & Dropdown (FIX 5) */}
         <div className="relative" ref={bellRef}>
