@@ -2,11 +2,12 @@
 
 - [ ] A newly signed-up farmer still sees "Jean-Baptiste" on the dashboard — use the signed-in account's name and sector.
 - [ ] Mobile Forecast "This month": peak label shows "300 mm total" — should be "Peak 48 mm" (total stays in the chip).
-- [ ] Warning drawer: confirm [Acknowledge warning] changes state to "Acknowledged ✓" and updates counts.
+- [x] Warning drawer: confirm [Acknowledge warning] changes state to "Acknowledged ✓" and updates counts.
 - [ ] Kinyarwanda strings in `src/translations/` (sign-in strings and about 2,950 texts in `rw/`) are a first draft: to be read and corrected by the owner (native speaker). Start with `farmer.ts` and `data.ts`, which farmers read.
 - [ ] Still English when Kinyarwanda is chosen: the landing page and FAQ, CSV and Excel files, and field report descriptions (shown as the farmer wrote them).
 - [ ] Kinyarwanda has no Listen button on devices without a Kinyarwanda voice (most of them): needs recordings by a Kinyarwanda speaker for the farmer pages (Module 10, "voice message support for illiterate farmers").
 - [ ] Demo bar: going from M1 straight to M2 stays on the phone Home; the switch above the phone works.
+- [ ] Messages: nobody answers by themselves in the demo (switch role or open a second tab); the administrator still writes with the old form (`MessageComposerModal`); no sample voice message (needs a recording).
 - [ ] Farmer Settings accepts a farm size of 0 ha (a farmer who signed up with Google starts at 0); ask for a size above 0 or allow "Not sure".
 - [ ] Verify all cell names per sector against the official administrative list.
 
@@ -20,7 +21,7 @@ Found during Task A (07/10/2026):
 - [x] Cooperative group drawer: named "not acknowledged" members were seeded names — fixed in Task 1 (names come from the member records).
 
 Found during Task 1 (08/10/2026):
-- [ ] Farmer warning drawer [Acknowledge warning] is local state only; it does not set `acknowledged` on Jean-Baptiste's member record, so cooperative acknowledgement counts do not move. Wire it when fixing the acknowledgement item above.
+- [x] Farmer warning drawer [Acknowledge warning] is local state only; it does not set `acknowledged` on Jean-Baptiste's member record, so cooperative acknowledgement counts do not move. Wire it when fixing the acknowledgement item above.
 - [ ] Meeting SMS invitations are a flag on the meeting (`smsInvite`): Notifications lists them with the number invited, but when they were sent and whether they arrived is not recorded.
 - [x] `farmerMyReports` matched reports on the full name, so officer feedback never reached the farmer bell — fixed (matches `reportNameOf()` + sector).
 - [ ] The Sep/Oct calendar shows sprayer bookings from Tue 29/09; booking slots before the spray window opens (Tue 14:00) only show a note, they are not blocked.
@@ -63,7 +64,7 @@ Officer dashboard computed (09/10/2026):
 - [x] ~~Risk forecast page, officer cell drawer: hard-coded growers and acknowledgement.~~ The drawer now reads the crop risk model cell and the linked warning's delivery totals (12/10/2026).
 - [x] ~~Reports page engagement figures and "196 reports this season" have no source in the store.~~ Removed 25/12/2026.
 - [ ] Reports keep their days and sectors, not a frozen copy: a sent report opened later shows today's risk, rain and confirmations (the page says so). "Sent by themselves" schedules are saved, but nothing is really sent.
-- [ ] Nothing moves `acknowledged` on a delivery record yet (farmer Acknowledge button, SMS "1" reply). Wire both to `warningDeliveries` with the member-record fix above.
+- [ ] The SMS "1" reply does not move `acknowledged` on a delivery record yet (the farmer's Acknowledge button does). Wire both to `warningDeliveries` with the member-record fix above.
 - [ ] The issue-warning form keeps the last sectors and risk type between opens; reset it on open.
 - [ ] Sector register changes only affect warnings issued afterwards (delivery records keep what was sent). Intentional.
 - [ ] One field report was dated 20/09 although every report is meant to be within the last 7 days (21–28/09); moved to 21/09 so the computed count stays 52.
@@ -71,7 +72,7 @@ Officer dashboard computed (09/10/2026):
 Found with the timeframe picker (11/10/2026):
 - [ ] Crop advice "When" (officer) is still free text ("Before Tue 14:00") — a single deadline, not a range. Could become a date + time pill.
 - [ ] Scheduled report frequency ("Every Monday 07:00") is still free text — a recurrence, not a range.
-- [ ] Seeded warnings have timeframe text only (no `startsAt`/`endsAt`); they get values when an officer clicks "Change dates" in Edit.
+- [x] The two active seeded warnings have `startsAt`/`endsAt` now (01/01/2027); ended ones still have text only.
 
 Farmer observations (12/10/2026):
 - [ ] Mobile report sheet: "Use my location" and its default sector/cell are still Kinigi · Bisoke (desktop modal now uses the farmer's own sector and cell).
@@ -105,7 +106,7 @@ Home and Alerts (17/12/2026):
 - [ ] The phone cannot change planting days ("Add your planting day on the computer"); add the date picker sheet if the phone demo needs it.
 
 Officer dashboard (17/12/2026):
-- [ ] "Call N" and "Remind all" only show a toast; they do not record a reminder in `warningDeliveries` or the audit log yet.
+- [x] "Call N" and "Remind all" only show a toast; they do not record a reminder in `warningDeliveries` or the audit log yet.
 - [x] The cooperative leader's sidebar card (linked to a missing page) is removed (17/12/2026).
 - [ ] Risk forecast "Issue warning" opens the Warnings page without pre-filling; the Warnings hero's "Issue warning for <sectors>" does pre-fill (19/12/2026). Pass the clicked row's sector from Risk forecast too.
 - [ ] `Sidebar` still receives `coopMembersUnderWarning` / `coopTotalMembers`, now unused; remove the props from App.
@@ -125,5 +126,17 @@ Researcher (30/12/2026):
 - [ ] The officer's Observations page counts 52 reports in 7 days, including one that never left the farmer's phone (status "Not sent"); the researcher pages count the 51 received. Decide which number is the key figure, then use `isReportReceived` everywhere.
 
 Warnings (30/12/2026):
-- [ ] A farmer's "I have seen this" / "Acknowledge warning" (`MobileFrame`, `DetailDrawer`) is kept on that screen only: it changes neither `coopMembers.acknowledged` nor `warningDeliveries`, so the leader's and the officer's counts do not move.
+- [x] A farmer's "I have seen this" / "Acknowledge warning" (`MobileFrame`, `DetailDrawer`) is kept on that screen only: it changes neither `coopMembers.acknowledged` nor `warningDeliveries`, so the leader's and the officer's counts do not move.
 - [ ] Late blight spraying advice contradicts itself. The warning and the potato advice say "Spray today or Monday" while NOW is Monday; the officer's message says not to spray until the rain passes, and the spray window opens Tue 14:00. Needs one decision, then the same words everywhere (`musanzeData.ts`).
+
+My season plan calendar (01/01/2027):
+- [ ] The phone shows the calendar list and reminders, but own jobs, last season and printing are on the computer only.
+- [ ] Reminders are not really sent (backend); the admin's "Going out next" lists those of the demo farmer only.
+- [ ] Last season (`INITIAL_PAST_SEASONS`) is sample data for Jean-Baptiste; it compares dates only, not rain or harvest size.
+- [ ] Kinyarwanda: the crop stage "Coming up" (sprouting) shares its key with the heading "Coming up", so beans and maize read "Ibiri imbere". Rename the stage, e.g. "Sprouting".
+- [ ] Month cards (`MUSANZE_SEASON_CALENDAR_MONTHS`) are still typed text.
+
+## Warning and advice buttons (01/01/2027)
+- [ ] Reminders, calls and shared advice are recorded and shown in the app, but nothing is really sent (backend).
+- [ ] A warning can be reminded once, and a sector called once; there is no second reminder.
+- [ ] The potato advice says "Spray today or Monday" while today is Monday; settle the wording with the officer's news of 26/09.

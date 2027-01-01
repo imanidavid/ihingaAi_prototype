@@ -14,11 +14,11 @@ import { CropAdvisory, PlanAheadCategory, PlanAheadItem, TrainingMaterial, UserP
 import { FORMAT_ICON, LessonModal } from './TrainingUi';
 import {
   formatPlanDue,
-  CROP_IMAGES,
   OFFICER_DATA,
   PLAN_ALL_CROPS,
   RISK_LEVEL_COLORS,
   farmerRiskWord,
+  planAheadToAdvisory,
   formatDayShort,
   NOW,
 } from '../data/musanzeData';
@@ -59,40 +59,6 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   // Farmers only see advice for their own crops; `CROP_ADVISORIES` is already filtered to them.
   const filteredActThisWeek = CROP_ADVISORIES;
   const filteredPlanAhead = PLAN_AHEAD_ITEMS;
-
-
-/** Open a plan-ahead task in the same "Show me how" detail page as advice. */
-function planAheadToAdvisory(item: PlanAheadItem): CropAdvisory {
-  const image = (CROP_IMAGES as Record<string, string>)[item.crop] || CROP_IMAGES['Irish Potato'];
-  return {
-    id: item.id,
-    crop: item.crop,
-    category: item.category,
-    badgeLabel: item.crop,
-    title: item.title.replace(/[.!?]+$/, ''),
-    oneLineAdvice: item.reason,
-    image,
-    stat1Value: formatPlanDue(item.due),
-    stat1Label: 'Due',
-    stat2Value: item.crop,
-    stat2Label: 'Crop',
-    windowStatusText: formatPlanDue(item.due),
-    progressLabel: formatPlanDue(item.due),
-    progressPercent: 0,
-    whyAdvice: item.reason,
-    location: item.crop === PLAN_ALL_CROPS ? 'All crops' : item.crop,
-    timing: formatPlanDue(item.due),
-    riskSummary: item.title,
-    mitigationSteps: [item.title.replace(/[.!?]+$/, ''), item.reason],
-    linkedWarningId: '',
-    sectors: [],
-    authorName: item.authorName,
-    farmerTitle: item.title.replace(/[.!?]+$/, ''),
-    farmerAction: item.title.replace(/[.!?]+$/, ''),
-    until: item.due.kind === 'season' ? item.due.season : item.due.kind === 'by' || item.due.kind === 'after' ? item.due.date : undefined,
-    isDemo: false,
-  };
-}
 
   const getPlanIcon = (category: PlanAheadCategory) => {
     switch (category) {
@@ -154,8 +120,7 @@ function planAheadToAdvisory(item: PlanAheadItem): CropAdvisory {
                 <div
                   key={advisory.id}
                   onClick={() => onSelectAdvisory(advisory)}
-                  className="bg-[#FBFCF8] rounded-[16px] overflow-hidden border border-[rgba(31,74,52,0.10)] border-t-[5px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] flex flex-col transition-all group cursor-pointer"
-                  style={{ borderTopColor: color }}
+                  className="bg-[#FBFCF8] rounded-[16px] overflow-hidden border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] flex flex-col transition-all group cursor-pointer"
                 >
                   <div className="relative w-full h-[170px] bg-[#E4ECDB]/40">
                     <img

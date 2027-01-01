@@ -7,13 +7,11 @@ import {
   ShieldCheck,
   ChevronRight,
   ChevronDown,
-  PhoneCall,
   X,
   MapPin,
-  Send,
   CheckCircle2,
 } from 'lucide-react';
-import { NavView, OfficerActiveWarning, ReportItem, RiskLevel, SectorRegisterEntry } from '../types';
+import { NavView, OfficerActiveWarning, ReportItem, RiskLevel, SectorRegisterEntry, WarningReminder } from '../types';
 import {
   OFFICER_DATA,
   NOW_DATE,
@@ -27,6 +25,7 @@ import {
   totalRegisteredFarmers,
   reportTypeLabel,
 } from '../data/musanzeData';
+import { CallSectorButton, RemindButton } from './officer/RemindButton';
 
 interface OfficerDashboardViewProps {
   /** Active warnings with delivery totals computed from `warningDeliveries`. */
@@ -36,7 +35,8 @@ interface OfficerDashboardViewProps {
   sectorRegister: SectorRegisterEntry[];
   firstName: string;
   onNavigateView: (view: NavView) => void;
-  onShowToast: (message: string) => void;
+  reminders: WarningReminder[];
+  onRemind: (warningId: string, sector?: string) => void;
   /** Each sector's forecast risk (forecast series + threshold rules). */
   forecastRisk: Record<string, RiskLevel>;
 }
@@ -49,7 +49,8 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
   sectorRegister,
   firstName,
   onNavigateView,
-  onShowToast,
+  reminders,
+  onRemind,
   forecastRisk,
 }) => {
   const [selectedSectorName, setSelectedSectorName] = useState<string | null>(null);
@@ -207,8 +208,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
             return (
               <div
                 key={warn.id}
-                className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4"
-                style={{ borderLeftColor: RISK_LEVEL_COLORS[warn.severity] }}
+                className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -243,17 +243,13 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                           {b.percentage}%
                         </span>
                         {low ? (
-                          <button
-                            onClick={() =>
-                              onShowToast(
-                                `Voice call queued for ${(b.totalCount - b.acknowledgedCount).toLocaleString()} farmers in ${b.sector}`
-                              )
-                            }
-                            className="w-28 flex-shrink-0 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-[#1F4A34] text-white text-[12.5px] font-semibold hover:bg-[#2C6343] cursor-pointer"
-                          >
-                            <PhoneCall className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Call {(b.totalCount - b.acknowledgedCount).toLocaleString()}
-                          </button>
+                          <CallSectorButton
+                            warning={warn}
+                            reminders={reminders}
+                            onRemind={onRemind}
+                            sector={b.sector}
+                            waiting={b.totalCount - b.acknowledgedCount}
+                          />
                         ) : (
                           <span className="w-28 flex-shrink-0" />
                         )}
@@ -262,17 +258,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                   })}
                 </div>
 
-                {(warn.unacknowledgedCount ?? 0) > 0 && (
-                  <button
-                    onClick={() =>
-                      onShowToast(`SMS and voice reminder queued for ${(warn.unacknowledgedCount ?? 0).toLocaleString()} farmers`)
-                    }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1F4A34] border border-[rgba(31,74,52,0.22)] text-[13px] font-semibold hover:bg-[#E4ECDB] cursor-pointer"
-                  >
-                    <Send className="w-4 h-4" strokeWidth={1.75} />
-                    Remind all {(warn.unacknowledgedCount ?? 0).toLocaleString()} who have not confirmed
-                  </button>
-                )}
+                <RemindButton warning={warn} reminders={reminders} onRemind={onRemind} />
               </div>
             );
           })}

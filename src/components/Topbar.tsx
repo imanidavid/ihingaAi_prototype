@@ -21,6 +21,7 @@ import {
   User,
   CalendarDays,
   MessageSquare,
+  Share2,
 } from 'lucide-react';
 import {
   MUSANZE_RECORD,
@@ -864,6 +865,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                           <ShieldCheck className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
                         ) : item.type === 'access_request' ? (
                           <User className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+                        ) : item.type === 'reported_message' || item.type === 'removed_message' ? (
+                          <MessageSquare className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
+                        ) : item.type === 'advice' ? (
+                          <Share2 className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
                         ) : item.type === 'meeting' ? (
                           <CalendarDays className="w-4 h-4 text-[#1F4A34]" strokeWidth={1.5} />
                         ) : (

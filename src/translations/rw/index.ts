@@ -6,5 +6,6 @@ import { officer } from './officer';
 import { staff } from './staff';
 import { data } from './data';
 import { words } from './words';
+import { chat } from './chat';
 
-export const RW: Record<string, string> = { ...shell, ...farmer, ...cooperative, ...officer, ...staff, ...data, ...words };
+export const RW: Record<string, string> = { ...shell, ...farmer, ...cooperative, ...officer, ...staff, ...chat, ...data, ...words };

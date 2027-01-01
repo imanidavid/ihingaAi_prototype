@@ -4,20 +4,16 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Clock,
   CloudRain,
   Leaf,
   Pencil,
-  SprayCan,
+  Printer,
   Sprout,
   Sun,
-  Users,
   Wheat,
 } from 'lucide-react';
-import { CoopGroupRecord, CoopMeeting, EquipmentBooking } from '../types';
+import { PastSeason, UserProfileSettings } from '../types';
 import {
-  COOP_EQUIPMENT,
-  COOPERATIVE_DATA,
   CROP_IMAGES,
   farmlandImg,
   seasonOpenLine,
@@ -25,26 +21,36 @@ import {
   MUSANZE_SEASON_CALENDAR,
   MUSANZE_SEASON_CALENDAR_MONTHS,
   NOW,
-  NOW_DATE,
+  PLAN_ALL_CROPS,
   formatDayShort,
-  meetingAudienceLabel,
-  parseDMY,
   seasonPhaseStatus,
-  slotStart,
   FarmerCropPhase,
 } from '../data/musanzeData';
 import { DatePicker } from './DatePicker';
 import { HeroListenButton, PageHero } from './PageHero';
+import { CalendarDanger, CalendarItem, reminderChannel } from '../data/farmCalendar';
+import { CalendarPrint } from './calendar/CalendarPrint';
+import { FarmCalendar } from './calendar/FarmCalendar';
+import { FarmJobDraft, FarmJobModal } from './calendar/FarmJobModal';
+import { SeasonCompare } from './calendar/SeasonCompare';
 import { CoopModal, PRIMARY_BUTTON, SECONDARY_BUTTON } from './coop/CoopUi';
 
 interface CropCalendarViewProps {
-  cooperativeMeetings?: CoopMeeting[];
-  cooperativeBookings?: EquipmentBooking[];
-  memberName?: string;
-  groupName?: string;
-  groupRecords?: CoopGroupRecord[];
   cropPhases: FarmerCropPhase[];
   onSavePlanting: (crop: string, plantedDate: string) => void;
+  /** Every date and danger day for this farm, and the ids of the dates with a reminder. */
+  calendarItems: CalendarItem[];
+  dangers: CalendarDanger[];
+  reminders: string[];
+  settings: UserProfileSettings;
+  onToggleReminder: (item: CalendarItem) => void;
+  onSaveJob: (job: { id?: string; title: string; crop: string; date: string }, remind: boolean) => void;
+  onRemoveJob: (jobId: string) => void;
+  /** Last season, as this farmer entered it. */
+  pastSeasons: PastSeason[];
+  onSavePastSeason: (crop: string, plantedDate: string, harvestDate: string) => void;
+  onOpenAlerts: () => void;
+  onOpenSettings: () => void;
 }
 
 const PLANNING_MONTH = MUSANZE_SEASON_CALENDAR_MONTHS.find((m) => m.isCurrent) ?? MUSANZE_SEASON_CALENDAR_MONTHS[0];
@@ -73,15 +79,22 @@ function moistureWord(status: string): 'Wet' | 'Dry' {
 }
 
 export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
-  cooperativeMeetings = [],
-  cooperativeBookings = [],
-  memberName,
-  groupName,
-  groupRecords = [],
   cropPhases,
   onSavePlanting,
+  calendarItems,
+  dangers,
+  reminders,
+  settings,
+  onToggleReminder,
+  onSaveJob,
+  onRemoveJob,
+  pastSeasons,
+  onSavePastSeason,
+  onOpenAlerts,
+  onOpenSettings,
 }) => {
-  const [showAllEvents, setShowAllEvents] = useState(false);
+  const [jobDraft, setJobDraft] = useState<FarmJobDraft | null>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
   const [openStages, setOpenStages] = useState<string | null>(null);
   const [showLaterMonths, setShowLaterMonths] = useState(false);
   const [plantingEdit, setPlantingEdit] = useState<{ crop: string; date: string } | null>(null);
@@ -93,30 +106,7 @@ export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
     { label: 'Harvest', start: cal.harvestWindow.start, end: cal.harvestWindow.end },
   ].map((s) => ({ ...s, status: seasonPhaseStatus(s.start, s.end) }));
 
-  const upcomingBookings = cooperativeBookings
-    .filter((b) => parseDMY(b.date, b.slot.split('–')[1]).getTime() > NOW_DATE.getTime())
-    .sort((a, b) => parseDMY(a.date, slotStart(a.slot)).getTime() - parseDMY(b.date, slotStart(b.slot)).getTime());
-
-  const events = [
-    ...cooperativeMeetings.map((m) => ({
-      id: m.id,
-      at: parseDMY(m.date, m.time).getTime(),
-      date: m.date,
-      title: m.title,
-      time: `${m.time} · ${m.place}`,
-      icon: Users,
-      personal: false,
-    })),
-    ...upcomingBookings.map((b) => ({
-      id: b.id,
-      at: parseDMY(b.date, slotStart(b.slot)).getTime(),
-      date: b.date,
-      title: `${COOP_EQUIPMENT.find((e) => e.id === b.equipmentId)?.name} booked`,
-      time: b.slot,
-      icon: SprayCan,
-      personal: b.bookedFor.type === 'member',
-    })),
-  ].sort((a, b) => a.at - b.at);
+  const crops = cropPhases.map((c) => c.crop);
 
   const months = showLaterMonths ? MUSANZE_SEASON_CALENDAR_MONTHS : MUSANZE_SEASON_CALENDAR_MONTHS.slice(0, 3);
 
@@ -164,10 +154,33 @@ export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
             {PLANNING_MONTH.month}: {moistureWord(PLANNING_MONTH.moistureStatus).toLowerCase()}. {PLANNING_MONTH.actionAdvice}.
           </span>
         </p>
-        <div>
+        <div className="flex flex-wrap items-center gap-x-3">
           <HeroListenButton text={listenText} />
+          <button
+            type="button"
+            onClick={() => setIsPrinting(true)}
+            className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-white/40 text-white text-[14px] font-semibold hover:bg-white/10 transition-all cursor-pointer"
+          >
+            <Printer className="w-4 h-4" strokeWidth={1.75} />
+            Print my calendar
+          </button>
         </div>
       </PageHero>
+
+      <FarmCalendar
+        crops={crops}
+        items={calendarItems}
+        dangers={dangers}
+        reminders={reminders}
+        settings={settings}
+        onToggleReminder={onToggleReminder}
+        onAddJob={(date = '', crop = PLAN_ALL_CROPS) => setJobDraft({ title: '', crop, date, remind: true })}
+        onEditJob={(i) =>
+          setJobDraft({ id: i.id.slice('job:'.length), title: i.title, crop: i.crop ?? PLAN_ALL_CROPS, date: i.date, remind: reminders.includes(i.id) })
+        }
+        onOpenAlerts={onOpenAlerts}
+        onOpenSettings={onOpenSettings}
+      />
 
       {/* My crops: one photo card per crop, its stage and how far to harvest */}
       <section className="space-y-4">
@@ -272,6 +285,8 @@ export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
         <span className="sr-only">{CROP_GROWTH_MODEL_LABEL}</span>
       </section>
 
+      <SeasonCompare cropPhases={cropPhases} pastSeasons={pastSeasons} onSave={onSavePastSeason} />
+
       {/* Coming months */}
       <section className="space-y-4">
         <div>
@@ -321,63 +336,30 @@ export const CropCalendarView: React.FC<CropCalendarViewProps> = ({
         )}
       </section>
 
-      {/* Cooperative events */}
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-[20px] font-semibold text-[#17271D]">Cooperative dates</h2>
-          <p className="text-[15px] text-[#5B665E]">
-            {memberName && groupName ? `${COOPERATIVE_DATA.cooperativeName} · ${groupName}` : 'Meetings and shared tools.'}
-          </p>
-        </div>
-        {!memberName ? (
-          <div className="p-6 bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.08)] text-center text-[15px] text-[#5B665E]">
-            You are not in a cooperative group yet.
-          </div>
-        ) : events.length === 0 ? (
-          <div className="p-6 bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.08)] text-center text-[15px] text-[#5B665E]">
-            No cooperative dates coming up.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(showAllEvents ? events : events.slice(0, 2)).map((e) => {
-              const Icon = e.icon;
-              return (
-                <div
-                  key={e.id}
-                  className={`p-4 rounded-[16px] border flex items-center gap-4 shadow-[0_2px_12px_rgba(31,74,52,0.05)] ${
-                    e.personal ? 'bg-[#E4ECDB]/70 border-[rgba(31,74,52,0.20)]' : 'bg-[#FBFCF8] border-[rgba(31,74,52,0.10)]'
-                  }`}
-                >
-                  <div className="w-16 flex-shrink-0 rounded-[12px] bg-[#1F4A34] text-white text-center py-2">
-                    <span className="block text-[13px] text-white/85">{formatDayShort(e.date).slice(0, 3)}</span>
-                    <span className="block text-[17px] font-bold tabular-nums">{e.date.slice(0, 5)}</span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[16px] font-semibold text-[#17271D]">
-                      <Icon className="w-4 h-4 text-[#1F4A34] flex-shrink-0" strokeWidth={1.5} />
-                      {e.title}
-                    </span>
-                    <span className="flex items-center gap-1 text-[14px] text-[#5B665E] mt-0.5">
-                      <Clock className="w-4 h-4" strokeWidth={1.5} />
-                      {e.time}
-                    </span>
-                    {e.personal && <span className="inline-block mt-1 text-[14px] font-bold text-[#1F4A34]">Booked for you</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {memberName && events.length > 2 && (
-          <button
-            type="button"
-            onClick={() => setShowAllEvents((v) => !v)}
-            className="text-[15px] font-semibold text-[#1F4A34] hover:underline cursor-pointer"
-          >
-            {showAllEvents ? 'Show fewer' : `See all ${events.length} dates`}
-          </button>
-        )}
-      </section>
+      <FarmJobModal
+        draft={jobDraft}
+        crops={crops}
+        remindersOn={reminderChannel(settings) !== 'off'}
+        onSave={(job, remind) => {
+          onSaveJob(job, remind);
+          setJobDraft(null);
+        }}
+        onRemove={(id) => {
+          onRemoveJob(id);
+          setJobDraft(null);
+        }}
+        onClose={() => setJobDraft(null)}
+      />
+      {isPrinting && (
+        <CalendarPrint
+          farmerName={settings.fullName}
+          place={[settings.sector, settings.cell].filter(Boolean).join(', ') || settings.district}
+          items={calendarItems}
+          dangers={dangers}
+          cropPhases={cropPhases}
+          onClose={() => setIsPrinting(false)}
+        />
+      )}
 
       <CoopModal
         isOpen={!!plantingEdit}

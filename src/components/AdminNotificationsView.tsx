@@ -12,6 +12,7 @@ import {
   Phone,
   PhoneCall,
   Plus,
+  Trash2,
   Smartphone,
   UserX,
 } from 'lucide-react';
@@ -21,11 +22,13 @@ import {
   CoopMember,
   CoopMessage,
   MessageTemplate,
+  RemovedMessage,
   SmsOptOut,
   UserAccount,
   UserProfileSettings,
   VoiceSettings,
   WarningItem,
+  WarningReminder,
 } from '../types';
 import {
   NOW,
@@ -45,13 +48,15 @@ import {
   plainWhen,
   rwandaHillsImg,
 } from '../data/musanzeData';
+import { chatKind, chatTarget } from '../data/chatData';
+import { VoiceNote, Words, warningTitle } from './chat/ChatParts';
 import { maskPhone } from '../data/rwandaAdminData';
 import { PageHero } from './PageHero';
 import { PillSelect } from './PillSelect';
 import { UnsavedChangesBar } from './admin/UnsavedChangesBar';
 import { CARD_CLASS, CoopModal, EmptyState, PRIMARY_BUTTON, SECONDARY_BUTTON, SegmentedTabs, Toggle } from './coop/CoopUi';
 
-type NotifTab = 'messages' | 'farmers' | 'wording';
+type NotifTab = 'messages' | 'farmers' | 'removed' | 'wording';
 type SentKind = 'warning' | 'message' | 'meeting';
 type Channel = 'SMS' | 'Voice' | 'In-app';
 
@@ -98,6 +103,12 @@ const chipClass = (on: boolean) =>
   }`;
 
 interface AdminNotificationsViewProps {
+  /** Messages an officer or a cooperative leader took out of a group, newest first. */
+  removedMessages: RemovedMessage[];
+  /** The bell opens the page on the removed messages. */
+  openRemoved?: boolean;
+  /** Reminders the officer sent to farmers who had not confirmed a warning. */
+  warningReminders: WarningReminder[];
   warnings: WarningItem[];
   messages: CoopMessage[];
   meetings: CoopMeeting[];
@@ -106,6 +117,8 @@ interface AdminNotificationsViewProps {
   userSettings: UserProfileSettings;
   templates: MessageTemplate[];
   voiceSettings: VoiceSettings;
+  /** Calendar jobs a farmer asked to be reminded of. */
+  farmJobReminders: { id: string; at: string; title: string; channel: string }[];
   /** Questions farmers sent by SMS, with who answered them. */
   questions: ReturnType<typeof computeSmsQuestions>;
   /** Officers who can sign in: they answer the questions. */
@@ -118,7 +131,7 @@ interface AdminNotificationsViewProps {
 }
 
 export const AdminNotificationsView: React.FC<AdminNotificationsViewProps> = (props) => {
-  const [tab, setTab] = useState<NotifTab>('messages');
+  const [tab, setTab] = useState<NotifTab>(props.openRemoved ? 'removed' : 'messages');
   const activeWarnings = props.warnings.filter((w) => w.status === 'Active');
   const sent = activeWarnings.reduce((s, w) => s + (w.totalSent ?? 0), 0);
   const arrived = activeWarnings.reduce((s, w) => s + (w.totalDelivered ?? 0), 0);
@@ -160,11 +173,13 @@ export const AdminNotificationsView: React.FC<AdminNotificationsViewProps> = (pr
         tabs={[
           { id: 'messages', label: 'Messages' },
           { id: 'farmers', label: waiting > 0 ? `From farmers · ${plural(waiting, 'question', 'questions')}` : 'From farmers' },
+          { id: 'removed', label: props.removedMessages.length > 0 ? `Removed messages · ${props.removedMessages.length}` : 'Removed messages' },
           { id: 'wording', label: 'Wording and calls' },
         ]}
       />
       {tab === 'messages' && <MessagesTab {...props} activeWarnings={activeWarnings} />}
       {tab === 'farmers' && <FromFarmersTab {...props} />}
+      {tab === 'removed' && <RemovedTab {...props} />}
       {tab === 'wording' && <WordingTab {...props} />}
     </div>
   );
@@ -177,6 +192,8 @@ const MessagesTab: React.FC<AdminNotificationsViewProps & { activeWarnings: Warn
   meetings,
   members,
   groupRecords,
+  farmJobReminders,
+  warningReminders,
   activeWarnings,
 }) => {
   const [kind, setKind] = useState<'all' | SentKind>('all');
@@ -218,8 +235,17 @@ const MessagesTab: React.FC<AdminNotificationsViewProps & { activeWarnings: Warn
         audience: meetingAudienceLabel(m, groupRecords),
         sent: meetingInviteeCount(m, members),
       }));
-    return [...fromWarnings, ...fromMessages, ...fromMeetings].sort((a, b) => b.sortKey - a.sortKey);
-  }, [warnings, messages, meetings, members, groupRecords]);
+    const fromReminders: SentRow[] = warningReminders.map((r) => ({
+      id: r.id,
+      sortKey: dmKey(r.at),
+      when: r.at,
+      kind: 'warning',
+      title: `${r.kind === 'call' ? 'Voice call' : 'Reminder'}: ${warnings.find((w) => w.id === r.warningId)?.title ?? ''}`,
+      audience: r.sectors.join(', '),
+      sent: r.farmers,
+    }));
+    return [...fromReminders, ...fromWarnings, ...fromMessages, ...fromMeetings].sort((a, b) => b.sortKey - a.sortKey);
+  }, [warnings, warningReminders, messages, meetings, members, groupRecords]);
 
   // A warning's reminder is only sent while the warning is active; meeting reminders go out at 18:00 the day before
   const next = useMemo(() => {
@@ -241,8 +267,9 @@ const MessagesTab: React.FC<AdminNotificationsViewProps & { activeWarnings: Warn
         };
       })
       .filter((r) => parseDMY(r.at.slice(0, 10), r.at.slice(11)).getTime() > NOW_DATE.getTime());
-    return [...reminders, ...forMeetings].sort((a, b) => dmKey(a.at) - dmKey(b.at));
-  }, [activeWarnings, meetings, members, groupRecords]);
+    const forFarmJobs = farmJobReminders.map((r) => ({ ...r, title: `Farm job reminder: ${r.title}`, audience: '1 farmer' }));
+    return [...reminders, ...forMeetings, ...forFarmJobs].sort((a, b) => dmKey(a.at) - dmKey(b.at));
+  }, [activeWarnings, meetings, members, groupRecords, farmJobReminders]);
 
   const shown = rows.filter((r) => kind === 'all' || r.kind === kind);
   const recorded = shown.filter((r) => r.arrived);
@@ -336,6 +363,41 @@ const MessagesTab: React.FC<AdminNotificationsViewProps & { activeWarnings: Warn
     </div>
   );
 };
+
+// ---------------------------------------------------------------------------
+/** What was in each message that an officer or a leader removed. Read only: the group never sees it again. */
+const RemovedTab: React.FC<AdminNotificationsViewProps> = ({ removedMessages, warnings }) => (
+  <section className={`${CARD_CLASS} p-5 md:p-6`} aria-labelledby="removed-title">
+    <h2 id="removed-title" className="text-[19px] font-semibold text-[#17271D]">Removed from the groups</h2>
+    <p className="text-[13.5px] text-[#5B665E]">Only you can read these. Officers and cooperative leaders remove messages that are wrong or rude.</p>
+    {removedMessages.length === 0 ? (
+      <EmptyState icon={Trash2} text="No message was removed." />
+    ) : (
+      <ul className="mt-2 divide-y divide-[rgba(31,74,52,0.08)]">
+        {removedMessages.map(({ message: m, removedByName, removedAt }) => {
+          const warning = warnings.find((w) => w.id === m.warningId);
+          return (
+            <li key={m.id} className="py-4 space-y-1.5">
+              <p className="text-[14px] text-[#5B665E]">
+                <span lang="und" className="font-semibold text-[#17271D]">{m.senderName}</span>
+                <span> · {chatKind(m.chatId) === 'group' ? `${chatTarget(m.chatId)} farmers` : chatTarget(m.chatId)}</span>
+                <span> · {plainWhen(m.sentAt)}</span>
+              </p>
+              {m.photo && <img src={m.photo} alt="Photo from the chat" className="w-[240px] max-w-full max-h-[220px] rounded-[12px] object-cover" />}
+              {m.voice && <div className="max-w-[300px]"><VoiceNote src={m.voice.src} seconds={m.voice.seconds} /></div>}
+              {warning && <p className="text-[15px] text-[#17271D]">Shared warning: {warningTitle(warning)}</p>}
+              {m.text && <Words message={m} className="block text-[16px] leading-snug text-[#17271D] whitespace-pre-wrap break-words" />}
+              <p className="text-[13.5px] text-[#5B665E]">
+                Removed by {removedByName} {plainWhen(removedAt)}
+                {m.reportedBy?.length ? ` · reported by ${plural(m.reportedBy.length, 'member', 'members')}` : ''}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </section>
+);
 
 // ---------------------------------------------------------------------------
 const FromFarmersTab: React.FC<AdminNotificationsViewProps> = ({ questions, officers, userSettings }) => {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -19,10 +19,12 @@ import {
   Home,
   Leaf,
   MapPin,
+  MessageSquare,
   Plus,
   Sprout,
   Sun,
-  Thermometer,
+  Share2,
+  Download,
   ThumbsDown,
   ThumbsUp,
   Wheat,
@@ -44,10 +46,6 @@ import {
   alertImage,
   alertsHeadline,
   alertsHeroImg,
-  computeHazardCards,
-  computeSeasonOnset,
-  cropRowLevel,
-  farmerCropRiskLines,
   farmerRiskWord,
   farmlandImg,
   forecastHeroImg,
@@ -72,8 +70,15 @@ import {
   WarningItem,
   WeatherForecastDay,
 } from '../types';
+import { AdvicePrint } from './AdvicePrint';
+import type { FarmerActions } from './DetailDrawer';
 import { ReportFlow } from './ReportObservationModal';
 import { ListenButton } from './ListenButton';
+import { CalendarDanger, CalendarItem, isUpcoming } from '../data/farmCalendar';
+import { CalendarRow, DangerRow } from './calendar/CalendarRows';
+import { ChatView, type ChatViewProps } from './chat/ChatView';
+import { CropActionList, WeatherFacts, useFarmerForecast } from './FarmerForecastParts';
+import { newsChatId } from '../data/chatData';
 
 interface MobileFrameProps {
   /** The farmer's warnings (active and past). */
@@ -96,11 +101,23 @@ interface MobileFrameProps {
   cropRisk: CropRiskMatrixRow[];
   planItems: PlanAheadItem[];
   cropPhases: FarmerCropPhase[];
+  /** My season plan: every date and danger day, and the ids of the dates with a reminder. */
+  calendarItems: CalendarItem[];
+  dangers: CalendarDanger[];
+  reminders: string[];
+  remindersNote: string;
+  /** Left out when the farmer turned reminders off. */
+  onToggleReminder?: (item: CalendarItem) => void;
   riskLevel: RiskLevel;
   firstName: string;
   initials: string;
   sector: string;
   cell: string;
+  /** Confirming warnings, answering about advice and sharing it: the same records as on the computer. */
+  actions: FarmerActions;
+  /** Messages: the same chats as on the computer. */
+  chat: ChatViewProps;
+  unreadChats: number;
 }
 
 type Tab = 'home' | 'alerts' | 'advice' | 'season' | 'forecast';
@@ -121,6 +138,8 @@ const CONDITION_WORD: Record<RainCondition, string> = {
   'Heavy rain': 'Very heavy rain',
 };
 
+const ADVICE_BUTTON =
+  'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-[rgba(31,74,52,0.20)] text-[#1F4A34] text-[14px] font-semibold cursor-pointer';
 const CARD = 'bg-[#FBFCF8] rounded-[16px] border border-[rgba(31,74,52,0.10)] shadow-[0_2px_10px_rgba(31,74,52,0.05)]';
 
 /** The phone's version of PageHero: the photo fills the card, the page name, the answer, the purpose. */
@@ -191,11 +210,19 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   cropRisk,
   planItems,
   cropPhases,
+  calendarItems,
+  dangers,
+  reminders,
+  remindersNote,
+  onToggleReminder,
   riskLevel,
   firstName,
   initials,
+  actions,
   sector,
   cell,
+  chat,
+  unreadChats,
 }) => {
   const [mobileView, setMobileView] = useState<'m1' | 'm2'>(initialSubView);
   const [tab, setTab] = useState<Tab>('home');
@@ -203,16 +230,18 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   const [activeAdvisory, setActiveAdvisory] = useState<CropAdvisory>(advisories[0] || INITIAL_CROP_ADVISORIES[0]);
   const [isBellOpen, setIsBellOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  // Messages cover the whole phone: null = closed, '' = the list, otherwise the chat to open first
+  const [chatOpen, setChatOpen] = useState<string | null>(null);
   const [sheetWarning, setSheetWarning] = useState<AlertItem | null>(null);
-  const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [showPast, setShowPast] = useState(false);
+  const [showAllDates, setShowAllDates] = useState(false);
   const [showAllJobs, setShowAllJobs] = useState(false);
   const [showTenDays, setShowTenDays] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // M2 (advice detail) state
   const [isWhyOpen, setIsWhyOpen] = useState(false);
-  const [feedback, setFeedback] = useState<'yes' | 'no' | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -226,7 +255,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   const openAdvisory = (adv: CropAdvisory) => {
     setPreviousTab(tab);
     setActiveAdvisory(adv);
-    setFeedback(null);
     setIsWhyOpen(false);
     setMobileView('m2');
   };
@@ -244,12 +272,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   const levelOf = (a: CropAdvisory): RiskLevel => (warnings.find((w) => w.id === a.linkedWarningId)?.severity as RiskLevel) ?? 'Low';
   const todo = advisories.slice(0, 3);
   const unread = notifications.filter((n) => !n.isRead).length;
-  const weather = useMemo(
-    () => computeHazardCards(sector, thresholdRules, rainForecasts, 10).filter((c) => c.id !== 'total'),
-    [sector, thresholdRules, rainForecasts]
-  );
-  const onset = useMemo(() => computeSeasonOnset(sector, thresholdRules, rainForecasts), [sector, thresholdRules, rainForecasts]);
-  const crops = [...cropRisk].sort((a, b) => RISK_LEVEL_WEIGHT[cropRowLevel(b)] - RISK_LEVEL_WEIGHT[cropRowLevel(a)]);
+  const forecast = useFarmerForecast(sector, thresholdRules, rainForecasts);
   const cal = MUSANZE_SEASON_CALENDAR;
   const steps = [
     { label: 'Plant', start: cal.plantingWindow.start, end: cal.plantingWindow.end, icon: Sprout },
@@ -258,9 +281,6 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
   ].map((st) => ({ ...st, status: seasonPhaseStatus(st.start, st.end) }));
   const thisMonth = MUSANZE_SEASON_CALENDAR_MONTHS.find((m) => m.isCurrent) ?? MUSANZE_SEASON_CALENDAR_MONTHS[0];
   const officerFirst = OFFICER_DATA.profile.fullName.split(' ')[0];
-
-  const onsetTitle =
-    onset.date === null ? 'No steady rain yet' : onset.inDays === 0 ? 'Planting rains have started' : `Planting rains start ${formatDayShort(onset.date)}`;
 
   // ---------- Tab pages ----------
 
@@ -388,7 +408,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
         const todoSteps = w.recommendedActions.slice(0, 3);
         const when = w.until ? `Until ${w.until}` : w.timeframe;
         return (
-          <div key={w.id} className={`${CARD} overflow-hidden border-t-[5px]`} style={{ borderTopColor: color }}>
+          <div key={w.id} className={`${CARD} overflow-hidden`}>
             <div className="relative h-32">
               <img src={alertImage(w)} alt="" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
@@ -432,7 +452,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                   onClick={() => setSheetWarning(w)}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#1F4A34] text-white text-[14px] font-semibold cursor-pointer"
                 >
-                  {acknowledged.includes(w.id) ? 'Seen' : 'Show me how'} <ArrowRight className="w-4 h-4" />
+                  {actions.confirmedIds.includes(w.id) ? 'Seen' : 'Show me how'} <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -488,8 +508,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
               key={a.id}
               type="button"
               onClick={() => openAdvisory(a)}
-              className={`${CARD} w-full p-3 flex items-center gap-3 text-left border-l-[5px] cursor-pointer`}
-              style={{ borderLeftColor: RISK_LEVEL_COLORS[level] }}
+              className={`${CARD} w-full p-3 flex items-center gap-3 text-left cursor-pointer`}
             >
               <img src={a.image} alt={a.crop} className="w-16 h-16 rounded-[12px] object-cover flex-shrink-0" />
               <span className="min-w-0 flex-1">
@@ -539,6 +558,7 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
     </>
   );
 
+  const comingDates = calendarItems.filter(isUpcoming);
   const seasonPage = (
     <>
       <PhoneHero badge="My season plan" icon={CalendarDays} image={farmlandImg} title={seasonOpenLine()} sub="What to do this season, and how your crops are growing.">
@@ -563,6 +583,33 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
           {thisMonth.month}: {thisMonth.actionAdvice}.
         </p>
       </PhoneHero>
+
+      <section className="space-y-3">
+        <SectionHead title="My calendar" sub={remindersNote} />
+        {dangers.length > 0 && (
+          <ul className="space-y-2" aria-label="Days with danger">
+            {dangers.map((d) => (
+              <DangerRow key={d.id} danger={d} onOpen={() => goTab('alerts')} />
+            ))}
+          </ul>
+        )}
+        {comingDates.length === 0 ? (
+          <p className="text-[14px] text-[#5B665E]">Nothing is planned yet.</p>
+        ) : (
+          <div className={`${CARD} px-3`}>
+            <ul className="divide-y divide-[rgba(31,74,52,0.06)]">
+              {(showAllDates ? comingDates : comingDates.slice(0, 3)).map((i) => (
+                <CalendarRow key={i.id} item={i} reminded={reminders.includes(i.id)} onToggleReminder={onToggleReminder} />
+              ))}
+            </ul>
+          </div>
+        )}
+        {comingDates.length > 3 && (
+          <button type="button" onClick={() => setShowAllDates((v) => !v)} className="text-[15px] font-semibold text-[#1F4A34] cursor-pointer">
+            {showAllDates ? 'Show fewer' : `See all ${comingDates.length} dates`}
+          </button>
+        )}
+      </section>
 
       <section className="space-y-3">
         <SectionHead title="My crops" sub="How each crop is growing." />
@@ -621,55 +668,19 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
       <button type="button" onClick={() => goTab('home')} className="inline-flex items-center gap-1 text-[14px] font-semibold text-[#1F4A34] cursor-pointer">
         <ArrowLeft className="w-4 h-4" /> Home
       </button>
-      <PhoneHero badge="Risk forecast" icon={CloudRain} image={forecastHeroImg} title={`The next 10 days in ${sector}`} sub="What weather is coming, and what it means for your crops.">
-        <ListenPill text={[...weather.map((w) => `${w.farmerText}.`), `${onsetTitle}.`].join(' ')} />
+      <PhoneHero badge="Risk forecast" icon={CloudRain} image={forecastHeroImg} title={forecast.headline} sub={forecast.purpose}>
+        <ListenPill text={forecast.listenText} />
       </PhoneHero>
-      <div className="grid grid-cols-2 gap-2.5">
-        {weather.map((w) => {
-          const WIcon = w.id === 'rain' ? CloudRainWind : w.id === 'dry' ? Sun : Thermometer;
-          const level = w.level ?? 'Low';
-          return (
-            <div key={w.id} className={`${CARD} p-3 border-t-[4px] flex flex-col gap-2`} style={{ borderTopColor: RISK_LEVEL_COLORS[level] }}>
-              <WIcon className="w-7 h-7 text-[#1F4A34]" strokeWidth={1.5} />
-              <span className="text-[15px] font-semibold text-[#17271D] leading-snug">{w.farmerText}</span>
-              <span className="text-[12px] font-bold text-[#17271D]">{farmerRiskWord(level)}</span>
-            </div>
-          );
-        })}
-        <div className={`${CARD} p-3 border-t-[4px] border-t-[#1F4A34] flex flex-col gap-2`}>
-          <Sprout className="w-7 h-7 text-[#1F4A34]" strokeWidth={1.5} />
-          <span className="text-[15px] font-semibold text-[#17271D] leading-snug">{onsetTitle}</span>
-          <span className="text-[12px] font-bold text-[#1F4A34]">
-            {onset.date === null ? 'Wait before you plant' : `Plant by ${formatDayShort(onset.plantBy)}`}
-          </span>
-        </div>
-      </div>
       <section className="space-y-3">
-        <SectionHead title="Your crops" sub="What this weather means for your farm." />
-        {crops.map((row) => {
-          const level = cropRowLevel(row);
-          const lines = farmerCropRiskLines(row);
-          const advice = advisories.find((a) => a.crop === row.crop);
-          return (
-            <div key={row.crop} className={`${CARD} p-3.5 border-l-[5px]`} style={{ borderLeftColor: RISK_LEVEL_COLORS[level] }}>
-              <div className="flex items-center justify-between">
-                <span className="text-[16px] font-semibold text-[#17271D]">{row.crop}</span>
-                <RiskChip level={level} />
-              </div>
-              {(lines.length === 0 ? [{ hazard: 'none', text: 'No danger in the next 10 days.' }] : lines).map((l) => (
-                <p key={l.hazard} className="text-[14px] text-[#17271D] mt-1">
-                  {l.text}
-                </p>
-              ))}
-              {advice && lines.length > 0 && (
-                <button type="button" onClick={() => openAdvisory(advice)} className="mt-2 inline-flex items-center gap-1 text-[14px] font-semibold text-[#1F4A34] cursor-pointer">
-                  What should I do? <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          );
-        })}
+        <SectionHead title="What to do for your crops" sub="Most urgent first." />
+        <CropActionList rows={cropRisk} advisories={advisories} onOpen={openAdvisory} narrow />
       </section>
+      {forecast.weather.length > 0 && (
+        <section className="space-y-3">
+          <SectionHead title="The weather" sub="In the next 10 days." />
+          <WeatherFacts forecast={forecast} />
+        </section>
+      )}
     </>
   );
 
@@ -727,6 +738,22 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                 <span className="text-[15px] font-bold text-[#17271D]">IHINGA AI</span>
               </div>
               <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBellOpen(false);
+                    setChatOpen('');
+                  }}
+                  className="relative w-10 h-10 flex items-center justify-center cursor-pointer"
+                  aria-label="Messages"
+                >
+                  <MessageSquare className="w-6 h-6 text-[#17271D]" strokeWidth={1.5} />
+                  {unreadChats > 0 && (
+                    <span className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1F4A34] text-white text-[11px] font-bold flex items-center justify-center">
+                      {unreadChats}
+                    </span>
+                  )}
+                </button>
                 <button type="button" onClick={() => setIsBellOpen((v) => !v)} className="relative w-10 h-10 flex items-center justify-center cursor-pointer" aria-label="Notifications">
                   <Bell className="w-6 h-6 text-[#17271D]" strokeWidth={1.5} />
                   {unread > 0 && (
@@ -754,7 +781,8 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                         type="button"
                         onClick={() => {
                           setIsBellOpen(false);
-                          onNotificationClick?.(n);
+                          if (n.type === 'message') setChatOpen(newsChatId([sector]));
+                          else onNotificationClick?.(n);
                         }}
                         className="w-full text-left p-2.5 rounded-xl bg-white border border-[rgba(31,74,52,0.08)] cursor-pointer"
                       >
@@ -771,7 +799,8 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
             </div>
 
             {/* Page */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">{pages[tab]}</div>
+            {/* A new page always opens at its top */}
+            <div key={tab} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">{pages[tab]}</div>
 
             {/* Bottom bar: four pages and the big Report button */}
             <nav className="h-[80px] px-2 pb-3 bg-[#FBFCF8] border-t border-[rgba(31,74,52,0.08)] flex items-center justify-around flex-shrink-0" aria-label="Main">
@@ -803,6 +832,13 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                 <span className="text-[12px] font-bold text-[#1F4A34]">Report</span>
               </button>
             </nav>
+
+            {/* Messages: the whole screen, like a chat app */}
+            {chatOpen !== null && (
+              <div className="absolute inset-0 z-30 pt-8 bg-[#FBFCF8]">
+                <ChatView {...chat} initialChatId={chatOpen || undefined} onClosePhone={() => setChatOpen(null)} />
+              </div>
+            )}
 
             {/* Report: the same three steps as on the computer, as a sheet */}
             {isReportOpen && (
@@ -863,16 +899,16 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                   <div className="p-4 border-t border-[rgba(31,74,52,0.08)]">
                     <button
                       type="button"
-                      disabled={acknowledged.includes(sheetWarning.id)}
+                      disabled={actions.confirmedIds.includes(sheetWarning.id)}
                       onClick={() => {
-                        setAcknowledged((ids) => [...ids, sheetWarning.id]);
+                        actions.onConfirm(sheetWarning.id);
                         showToast('Thank you. Your officer knows you saw it.');
                         setTimeout(() => setSheetWarning(null), 700);
                       }}
                       className="w-full py-3 rounded-full bg-[#1F4A34] text-white text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
                     >
                       <Check className="w-5 h-5" strokeWidth={2} />
-                      {acknowledged.includes(sheetWarning.id) ? 'You said you saw this' : 'I have seen this'}
+                      {actions.confirmedIds.includes(sheetWarning.id) ? 'You said you saw this' : 'I have seen this'}
                     </button>
                   </div>
                 </div>
@@ -949,11 +985,11 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                         key={v}
                         type="button"
                         onClick={() => {
-                          setFeedback(v);
+                          actions.onFeedback(activeAdvisory.id, v === 'yes');
                           showToast('Thank you. Your officer will see this.');
                         }}
                         className={`px-4 py-2 rounded-full text-[14px] font-semibold flex items-center gap-1.5 cursor-pointer ${
-                          feedback === v ? 'bg-[#1F4A34] text-white' : 'bg-[#F4F6EF] text-[#17271D]'
+                          actions.feedback[activeAdvisory.id] === (v === 'yes') ? 'bg-[#1F4A34] text-white' : 'bg-[#F4F6EF] text-[#17271D]'
                         }`}
                       >
                         {v === 'yes' ? <ThumbsUp className="w-4 h-4" /> : <ThumbsDown className="w-4 h-4" />}
@@ -962,8 +998,28 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({
                     ))}
                   </div>
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setPrinting(true)} className={ADVICE_BUTTON}>
+                    <Download className="w-4 h-4" strokeWidth={1.75} /> Download
+                  </button>
+                  {actions.share && (
+                    <button
+                      type="button"
+                      disabled={actions.share.sharedIds.includes(activeAdvisory.id)}
+                      onClick={() => {
+                        actions.share?.onShare(activeAdvisory.id);
+                        showToast(`Shared with ${actions.share?.cooperative}`);
+                      }}
+                      className={`${ADVICE_BUTTON} disabled:opacity-70`}
+                    >
+                      {actions.share.sharedIds.includes(activeAdvisory.id) ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" strokeWidth={1.75} />}
+                      {actions.share.sharedIds.includes(activeAdvisory.id) ? 'Already shared' : 'Share with cooperative'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
+            {printing && <AdvicePrint advice={activeAdvisory} onClose={() => setPrinting(false)} />}
             <div className="absolute bottom-0 inset-x-0 bg-[#FBFCF8]/95 p-4 border-t border-[rgba(31,74,52,0.08)]">
               <button type="button" onClick={backFromM2} className="w-full py-3 rounded-full bg-[#1F4A34] text-white text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer">
                 <Check className="w-5 h-5" /> Done

@@ -121,8 +121,7 @@ export const EarlyWarningsView: React.FC<EarlyWarningsViewProps> = ({
               <div
                 key={warning.id}
                 onClick={() => onSelectAlert(warning)}
-                className="relative bg-[#FBFCF8] rounded-[16px] overflow-hidden border border-[rgba(31,74,52,0.12)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] transition-all cursor-pointer group flex flex-col md:flex-row"
-                style={{ borderLeftColor: color }}
+                className="relative bg-[#FBFCF8] rounded-[16px] overflow-hidden border border-[rgba(31,74,52,0.12)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] transition-all cursor-pointer group flex flex-col md:flex-row"
               >
                 {/* Photo: what it is about, with the urgency on it */}
                 <div className="relative md:w-[34%] h-44 md:h-auto flex-shrink-0 bg-[#E4ECDB]">

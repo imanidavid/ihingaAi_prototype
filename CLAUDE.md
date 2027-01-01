@@ -13,7 +13,7 @@ Stack: React 19 + TypeScript + Vite 8 + Tailwind v4 (`@tailwindcss/vite`), `luci
 |---|---|
 | App shell + the whole store | `src/App.tsx` |
 | Pages / components | `src/components/` (auth wizards in `src/components/auth/`) |
-| Seed data | `src/data/` — four files, see below |
+| Seed data | `src/data/` — six files, see below |
 | Types | `src/types.ts` |
 | Kinyarwanda | `src/translations/rw/` (every page) and `src/translations/signInTranslations.ts` (sign-in, sign-up); how it works: `src/i18n/translate.ts` |
 | Images | Existing five: `src/assets/images/` (imported directly). New media: `public/media/` (served at `/media/…`) |
@@ -28,13 +28,14 @@ installed at the repo root in `.claude/skills/`.
 The "shared store" is React `useState` in `src/App.tsx` (lines ~65–260). There is no store
 module, no context and no reducer; state is passed down as props. Fields:
 
-`warnings` · `reports` · `thresholdRules` · `userSettings` · `messages` · `accounts` ·
+`warnings` · `reports` · `thresholdRules` · `userSettings` · `messages` · `chatMessages` · `chatJoins` · `chatMutes` · `removedMessages` · `accounts` ·
 `accessRequests` · `generatedReports` · `savedItemIds` · `readNotificationIds` ·
 `coopMembers` · `coopGroupRecords` · `meetings` · `equipmentBookings` · `rolePermissions` ·
 `auditEvents` · `loginAttempts` · `securitySettings` · `dataSources` · `processingRuns` ·
 `processingSettings` · `messageTemplates` · `voiceSettings` · `rainForecasts` ·
 `stationReadings` · `cropAdvisories` · `warningDeliveries` · `riskTypes` · `sectorRegister` ·
-`planAheadItems` · `cropPlantings` · `coopJoinRequests` · `trainingMaterials` · `trainingShares` · `reportSchedules`
+`warningConfirmations` · `warningReminders` · `adviceFeedback` · `adviceShares` ·
+`planAheadItems` · `cropPlantings` · `farmJobs` · `calendarReminders` · `pastSeasons` · `coopJoinRequests` · `trainingMaterials` · `trainingShares` · `reportSchedules`
 
 Derived once in `App.tsx` and passed down: `coopGroups` (`computeCoopGroups`), `coopSummary`
 (`computeCoopSummary`), `sectorForecastRisk` (`computeSectorForecastRisk`), `affectedSectors`,
@@ -53,7 +54,7 @@ UI-only state alongside them: `role`, `currentAccountId` (who is signed in), `cu
 `searchQuery`, `toastMessage`, `isAuthenticated`, `hasUnsavedSettings`, plus the
 message-composer, schedule-meeting, report-modal and session-timeout flags.
 
-Seed data lives in four files, not one:
+Seed data lives in six files, not one:
 
 - `src/data/musanzeData.ts` — `NOW`, `MUSANZE_RECORD`, `INITIAL_WARNINGS`,
   `INITIAL_THRESHOLD_RULES`, `INITIAL_USER_SETTINGS`, `COOPERATIVE_DATA`,
@@ -71,6 +72,8 @@ actions: "Uploaded station readings", "Uploaded rain forecast". `SECTOR_BASE_FOR
 - `src/data/districtReportsData.ts` — the 52 field reports
   (`INITIAL_52_DISTRICT_REPORTS`, re-exported as `INITIAL_52_REPORTS` from `musanzeData.ts`).
 - `src/data/reportsModuleData.ts` — `INITIAL_GENERATED_REPORTS`.
+- `src/data/chatData.ts` — `INITIAL_CHAT_MESSAGES` and every Messages helper (`computeChatRows`, `chatBubbles`, `shortAgo` …).
+- `src/data/farmCalendar.ts` — the farmer's season calendar: `buildCalendarItems`, `computeCalendarDangers`, reminders, last season.
 - `src/data/rwandaAdminData.ts` — `INITIAL_USER_ACCOUNTS` (11, incl. two waiting for
   approval), `INITIAL_ACCESS_REQUESTS` (2), `DEMO_ACCOUNT_ID_BY_ROLE`, sector/cell lists,
   `validateRwandaPhone`, `maskPhone`, `maskEmail`, `SAMPLE_MEMBER_IMPORT_CSV`, `parseMemberCsv`.
@@ -93,7 +96,8 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
    Every countdown, "x ago" and date is computed from NOW.
 3. **Design System v3 only.** Read `ihinga-design-system/SKILL.md` before writing any UI.
    No new colours, fonts, radii or shadows.
-4. **Risk colours mean risk.** Amber/orange/red are only for Watch/High/Critical.
+4. **Risk colours mean risk.** Amber/orange/red are only for Watch/High/Critical. Show the level with a label
+   on the card, never with a thick coloured stripe along its edge (removed everywhere 01/01/2027).
    Never for decoration, counts, status chips or progress bars.
 5. **Risk scale is exactly:** Low · Watch · High · Critical (`RiskLevel` in `src/types.ts`).
    Nothing else ("Moderate", "Normal" are bugs).
@@ -126,7 +130,7 @@ Prefer `musanzeData.ts` for new shared data. Never hard-code a number in a compo
     keep it at ≥ 96px.
 14. **Reset demo** (`handleResetDemo`, `App.tsx`) must restore every store field to its
     initial value, including anything created during the demo. It currently resets all
-    thirty-five fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
+    forty-three fields; add every new field you introduce (also to `storeSnapshot`, which syncs open tabs).
 15. **Keep it simple — never overwhelm users.** One clear component per question; never show the
     same data twice (e.g. a chart and day cards, a map and per-type bars). Fold extra detail into
     that one component (filter chips, tap for detail) instead of adding sections. Every
@@ -236,7 +240,7 @@ Task 2 (admin) added: the administrator role and shell, Users & access (Users ·
 requests · Permission matrix · Bulk import), and one role naming (`'cooperative_leader'` is
 gone). Tasks 3–5 followed in the same branch: `AdminSecurityView` (Audit log · Login
 activity · Data access · Security settings), `AdminDataSourcesView`, `AdminProcessingView`,
-`AdminNotificationsView` (Messages · From farmers · Wording and calls).
+`AdminNotificationsView` (Messages · From farmers · Removed messages · Wording and calls).
 `auditEvents` records sign-ins, warnings, report decisions and opens, exports, messages,
 meetings, bookings and every admin action. Security settings are live: the two-step roles,
 lock-after-N-failures and the inactivity timeouts drive sign-in and the session timer.
@@ -265,7 +269,9 @@ the card), so they show even when the tiles cannot load. `SECTOR_BASE_FORECAST_R
 `docs/fix-in-code-later.md`.
 
 Officer dashboard (09/10/2026): warning delivery is stored per warning and sector in
-`warningDeliveries` (sent and delivered by channel, acknowledged). App reads `warnings` through
+`warningDeliveries` (sent and delivered by channel, acknowledged). A farmer's "Acknowledge warning" (`handleConfirmWarning`)
+adds one to their sector there, sets `acknowledged` on their member record and keeps `warningConfirmations`; "Remind" and "Call"
+(`RemindButton`, `handleRemind`) are kept in `warningReminders` (shown to the admin, and in the bell of a farmer who has not confirmed). App reads `warnings` through
 `withDeliveryTotals`, so `channels`, `sectorBreakdown`, `totalSent`, `acknowledgedPct`,
 `farmersReached` etc. are always computed — never seed them on a warning. The dashboard (17/12/2026)
 answers "What needs me today?": hero count, "Who has seen the warnings" (per sector, Call / Remind),
@@ -290,6 +296,8 @@ field `planAheadItems` (seed `INITIAL_PLAN_AHEAD_ITEMS`), written by the officer
 Plan ahead (crop, category Soil · Input timing · Variety · Harvest · Risk mitigation, title,
 reason, due by / not before a date, or a season from `PLAN_SEASON_OPTIONS`). A farmer sees items
 for "All crops" or a crop they grow (`planItemsForCrops`); bookmarks stay in `savedItemIds`.
+Answers to "Was this helpful?" are `adviceFeedback` (the officer reads them beside the advice), advice shared with the cooperative is
+`adviceShares` (bell of the leader and the members); printing uses `PrintSheet`.
 `CROP_RISK_MATRIX`, `PLAN_AHEAD_DATA` and `OFFICER_CROP_RISK_MAP` are gone.
 
 Crop phases (12/10/2026): the farmer enters each crop's planting date (My season plan → My crops → planting day button — the page was "Crop calendar", then "My crops progress"; store field `cropPlantings`, one row per account and crop). The crop
@@ -299,6 +307,15 @@ since planting at NOW into the stage, the stage dates, % to harvest and the harv
 dashboard Seasonal calendar card computes window and phase status from NOW
 (`seasonPhaseStatus`, `windowProgress`) and its footer reads the farmer's first crop phase.
 `CROP_RECORD` is gone.
+
+My season plan calendar (01/01/2027, parts in `src/components/calendar/`): one list of every dated thing for the farm beside a
+five-week calendar. `buildCalendarItems` collects planting, growth stages, harvest, the officer's dated plan-ahead jobs, the
+farmer's own jobs (`farmJobs`), meetings and sprayers (the old "Cooperative dates" section is part of it). `computeCalendarDangers`
+gives the danger days: active warnings for the farm (`startsAt` / `endsAt`, now also on the seeded warnings), then forecast days at
+Watch or above that no weather warning covers. A reminder (`calendarReminders`, account + item id) goes out at 18:00 the day before,
+by the channel in Settings (`reminderChannel`), and the admin sees it under Notifications, "Going out next". "This season and last
+season" compares `cropPlantings` with `pastSeasons`, both entered by the farmer. `CalendarPrint` is the paper version. The phone's
+Season tab shows the same list and reminders; own jobs are added on the computer.
 
 Farmer observations (12/10/2026): "My reports" = `reports` whose `farmer` equals the signed-in
 farmer's report name (`reportNameOf`); App stamps that name on every new report, so the modal and
@@ -355,8 +372,9 @@ Sprayers & training (30/12/2026, `CooperativeTrainingView`): the hero names the 
 (`firstFreeDrySlot`, `isSlotInRain`), one table per day where a tap on a free time books it and a booking can be cancelled
 (audit "Cancelled sprayer booking"), then the lessons. A lesson without its own picture shows `lessonImage`.
 
-Risk forecast (13/10/2026, reworked 17/12/2026): farmers get `FarmerRiskForecastView` (weather in plain
-words + their crops). Officers and researchers get `RiskForecastView`: a hero answering "which sectors
+Risk forecast (13/10/2026, reworked 17/12/2026): farmers get `FarmerRiskForecastView` (reworked
+01/01/2027: the heading is the answer, then what to do per crop, then the weather as one list; parts shared with the phone in
+`FarmerForecastParts.tsx`; levels there are a shape and a word, no filled badge, and no cards on the hero photo). Officers and researchers get `RiskForecastView`: a hero answering "which sectors
 reach Watch, and when", the sector-by-day grid (`computeSectorDayGrid`, Warned / Issue warning per
 row), then the selected sector in detail (dry spell, temperature, season onset from
 `computeHazardCards` / `computeSeasonOnset`, the rain chart whose caption is the computed forecast
@@ -377,9 +395,30 @@ when the saved rules differ from those. `UnsavedChangesBar` is shared with Safet
 
 Notifications (30/12/2026): Messages (already sent, going out next) · From farmers (SMS questions, confirmations,
 who stopped SMS) · Wording and calls (saved only). SMS questions come from `computeSmsQuestions(auditEvents)`: the
-officer answers on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
+officer writes back on Messages, which records `SMS_QUESTION_ANSWERED`; the admin only watches. Opt-outs are `SMS_OPT_OUTS`
 (STOP replies + seeded). `SCHEDULED_MESSAGES` belong to a warning and show only while it is active. The
 `message_members` permission hides New message for admin and officer.
+
+Messages (30/12/2026, groups reworked 01/01/2027, `src/components/chat/`, officer, farmer and cooperative leader, also in the
+phone behind the icon beside the bell): its own look, not a copy of a chat app. Left: who you
+can write to, grouped (sector groups with their risk word, the officer, the cooperative). Right: the open chat under a photo
+band, where every question keeps its answers under it; with no chat open, what is new and the warnings of your groups. On a
+small screen and in the phone frame the chat covers the list. A person can silence a chat (`chatSilences`): it no longer counts on the menu. Four kinds of chat: `group:<sector>`
+(farmers and cooperative leaders tap Join and can be in several, `chatJoins`; before joining they see only the name and the
+number of members; everyone who joined writes), `coop:<name>` (the members and the leader of the cooperative),
+`news:<sectors>` (only the officer writes; stored in `messages`, because it also goes out by SMS and call; a farmer's
+"Answer privately" opens the private chat) and `private:<farmer id>`. Groups and private chats are `chatMessages`.
+The officer keeps the sector groups in order and the leader the cooperative's (`isModerator`): "Good answer" (officer),
+Remove and Mute (`chatMutes`, per group). Removing clears the words in `chatMessages` for good (`removedBy`) and puts a
+copy in `removedMessages`, which only the administrator reads (bell, and Notifications > Removed messages). Members can
+report a message (`reportedBy`, in the moderator's bell) and delete their own (no copy). The officer's messages have the
+green `RoleMark`, a leader's a lighter one. Warnings for a sector appear in its group by themselves and stay pinned while
+active; they are read from `warnings`, never copied. An active warning can also be shared in another chat (`warningId`).
+Researchers and the administrator do not see the groups. A farmer without the app has a private chat by SMS (Eric, from `SMS_REPLIES`);
+writing back records `SMS_QUESTION_ANSWERED`. News and SMS are text only, 160 letters. Voice messages (up to 60 s) and
+photos are real recordings and files, kept as data URLs so open tabs share them. What people write is never translated
+(`Words`); sample messages have `textRw`. The administrator's "New message" still
+uses `MessageComposerModal`.
 
 Reports (30/12/2026, officer, admin and researcher share `OfficerReportsView`; parts in
 `src/components/reports/`): All reports (drafts to read and send, then sent) · Sent by themselves (store field

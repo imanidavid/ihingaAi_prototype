@@ -110,6 +110,27 @@ export interface WarningSectorDelivery {
   acknowledged: number;
 }
 
+/** A farmer said they saw a warning (store field `warningConfirmations`). */
+export interface WarningConfirmation {
+  accountId: string;
+  warningId: string;
+  /** DD/MM/YYYY HH:MM */
+  at: string;
+}
+
+/** An officer's reminder to farmers who had not confirmed a warning (store field `warningReminders`). */
+export interface WarningReminder {
+  id: string;
+  warningId: string;
+  /** 'all' = SMS and voice to every sector of the warning; 'call' = a voice call to one sector. */
+  kind: 'all' | 'call';
+  sectors: string[];
+  /** Farmers who had not confirmed when it was sent. */
+  farmers: number;
+  /** DD/MM/YYYY HH:MM */
+  at: string;
+}
+
 export interface WarningItem {
   id: string;
   title: string;
@@ -277,6 +298,23 @@ export interface CropAdvisory {
   isDemo?: boolean;
 }
 
+/** A farmer's answer to "Was this helpful?" (store field `adviceFeedback`, one per account and advice). */
+export interface AdviceFeedback {
+  accountId: string;
+  adviceId: string;
+  helpful: boolean;
+}
+
+/** Advice a farmer shared with their cooperative (store field `adviceShares`). */
+export interface AdviceShare {
+  id: string;
+  adviceId: string;
+  /** The cooperative member who shared it. */
+  memberId: string;
+  /** DD/MM/YYYY HH:MM */
+  at: string;
+}
+
 export type PlanAheadCategory = 'Soil' | 'Input timing' | 'Variety' | 'Harvest' | 'Risk mitigation';
 
 /** When a plan-ahead task is due: by a date, not before a date, or in a season. Dates DD/MM/YYYY. */
@@ -375,7 +413,7 @@ export interface UserProfileSettings {
 
 export interface NotificationItem {
   id: string;
-  type: 'warning' | 'feedback' | 'report_to_review' | 'message' | 'meeting' | 'access_request' | 'lesson';
+  type: 'warning' | 'feedback' | 'report_to_review' | 'message' | 'meeting' | 'access_request' | 'lesson' | 'advice' | 'reported_message' | 'removed_message';
   title: string;
   subtitle: string;
   time: string;
@@ -490,6 +528,36 @@ export interface CropPlanting {
   plantedDate: string;
 }
 
+/** A job the farmer adds to their own calendar (store field `farmJobs`). */
+export interface FarmJob {
+  id: string;
+  /** The farmer's account id. */
+  accountId: string;
+  title: string;
+  /** 'All crops' or one crop the farmer grows. */
+  crop: string;
+  /** DD/MM/YYYY */
+  date: string;
+}
+
+/** A calendar date the farmer wants to be reminded of (store field `calendarReminders`). */
+export interface CalendarReminder {
+  accountId: string;
+  /** Id of the calendar item, see `buildCalendarItems`. */
+  itemId: string;
+}
+
+/** One crop in an earlier season, entered by the farmer (store field `pastSeasons`). */
+export interface PastSeason {
+  id: string;
+  accountId: string;
+  crop: string;
+  /** DD/MM/YYYY */
+  plantedDate: string;
+  /** DD/MM/YYYY, the first day of the harvest. */
+  harvestDate: string;
+}
+
 export interface CropWindow {
   id: string;
   title: string;
@@ -589,7 +657,73 @@ export interface CoopMessage {
   sentAt: string;
   channels: ('SMS' | 'Voice' | 'In-app')[];
   deliveredCount: number;
+  /** Farmers who opened it in the app (SMS and calls cannot tell). */
+  appReads?: number;
   isDemo?: boolean;
+}
+
+/**
+ * One message in a sector group or a private chat (store field `chatMessages`). The officer's news to
+ * sectors stays in `messages` (CoopMessage), because it also goes out by SMS and call.
+ */
+export interface ChatMessage {
+  id: string;
+  /** 'group:Kinigi' (a sector), 'coop:<cooperative>' or 'private:<farmer id>' (that farmer and the officer). */
+  chatId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: 'farmer' | 'officer' | 'cooperative';
+  /** The words as the person wrote them ('' for a photo or voice message alone). */
+  text: string;
+  /** Sample messages only: the same words in Kinyarwanda. */
+  textRw?: string;
+  /** 'DD/MM/YYYY HH:MM' */
+  sentAt: string;
+  photo?: string;
+  voice?: { src: string; seconds: number };
+  /** The message it answers: another chat message, or a news message. */
+  replyTo?: string;
+  /** This came in as an SMS (id in SMS_REPLIES); the answer goes back by SMS. */
+  smsReplyId?: string;
+  /** Officer: "Good answer". */
+  checkedBy?: string;
+  /** An official warning shared in the chat. */
+  warningId?: string;
+  /** Gone for everyone: the words are cleared. The administrator has a copy unless the sender deleted it. */
+  removedBy?: 'sender' | 'officer' | 'leader';
+  /** Account ids of members who reported it. */
+  reportedBy?: string[];
+  /** Account ids that opened it, and (sample messages) how many other farmers did. */
+  readBy: string[];
+  otherReads?: number;
+}
+
+/** A person in a sector's group chat (store field `chatJoins`). Farmers join themselves, and can be in several. */
+export interface ChatJoin {
+  accountId: string;
+  sector: string;
+}
+
+/** A person who may read a group but not write in it (store field `chatMutes`). */
+export interface ChatMute {
+  chatId: string;
+  personId: string;
+  name: string;
+}
+
+/** A chat a person silenced: new messages no longer count on their menu (store field `chatSilences`). */
+export interface ChatSilence {
+  accountId: string;
+  chatId: string;
+}
+
+/** The administrator's copy of a message an officer or a leader removed (store field `removedMessages`). */
+export interface RemovedMessage {
+  /** The message as it was. */
+  message: ChatMessage;
+  removedByName: string;
+  /** 'DD/MM/YYYY HH:MM' */
+  removedAt: string;
 }
 
 export interface CoopData {
