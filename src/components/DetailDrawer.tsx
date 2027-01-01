@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   X,
+  Download,
   Share2,
   Bookmark,
   Check,
@@ -24,6 +25,7 @@ import {
   ObservationItem,
   CoopMessage,
 } from '../types';
+import { AdvicePrint } from './AdvicePrint';
 import { farmerRiskWord, reportTypeLabel } from '../data/musanzeData';
 
 export type DrawerContent =
@@ -33,12 +35,27 @@ export type DrawerContent =
   | { type: 'coop_message'; data: CoopMessage }
   | null;
 
+/** What the signed-in farmer did with warnings and advice, and how to change it. */
+export interface FarmerActions {
+  /** Warnings this farmer confirmed. */
+  confirmedIds: string[];
+  onConfirm: (warningId: string) => void;
+  /** Advice id → was it helpful. */
+  feedback: Record<string, boolean>;
+  onFeedback: (adviceId: string, helpful: boolean) => void;
+  /** Left out for farmers outside a cooperative. */
+  share?: { cooperative: string; sharedIds: string[]; onShare: (adviceId: string) => void };
+}
+
 interface DetailDrawerProps {
   content: DrawerContent;
   onClose: () => void;
   savedItemIds?: string[];
   onToggleSave?: (id: string) => void;
   onRetrySendObservation?: (id: string) => void;
+  /** Left out for other roles: they read, they do not confirm or answer. */
+  farmer?: FarmerActions;
+  onAddPhoto: (report: ObservationItem, photoUrl: string) => void;
   /** The signed-in farmer's sector, to name only their sector. */
   farmerSector?: string;
 }
@@ -49,12 +66,12 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   savedItemIds,
   onToggleSave,
   onRetrySendObservation,
+  farmer,
+  onAddPhoto,
   farmerSector,
 }) => {
   const [internalSaved, setInternalSaved] = useState(false);
-  const [isAcknowledged, setIsAcknowledged] = useState(false);
-  const [feedback, setFeedback] = useState<'yes' | 'no' | null>(null);
-  const [shareToast, setShareToast] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
 
   if (!content) return null;
@@ -86,10 +103,9 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
     }
   };
 
-  const handleShare = () => {
-    setShareToast(true);
-    setTimeout(() => setShareToast(false), 2500);
-  };
+  const isAcknowledged = !!alertData && !!farmer?.confirmedIds.includes(alertData.id);
+  const feedback = advisoryData ? farmer?.feedback[advisoryData.id] : undefined;
+  const isShared = !!advisoryData && !!farmer?.share?.sharedIds.includes(advisoryData.id);
 
   const getSeverityStyle = (severity: string) => {
     switch (severity) {
@@ -178,14 +194,6 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
-
-          {/* Share Toast Notification */}
-          {shareToast && (
-            <div className="bg-[#1F4A34] text-white text-[12px] px-4 py-2 mx-4 mt-3 rounded-lg flex items-center justify-between shadow-md">
-              <span>Shared with Musanze Potato & Bean Cooperative!</span>
-              <Check className="w-4 h-4 text-[#E4ECDB]" />
-            </div>
-          )}
 
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
@@ -336,15 +344,16 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 </div>
 
                 {/* Was this helpful? Yes / No row */}
-                <div className="pt-2 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-between">
+                {farmer && <div className="pt-2 border-t border-[rgba(31,74,52,0.08)] flex items-center justify-between">
                   <span className="text-[12px] font-medium text-[#5B665E]">
                     Was this helpful?
                   </span>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => setFeedback('yes')}
+                      aria-pressed={feedback === true}
+                      onClick={() => farmer.onFeedback(advisoryData.id, true)}
                       className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
-                        feedback === 'yes'
+                        feedback === true
                           ? 'bg-[#3E8E55] text-white'
                           : 'bg-[#F4F6EF] text-[#5B665E] hover:text-[#17271D]'
                       }`}
@@ -353,10 +362,11 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                       <span>Yes</span>
                     </button>
                     <button
-                      onClick={() => setFeedback('no')}
+                      aria-pressed={feedback === false}
+                      onClick={() => farmer.onFeedback(advisoryData.id, false)}
                       className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
-                        feedback === 'no'
-                          ? 'bg-[#C93B3B] text-white'
+                        feedback === false
+                          ? 'bg-[#1F4A34] text-white'
                           : 'bg-[#F4F6EF] text-[#5B665E] hover:text-[#17271D]'
                       }`}
                     >
@@ -364,7 +374,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                       <span>No</span>
                     </button>
                   </div>
-                </div>
+                </div>}
               </>
             )}
 
@@ -494,15 +504,22 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                         — {observationData.officerFeedback.officer}
                       </div>
                     )}
-                    {observationData.officerFeedback.hasAddPhotoButton && (
-                      <button
-                        type="button"
-                        onClick={handleShare}
-                        className="mt-2 px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
+                    {farmer && observationData.officerFeedback.hasAddPhotoButton && (
+                      <label
+                        className="mt-2 w-fit focus-within:ring-2 focus-within:ring-[#1F4A34] focus-within:ring-offset-2 px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[12px] font-medium hover:bg-[#2C6343] transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
                       >
                         <Camera className="w-3.5 h-3.5" strokeWidth={1.5} />
                         <span>Add photo</span>
-                      </button>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) onAddPhoto(observationData, URL.createObjectURL(file));
+                          }}
+                        />
+                      </label>
                     )}
                   </div>
                 )}
@@ -577,7 +594,10 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           </div>
 
           {/* Drawer Sticky Footer Action Buttons */}
-          <div className="p-4 border-t border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/70 flex items-center gap-2.5">
+          <div className="p-4 border-t border-[rgba(31,74,52,0.08)] bg-[#F4F6EF]/70 flex flex-wrap items-center gap-2.5">
+            {/* What the farmer just did, where it is always in sight */}
+            {feedback !== undefined && <p className="w-full text-[14px] text-[#1F4A34]">Thank you. Your officer will see this.</p>}
+            {isShared && <p className="w-full text-[14px] text-[#1F4A34]">Shared with {farmer?.share?.cooperative}</p>}
             {isCoopMessage ? (
               <button
                 type="button"
@@ -586,10 +606,10 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
               >
                 <span>Close</span>
               </button>
-            ) : isAlert ? (
+            ) : isAlert && farmer && alertData?.status === 'Active' ? (
               <button
                 onClick={() => {
-                  setIsAcknowledged(true);
+                  farmer.onConfirm(alertData.id);
                   setTimeout(() => onClose(), 800);
                 }}
                 disabled={isAcknowledged}
@@ -604,7 +624,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   <span>Acknowledge warning</span>
                 )}
               </button>
-            ) : isObservation ? (
+            ) : isObservation || isAlert ? (
               <button
                 onClick={onClose}
                 className="w-full py-2.5 px-4 rounded-full bg-[#1F4A34] text-white text-[13px] font-medium hover:bg-[#2C6343] transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
@@ -613,9 +633,9 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
               </button>
             ) : (
               <>
-                <button
+                {farmer && <button
                   onClick={handleToggleSave}
-                  className={`flex-1 py-2.5 px-4 rounded-full text-[13px] font-medium transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer ${
+                  className={`flex-1 whitespace-nowrap py-2.5 px-4 rounded-full text-[13px] font-medium transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer ${
                     isItemSaved
                       ? 'bg-[#3E8E55] text-white'
                       : 'bg-[#1F4A34] text-white hover:bg-[#2C6343]'
@@ -623,20 +643,28 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 >
                   <Bookmark className="w-4 h-4" strokeWidth={1.5} />
                   <span>{isItemSaved ? 'Advisory saved' : 'Save advisory'}</span>
-                </button>
+                </button>}
                 <button
-                  onClick={handleShare}
+                  onClick={() => setPrinting(true)}
+                  className="py-2.5 px-4 rounded-full bg-[#FBFCF8] text-[#1F4A34] border border-[rgba(31,74,52,0.20)] text-[12px] font-medium hover:bg-[#E4ECDB] transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Download</span>
+                </button>
+                {farmer?.share && advisoryData && !isShared && <button
+                  onClick={() => farmer.share?.onShare(advisoryData.id)}
                   title="Share with cooperative"
                   className="py-2.5 px-4 rounded-full bg-[#FBFCF8] text-[#1F4A34] border border-[rgba(31,74,52,0.20)] text-[12px] font-medium hover:bg-[#E4ECDB] transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="w-4 h-4" strokeWidth={1.5} />
                   <span>Share</span>
-                </button>
+                </button>}
               </>
             )}
           </div>
         </div>
       </div>
+      {printing && advisoryData && <AdvicePrint advice={advisoryData} onClose={() => setPrinting(false)} />}
     </div>
   );
 };

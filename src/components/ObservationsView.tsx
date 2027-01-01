@@ -188,7 +188,7 @@ export const ObservationsView: React.FC<ObservationsViewProps> = ({
             return (
               <div
                 key={r.id}
-                className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.14)] border-l-[6px] border-l-[#1F4A34] shadow-[0_2px_12px_rgba(31,74,52,0.05)]"
+                className="bg-[#FBFCF8] rounded-[16px] p-5 border border-[rgba(31,74,52,0.14)] shadow-[0_2px_12px_rgba(31,74,52,0.05)]"
               >
                 <div className="flex items-start gap-3">
                   <span className="w-11 h-11 rounded-full bg-[#E4ECDB] flex items-center justify-center flex-shrink-0">

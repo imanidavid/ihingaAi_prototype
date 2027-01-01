@@ -1,4 +1,6 @@
 import {
+  AdviceFeedback,
+  WarningReminder,
   DistrictData,
   WeatherForecastDay,
   AlertItem,
@@ -641,6 +643,8 @@ export interface HazardCard {
   value: string;
   subtext: string;
   level?: RiskLevel;
+  /** DD/MM/YYYY of the first heavy-rain day (rain card only). */
+  firstDay?: string;
 }
 export function computeHazardCards(
   sector: string,
@@ -651,14 +655,17 @@ export function computeHazardCards(
   const f = forecasts.find((x) => x.sector === sector);
   const days = forecastDays(forecasts, sector).slice(0, windowDays);
   if (!f || days.length === 0) return [];
-  const label = (i: number) => {
+  const dateOf = (i: number) => {
     const start = parseDMY(f.startDate);
-    return formatDayShort(formatDMY(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
+    return formatDMY(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   };
+  const label = (i: number) => formatDayShort(dateOf(i));
   const rain = days.map((d) => d.rainfallMm);
   const peak = Math.max(...rain);
   const peakIdx = rain.indexOf(peak);
   const thresholds = rainThresholds(rules);
+  // Farmers hear about the first heavy day, which can come before the wettest one
+  const heavy = rain.flatMap((mm, i) => (riskForRain(mm, thresholds) !== 'Low' ? [i] : []));
   const dryRule = ruleValue(rules, 'rule-dry');
   const dryRun = longestRun(rain.map((mm) => mm < DRY_DAY_MM));
   const tempRule = ruleValue(rules, 'rule-temp');
@@ -675,7 +682,13 @@ export function computeHazardCards(
       value: `${peak} mm`,
       subtext: `Wettest day ${label(peakIdx)}`,
       level: riskForRain(peak, thresholds),
-      farmerText: riskForRain(peak, thresholds) !== 'Low' ? `Heavy rain on ${label(peakIdx)}` : 'No heavy rain',
+      firstDay: heavy.length > 0 ? dateOf(heavy[0]) : undefined,
+      farmerText:
+        heavy.length === 0
+          ? 'No heavy rain'
+          : heavy.length === 1
+            ? `Heavy rain on ${label(heavy[0])}`
+            : `Heavy rain on ${heavy.length} days, first on ${label(heavy[0])}`,
     },
     {
       id: 'dry',
@@ -683,7 +696,7 @@ export function computeHazardCards(
       value: `${dryRun.length} ${dryRun.length === 1 ? 'day' : 'days'}`,
       subtext: `Longest run under ${DRY_DAY_MM} mm`,
       level: dryRule && dryRun.length >= dryRule.value ? dryRule.level : 'Low',
-      farmerText: dryRule && dryRun.length >= dryRule.value ? `${dryRun.length} dry days in a row` : 'No long dry spell',
+      farmerText: dryRule && dryRun.length >= dryRule.value ? `${dryRun.length} dry days in a row` : 'Not too dry',
     },
     {
       id: 'temp',
@@ -691,7 +704,7 @@ export function computeHazardCards(
       value: `${hottest}°C`,
       subtext: `Hottest day ${label(hottestIdx)} · ${above > 0 ? `+${above}` : above}°C vs average`,
       level: tempRule && above >= tempRule.value ? tempRule.level : 'Low',
-      farmerText: tempRule && above >= tempRule.value ? `Hotter than usual on ${label(hottestIdx)}` : 'Normal warmth',
+      farmerText: tempRule && above >= tempRule.value ? `Hotter than usual on ${label(hottestIdx)}` : 'Not too hot',
     },
     {
       id: 'total',
@@ -701,6 +714,14 @@ export function computeHazardCards(
       farmerText: `${rain.filter((mm) => mm >= DRY_DAY_MM).length} rainy days`,
     },
   ];
+}
+
+/** The farmer's forecast in one sentence, e.g. "Heavy rain is coming tomorrow, Tue 29/09." */
+export function farmerForecastHeadline(cards: HazardCard[]): string {
+  const rainDay = cards.find((c) => c.id === 'rain')?.firstDay;
+  if (rainDay) return `Heavy rain is coming ${formatDaysAhead(rainDay)}, ${formatDayShort(rainDay)}.`;
+  const other = cards.find((c) => c.level && c.level !== 'Low');
+  return other ? `${other.farmerText}.` : 'No weather danger in the next 10 days.';
 }
 
 /** Chip text for a cell: "Watch (lodging)" or "Low". */
@@ -914,6 +935,39 @@ export const INITIAL_PLAN_AHEAD_ITEMS: PlanAheadItem[] = [
     authorName: 'Claudine M.',
   },
 ];
+
+/** Open a plan-ahead task in the same "Show me how" detail page as advice. */
+export function planAheadToAdvisory(item: PlanAheadItem): CropAdvisory {
+  const image = (CROP_IMAGES as Record<string, string>)[item.crop] || CROP_IMAGES['Irish Potato'];
+  return {
+    id: item.id,
+    crop: item.crop,
+    category: item.category,
+    badgeLabel: item.crop,
+    title: item.title.replace(/[.!?]+$/, ''),
+    oneLineAdvice: item.reason,
+    image,
+    stat1Value: formatPlanDue(item.due),
+    stat1Label: 'Due',
+    stat2Value: item.crop,
+    stat2Label: 'Crop',
+    windowStatusText: formatPlanDue(item.due),
+    progressLabel: formatPlanDue(item.due),
+    progressPercent: 0,
+    whyAdvice: item.reason,
+    location: item.crop === PLAN_ALL_CROPS ? 'All crops' : item.crop,
+    timing: formatPlanDue(item.due),
+    riskSummary: item.title,
+    mitigationSteps: [item.title.replace(/[.!?]+$/, ''), item.reason],
+    linkedWarningId: '',
+    sectors: [],
+    authorName: item.authorName,
+    farmerTitle: item.title.replace(/[.!?]+$/, ''),
+    farmerAction: item.title.replace(/[.!?]+$/, ''),
+    until: item.due.kind === 'season' ? item.due.season : item.due.kind === 'by' || item.due.kind === 'after' ? item.due.date : undefined,
+    isDemo: false,
+  };
+}
 
 /** Plain due wording: "by ...", "after ...", or "before next season". */
 export function formatPlanDue(due: PlanAheadDue): string {
@@ -1838,6 +1892,8 @@ export const INITIAL_WARNINGS: WarningItem[] = [
     sectors: ['Kinigi', 'Busogo', 'Remera'],
     crops: ['Climbing Beans', 'Irish Potato', 'Maize'],
     timeframe: 'Heavy rain on Tuesday',
+    startsAt: '29/09/2026 02:00',
+    endsAt: '29/09/2026 14:00',
     sourceRule: 'Auto-generated · Rule: rain over 40 mm in 24 h',
     recommendedActions: [
       'Clear drainage channels before Tuesday.',
@@ -1867,6 +1923,8 @@ export const INITIAL_WARNINGS: WarningItem[] = [
     sectors: ['Kinigi', 'Muhoza'],
     crops: ['Irish Potato'],
     timeframe: 'Next 48–72 hours',
+    startsAt: '28/09/2026 13:00',
+    endsAt: '01/10/2026 13:00',
     sourceRule: 'Auto-generated · Rule: humidity 85%+ for 48 h (Irish potato)',
     recommendedActions: [
       'Spray today or Monday, before the rain.',
@@ -2103,6 +2161,43 @@ export function withDeliveryTotals(w: WarningItem, deliveries: WarningSectorDeli
     acknowledgedPct: percentOf(totalAcknowledged, totalSent),
     farmersReached: totalSent,
   };
+}
+
+/** The reminder sent for a warning: to everyone, or the call to one sector. */
+export function findReminder(reminders: WarningReminder[], warningId: string, sector?: string): WarningReminder | undefined {
+  return reminders.find(
+    (r) => r.warningId === warningId && (sector ? r.kind === 'call' && r.sectors.includes(sector) : r.kind === 'all')
+  );
+}
+
+/** "1 of 2 farmers said this helped", or null while nobody has answered. */
+export function adviceFeedbackLine(adviceId: string, feedback: AdviceFeedback[]): string | null {
+  const answers = feedback.filter((f) => f.adviceId === adviceId);
+  if (answers.length === 0) return null;
+  const yes = answers.filter((f) => f.helpful).length;
+  return `${yes} of ${answers.length} ${answers.length === 1 ? 'farmer' : 'farmers'} said this helped`;
+}
+
+/** Every warning by sector as a CSV file: who got it, who confirmed it, who was reminded. */
+export function warningsToCsv(warnings: WarningItem[], reminders: WarningReminder[]): string {
+  const head = ['Warning', 'Level', 'Type', 'Status', 'When', 'Issued', 'Sector', 'Farmers sent to', 'Confirmed', 'Confirmed %', 'Not confirmed', 'Reminders sent'];
+  const rows = warnings.flatMap((w) =>
+    (w.sectorBreakdown ?? []).map((b) => [
+      w.title,
+      w.severity,
+      w.riskType ?? '',
+      w.status === 'Active' ? 'Active' : 'Ended',
+      w.timeframe,
+      w.issuedAt ?? w.issuedDate ?? '',
+      b.sector,
+      b.totalCount,
+      b.acknowledgedCount,
+      b.percentage,
+      b.totalCount - b.acknowledgedCount,
+      reminders.filter((r) => r.warningId === w.id && r.sectors.includes(b.sector)).length,
+    ])
+  );
+  return [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
 }
 
 /** Seed plan: farmers reached and acknowledged per sector, plus channel totals where they were recorded. */
@@ -2989,7 +3084,8 @@ function buildInitialMembers(): CoopMember[] {
 
     // Acknowledgements: the first N members (pending members are last, so never included)
     for (const [warningId, count] of Object.entries(plan.acknowledgedByWarning)) {
-      groupDrafts.slice(0, count).forEach((d) => {
+      // Jean-Baptiste confirms his own warnings during the demo, so he does not start as confirmed
+      groupDrafts.filter((d) => d.id !== 'mem-jb').slice(0, count).forEach((d) => {
         d.acknowledged[warningId] = true;
       });
     }

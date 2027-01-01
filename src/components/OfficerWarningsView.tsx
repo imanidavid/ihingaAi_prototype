@@ -37,6 +37,8 @@ import {
   SectorRegisterEntry,
   ChannelDelivery,
   PlanAheadItem,
+  AdviceFeedback,
+  WarningReminder,
 } from '../types';
 import {
   RISK_LEVEL_WEIGHT,
@@ -55,8 +57,10 @@ import {
   ruleImpact,
   formatDayShort,
   alertsHeroImg,
+  adviceFeedbackLine,
 } from '../data/musanzeData';
 import { CropAdviceModal } from './officer/CropAdviceModal';
+import { RemindButton } from './officer/RemindButton';
 import { PlanAheadTab } from './officer/PlanAheadTab';
 import { DateTimeRangePicker } from './DateTimeRangePicker';
 
@@ -86,6 +90,11 @@ interface OfficerWarningsViewProps {
   onAddRiskType: (type: RiskTypeItem) => void;
   /** Registered farmers per sector (administrator's sector register). */
   sectorRegister: SectorRegisterEntry[];
+  reminders: WarningReminder[];
+  onRemind: (warningId: string, sector?: string) => void;
+  /** Left out when the officer's role may not download data. */
+  onExport?: () => void;
+  adviceFeedback: AdviceFeedback[];
 }
 
 const PREFILL_MESSAGES: Record<string, string> = {
@@ -130,6 +139,10 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
   riskTypes,
   onAddRiskType,
   sectorRegister,
+  reminders,
+  onRemind,
+  onExport,
+  adviceFeedback,
 }) => {
   const sectorNames = sectorRegister.map((r) => r.sector);
   const [adviceFor, setAdviceFor] = useState<OfficerActiveWarning | null>(null);
@@ -444,13 +457,15 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               <Plus className="w-4 h-4 text-[#1F4A34]" strokeWidth={2} />
               {unwarned.length > 0 ? `Issue warning for ${unwarned.map((r) => r.sector).join(', ')}` : 'Issue warning'}
             </button>
-            <button
-              onClick={() => onShowToast('Warning report exported (PDF & CSV)')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-white border border-white/40 text-[13px] font-semibold hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <Download className="w-4 h-4 text-[#E4ECDB]" strokeWidth={1.75} />
-              Export report
-            </button>
+            {onExport && (
+              <button
+                onClick={onExport}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-white border border-white/40 text-[13px] font-semibold hover:bg-white/10 transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-[#E4ECDB]" strokeWidth={1.75} />
+                Export report
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -532,8 +547,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
               return (
               <div
                 key={warning.id}
-                className="bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-5"
-                style={{ borderLeftColor: RISK_LEVEL_COLORS[warning.severity] }}
+                className="bg-[#FBFCF8] rounded-[16px] p-6 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] space-y-5"
               >
                 {/* What, where, when — and how many confirmed */}
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
@@ -613,6 +627,9 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                               <span className="block text-[12px] text-[#5B665E]">
                                 {a.crop} · {a.sectors.join(', ')}
                               </span>
+                              {adviceFeedbackLine(a.id, adviceFeedback) && (
+                                <span className="block text-[12.5px] font-semibold text-[#1F4A34]">{adviceFeedbackLine(a.id, adviceFeedback)}</span>
+                              )}
                             </span>
                             <button
                               type="button"
@@ -684,17 +701,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
 
                 {/* Actions: one row */}
                 <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-[rgba(31,74,52,0.08)]">
-                  {(warning.unacknowledgedCount ?? 0) > 0 && (
-                    <button
-                      onClick={() =>
-                        onShowToast(`Reminder queued for ${(warning.unacknowledgedCount || 0).toLocaleString()} farmers who have not confirmed`)
-                      }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1F4A34] text-white text-[13px] font-semibold hover:bg-[#2C6343] transition-all shadow-xs cursor-pointer"
-                    >
-                      <Send className="w-4 h-4" strokeWidth={1.75} />
-                      Remind {(warning.unacknowledgedCount ?? 0).toLocaleString()} who have not confirmed
-                    </button>
-                  )}
+                  <RemindButton warning={warning} reminders={reminders} onRemind={onRemind} />
                   <button
                     type="button"
                     onClick={() => setOpenDelivery(open ? null : warning.id)}
@@ -767,8 +774,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedHistoryItem(item)}
-                    className="w-full text-left bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] border-l-[6px] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] transition-all cursor-pointer group grid grid-cols-1 md:grid-cols-12 gap-3 md:items-center"
-                    style={{ borderLeftColor: RISK_LEVEL_COLORS[lvl] }}
+                    className="w-full text-left bg-[#FBFCF8] rounded-[16px] p-4 md:p-5 border border-[rgba(31,74,52,0.10)] shadow-[0_2px_12px_rgba(31,74,52,0.05)] hover:shadow-[0_4px_18px_rgba(31,74,52,0.10)] transition-all cursor-pointer group grid grid-cols-1 md:grid-cols-12 gap-3 md:items-center"
                   >
                     <span className="md:col-span-5 min-w-0">
                       <span className="flex items-center gap-2">
@@ -821,7 +827,7 @@ export const OfficerWarningsView: React.FC<OfficerWarningsViewProps> = ({
       {/* TAB: THRESHOLDS & RULES */}
       {/* ========================================================================= */}
       {activeTab === 'plan' && (
-        <PlanAheadTab items={planAheadItems} authorName={authorName} onSave={onSavePlanItem} onRemove={onRemovePlanItem} />
+        <PlanAheadTab items={planAheadItems} feedback={adviceFeedback} authorName={authorName} onSave={onSavePlanItem} onRemove={onRemovePlanItem} />
       )}
 
       {activeTab === 'thresholds' && (

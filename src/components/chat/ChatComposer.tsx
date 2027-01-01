@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Languages, Mic, Send, X } from 'lucide-react';
+import { AlertTriangle, ImagePlus, Languages, Mic, Send, X } from 'lucide-react';
 import { SMS_LIMIT } from '../../data/chatData';
 import { getLanguage } from '../../i18n/translate';
-import { clock } from './ChatParts';
+import type { WarningItem } from '../../types';
+import { RiskMark, clock, warningTitle } from './ChatParts';
 
 const MAX_VOICE_SECONDS = 60;
 const MAX_PHOTO_SIDE = 1024;
@@ -11,6 +12,8 @@ export interface ChatDraft {
   text: string;
   photo?: string;
   voice?: { src: string; seconds: number };
+  /** An official warning to share. */
+  warningId?: string;
 }
 
 /** A phone photo is several MB: make it small enough to share between open tabs. */
@@ -32,6 +35,7 @@ const toDataUrl = (blob: Blob) =>
   });
 
 const ROUND = 'w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 cursor-pointer transition-colors';
+const ADD = 'h-10 px-2 rounded-full inline-flex items-center gap-1 text-[13.5px] font-semibold text-[#1F4A34] hover:bg-[#E4ECDB] cursor-pointer';
 
 interface ChatComposerProps {
   placeholder: string;
@@ -40,15 +44,19 @@ interface ChatComposerProps {
   onSendNews?: (words: { en: string; rw: string }) => void;
   /** The text travels as an SMS: 160 characters, no photo or voice. */
   bySms?: boolean;
+  /** Active warnings a person can share in this chat. */
+  warnings?: WarningItem[];
 }
 
-/** The bar at the bottom of a chat: photo, words, and a microphone that becomes Send once you type. */
-export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend, onSendNews, bySms = false }) => {
+/** The box at the bottom of a chat: your words, then what you can add, and Send. */
+export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend, onSendNews, bySms = false, warnings = [] }) => {
   const textOnly = bySms || !!onSendNews;
   const [text, setText] = useState('');
   const [otherText, setOtherText] = useState('');
   const [twoLanguages, setTwoLanguages] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [warning, setWarning] = useState<WarningItem | null>(null);
+  const [choosingWarning, setChoosingWarning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null); // set while recording
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -118,7 +126,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend,
     }
   };
 
-  const canSend = text.trim() !== '' || photo !== null;
+  const canSend = text.trim() !== '' || photo !== null || warning !== null;
   const send = () => {
     if (!canSend) return;
     const words = text.trim();
@@ -126,12 +134,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend,
       const other = (twoLanguages && otherText.trim()) || words;
       onSendNews(getLanguage() === 'rw' ? { rw: words, en: other } : { en: words, rw: other });
     } else {
-      onSend({ text: words, photo: photo ?? undefined });
+      onSend({ text: words, photo: photo ?? undefined, warningId: warning?.id });
     }
     setText('');
     setOtherText('');
     setTwoLanguages(false);
     setPhoto(null);
+    setWarning(null);
     setProblem(null);
   };
 
@@ -156,6 +165,38 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend,
         </div>
       )}
 
+      {warning && (
+        <div className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-[12px] bg-[#F4F6EF]">
+          <RiskMark level={warning.severity} />
+          <span className="flex-1 min-w-0 truncate text-[14px] font-semibold text-[#17271D]">{warningTitle(warning)}</span>
+          <button type="button" onClick={() => setWarning(null)} aria-label="Do not share this warning" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[#E4ECDB] cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      {choosingWarning && (
+        <div className="rounded-[12px] border border-[rgba(31,74,52,0.18)] bg-white p-2">
+          <p className="px-2 py-1 text-[13px] font-semibold text-[#5B665E]">Which warning do you want to share?</p>
+          {warnings.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              onClick={() => {
+                setWarning(w);
+                setChoosingWarning(false);
+              }}
+              className="w-full flex items-center gap-2 px-2 py-2 rounded-[10px] text-left hover:bg-[#F4F6EF] cursor-pointer"
+            >
+              <RiskMark level={w.severity} />
+              <span className="flex-1 min-w-0">
+                <span className="block text-[14.5px] font-semibold text-[#17271D] leading-tight">{warningTitle(w)}</span>
+                <span className="block text-[13px] text-[#5B665E]">{w.affectedArea}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {recording ? (
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => finish(false)} aria-label="Delete the recording" className={`${ROUND} text-[#5B665E] hover:bg-[#E4ECDB]`}>
@@ -171,25 +212,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend,
           </button>
         </div>
       ) : (
-        <div className="flex items-end gap-2">
-          {!textOnly && (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  choosePhoto(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Add a photo" title="Add a photo" className={`${ROUND} text-[#1F4A34] hover:bg-[#E4ECDB]`}>
-                <ImagePlus className="w-6 h-6" strokeWidth={1.5} />
-              </button>
-            </>
-          )}
-          <div className="flex-1 min-w-0 rounded-[22px] bg-white border border-[rgba(31,74,52,0.18)] focus-within:border-[#1F4A34] px-4 py-2.5">
+        <div className="rounded-[14px] bg-white border border-[rgba(31,74,52,0.18)] focus-within:border-[#1F4A34]">
+          <div className="px-4 pt-3 pb-1">
             <textarea
               ref={areaRef}
               rows={1}
@@ -218,21 +242,45 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ placeholder, onSend,
               />
             )}
           </div>
-          {canSend || textOnly ? (
+          <div className="flex items-center flex-wrap gap-x-0.5 px-1.5 pb-1.5">
+            {!textOnly && (
+              <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  choosePhoto(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+                <button type="button" onClick={() => fileRef.current?.click()} aria-label="Add a photo" className={ADD}>
+                  <ImagePlus className="w-5 h-5" strokeWidth={1.5} />
+                  <span>Photo</span>
+                </button>
+                <button type="button" onClick={record} aria-label="Record a voice message" className={ADD}>
+                  <Mic className="w-5 h-5" strokeWidth={1.5} />
+                  <span>Talk</span>
+                </button>
+                {warnings.length > 0 && (
+                  <button type="button" onClick={() => setChoosingWarning((v) => !v)} aria-expanded={choosingWarning} aria-label="Share a warning" className={ADD}>
+                    <AlertTriangle className="w-5 h-5" strokeWidth={1.5} />
+                    <span>Warning</span>
+                  </button>
+                )}
+              </>
+            )}
             <button
               type="button"
               onClick={send}
               disabled={!canSend}
-              aria-label="Send"
-              className={`${ROUND} bg-[#1F4A34] text-white hover:bg-[#2C6343] disabled:opacity-40 disabled:cursor-not-allowed`}
+              className="ml-auto h-10 px-4 rounded-full bg-[#1F4A34] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 hover:bg-[#2C6343] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Send className="w-5 h-5" strokeWidth={1.75} />
+              <Send className="w-4 h-4" strokeWidth={1.75} />
+              <span>Send</span>
             </button>
-          ) : (
-            <button type="button" onClick={record} aria-label="Record a voice message" title="Record a voice message" className={`${ROUND} bg-[#1F4A34] text-white hover:bg-[#2C6343]`}>
-              <Mic className="w-5 h-5" strokeWidth={1.75} />
-            </button>
-          )}
+          </div>
         </div>
       )}
 

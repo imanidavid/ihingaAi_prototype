@@ -98,7 +98,7 @@ export const SeasonNumbers: React.FC<{ content: ReportContent; showChannels: boo
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {CROP_LOSS_ILLUSTRATIVE.map((x) => (
-          <div key={x.crop} className="p-4 rounded-xl bg-[#F4F6EF] border-l-[5px]" style={{ borderLeftColor: RISK_LEVEL_COLORS[x.level] }}>
+          <div key={x.crop} className="p-4 rounded-xl bg-[#F4F6EF]">
             <span className="flex items-center justify-between text-[14.5px] font-semibold text-[#17271D]">
               {x.crop}
               <span className="text-[13px]">{x.level}</span>

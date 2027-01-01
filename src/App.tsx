@@ -11,6 +11,9 @@ import {
   CropAdvisory,
   PlanAheadItem,
   CropPlanting,
+  FarmJob,
+  CalendarReminder,
+  PastSeason,
   CoopJoinRequest,
   TrainingShare,
   UserProfileSettings,
@@ -28,7 +31,11 @@ import {
   CoopMemberRole,
   CoopMeeting,
   CoopMessage,
+  ChatJoin,
   ChatMessage,
+  ChatMute,
+  ChatSilence,
+  RemovedMessage,
   CoopAudience,
   EquipmentBooking,
   RegisteredFarmer,
@@ -49,6 +56,10 @@ import {
   SectorRegisterEntry,
   WarningSectorDelivery,
   ChannelDelivery,
+  AdviceFeedback,
+  AdviceShare,
+  WarningConfirmation,
+  WarningReminder,
 } from './types';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
@@ -59,7 +70,7 @@ import { CropAdvisoriesSection } from './components/CropAdvisoriesSection';
 import { FarmerAreaLink } from './components/FarmerAreaLink';
 import { FarmerAreaView } from './components/FarmerAreaView';
 import { SeasonalCalendarCard } from './components/SeasonalCalendarCard';
-import { DetailDrawer, DrawerContent } from './components/DetailDrawer';
+import { DetailDrawer, DrawerContent, type FarmerActions } from './components/DetailDrawer';
 import { ReportObservationModal } from './components/ReportObservationModal';
 import { MobileFrame } from './components/MobileFrame';
 import { RiskForecastView } from './components/RiskForecastView';
@@ -68,6 +79,18 @@ import { EarlyWarningsView } from './components/EarlyWarningsView';
 import { OfficerWarningsView } from './components/OfficerWarningsView';
 import { OfficerObservationsView } from './components/OfficerObservationsView';
 import { CropCalendarView } from './components/CropCalendarView';
+import {
+  CalendarItem,
+  INITIAL_CALENDAR_REMINDERS,
+  INITIAL_FARM_JOBS,
+  INITIAL_PAST_SEASONS,
+  buildCalendarItems,
+  canRemindOf,
+  computeCalendarDangers,
+  reminderChannel,
+  reminderNote,
+  reminderStamp,
+} from './data/farmCalendar';
 import { ProfileChange, SettingsView } from './components/SettingsView';
 import { FarmerSettingsView } from './components/FarmerSettingsView';
 import { RecommendationsView } from './components/RecommendationsView';
@@ -85,9 +108,14 @@ import { ChatView, type ChatViewProps } from './components/chat/ChatView';
 import {
   ChatBubble,
   ChatViewer,
+  ChatStore,
+  INITIAL_CHAT_JOINS,
   INITIAL_CHAT_MESSAGES,
+  bubbleNotificationId,
   chatBubbles,
   chatKind,
+  chatTarget,
+  isModerator,
   computeChatRows,
   newsAudience,
   newsChatId,
@@ -188,6 +216,9 @@ import {
   withDeliveryTotals,
   buildWarningDeliveries,
   warningCategoryFor,
+  COOPERATIVE_DATA,
+  planAheadToAdvisory,
+  warningsToCsv,
 } from './data/musanzeData';
 import { AdminSecurityView, type SecurityTab } from './components/AdminSecurityView';
 import { ResearcherDashboardView } from './components/ResearcherDashboardView';
@@ -217,6 +248,11 @@ export default function App() {
   const [messages, setMessages] = useState<CoopMessage[]>(INITIAL_COOP_MESSAGES);
   // Sector groups and private chats with the officer (the officer's news is `messages`)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
+  // Who joined which sector's group, who may not write in a group, and the administrator's copies of removed messages
+  const [chatJoins, setChatJoins] = useState<ChatJoin[]>(INITIAL_CHAT_JOINS);
+  const [chatMutes, setChatMutes] = useState<ChatMute[]>([]);
+  const [chatSilences, setChatSilences] = useState<ChatSilence[]>([]);
+  const [removedMessages, setRemovedMessages] = useState<RemovedMessage[]>([]);
   // The chat the bell asked to open
   const [openChat, setOpenChat] = useState<{ id?: string; click: number } | undefined>();
   const [isMessageComposerOpen, setIsMessageComposerOpen] = useState(false);
@@ -465,6 +501,9 @@ export default function App() {
   const [warningRecords, setWarnings] = useState<WarningItem[]>(INITIAL_WARNINGS);
   // 1b. WARNING DELIVERY: one record per warning and sector (sent and delivered by channel, acknowledged)
   const [warningDeliveries, setWarningDeliveries] = useState<WarningSectorDelivery[]>(INITIAL_WARNING_DELIVERIES);
+  // 1b2. Who said they saw a warning, and the officer's reminders to those who did not
+  const [warningConfirmations, setWarningConfirmations] = useState<WarningConfirmation[]>([]);
+  const [warningReminders, setWarningReminders] = useState<WarningReminder[]>([]);
   // 1c. RISK TYPES the officer can issue (four built in + any the officer adds)
   const [riskTypes, setRiskTypes] = useState<RiskTypeItem[]>(INITIAL_RISK_TYPES);
   // 1d. SECTOR REGISTER: registered farmers per sector, owned by the administrator
@@ -485,10 +524,17 @@ export default function App() {
   const [rainForecasts, setRainForecasts] = useState<SectorRainForecast[]>(INITIAL_RAIN_FORECASTS);
   const [stationReadings, setStationReadings] = useState<StationReading[]>(INITIAL_STATION_READINGS);
   const [cropAdvisories, setCropAdvisories] = useState<CropAdvisory[]>(INITIAL_CROP_ADVISORIES);
+  // What farmers said about advice, and the advice they shared with their cooperative
+  const [adviceFeedback, setAdviceFeedback] = useState<AdviceFeedback[]>([]);
+  const [adviceShares, setAdviceShares] = useState<AdviceShare[]>([]);
   // Season tasks the officer writes for farmers (Warnings → Plan ahead)
   const [planAheadItems, setPlanAheadItems] = useState<PlanAheadItem[]>(INITIAL_PLAN_AHEAD_ITEMS);
   // Planting dates farmers enter (Crop calendar → Crop phases); the crop growth model reads them
   const [cropPlantings, setCropPlantings] = useState<CropPlanting[]>(INITIAL_CROP_PLANTINGS);
+  // The farmer's own calendar (My season plan): their jobs, the dates to be reminded of, and last season
+  const [farmJobs, setFarmJobs] = useState<FarmJob[]>(INITIAL_FARM_JOBS);
+  const [calendarReminders, setCalendarReminders] = useState<CalendarReminder[]>(INITIAL_CALENDAR_REMINDERS);
+  const [pastSeasons, setPastSeasons] = useState<PastSeason[]>(INITIAL_PAST_SEASONS);
 
   // Each sector's forecast risk = highest level its forecast reaches under the officer's rain rule
   const sectorForecastRisk = useMemo(
@@ -528,6 +574,10 @@ export default function App() {
       userSettings,
       messages,
       chatMessages,
+      chatJoins,
+      chatMutes,
+      chatSilences,
+      removedMessages,
       accounts,
       accessRequests,
       generatedReports,
@@ -551,15 +601,22 @@ export default function App() {
       stationReadings,
       cropAdvisories,
       warningDeliveries,
+      warningConfirmations,
+      warningReminders,
+      adviceFeedback,
+      adviceShares,
       riskTypes,
       sectorRegister,
       planAheadItems,
       cropPlantings,
+      farmJobs,
+      calendarReminders,
+      pastSeasons,
       coopJoinRequests,
       trainingMaterials,
       trainingShares,
     }),
-    [warningRecords, reports, thresholdRules, userSettings, messages, chatMessages, accounts, accessRequests, generatedReports, reportSchedules, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, riskTypes, sectorRegister, planAheadItems, cropPlantings, coopJoinRequests, trainingMaterials, trainingShares]
+    [warningRecords, reports, thresholdRules, userSettings, messages, chatMessages, chatJoins, chatMutes, chatSilences, removedMessages, accounts, accessRequests, generatedReports, reportSchedules, savedItemIds, readNotificationIds, coopMembers, coopGroupRecords, meetings, equipmentBookings, rolePermissions, auditEvents, loginAttempts, securitySettings, dataSources, processingRuns, processingSettings, messageTemplates, voiceSettings, rainForecasts, stationReadings, cropAdvisories, warningDeliveries, warningConfirmations, warningReminders, adviceFeedback, adviceShares, riskTypes, sectorRegister, planAheadItems, cropPlantings, farmJobs, calendarReminders, pastSeasons, coopJoinRequests, trainingMaterials, trainingShares]
   );
   useTabSync(storeSnapshot, (state) => {
     if ('warnings' in state) setWarnings(state.warnings as typeof warningRecords);
@@ -568,6 +625,10 @@ export default function App() {
     if ('userSettings' in state) setUserSettings(state.userSettings as typeof userSettings);
     if ('messages' in state) setMessages(state.messages as typeof messages);
     if ('chatMessages' in state) setChatMessages(state.chatMessages as typeof chatMessages);
+    if ('chatJoins' in state) setChatJoins(state.chatJoins as typeof chatJoins);
+    if ('chatMutes' in state) setChatMutes(state.chatMutes as typeof chatMutes);
+    if ('chatSilences' in state) setChatSilences(state.chatSilences as typeof chatSilences);
+    if ('removedMessages' in state) setRemovedMessages(state.removedMessages as typeof removedMessages);
     if ('accounts' in state) setAccounts(state.accounts as typeof accounts);
     if ('accessRequests' in state) setAccessRequests(state.accessRequests as typeof accessRequests);
     if ('generatedReports' in state) setGeneratedReports(state.generatedReports as typeof generatedReports);
@@ -590,11 +651,18 @@ export default function App() {
     if ('rainForecasts' in state) setRainForecasts(state.rainForecasts as typeof rainForecasts);
     if ('stationReadings' in state) setStationReadings(state.stationReadings as typeof stationReadings);
     if ('cropAdvisories' in state) setCropAdvisories(state.cropAdvisories as typeof cropAdvisories);
+    if ('warningConfirmations' in state) setWarningConfirmations(state.warningConfirmations as typeof warningConfirmations);
+    if ('warningReminders' in state) setWarningReminders(state.warningReminders as typeof warningReminders);
+    if ('adviceFeedback' in state) setAdviceFeedback(state.adviceFeedback as typeof adviceFeedback);
+    if ('adviceShares' in state) setAdviceShares(state.adviceShares as typeof adviceShares);
     if ('warningDeliveries' in state) setWarningDeliveries(state.warningDeliveries as typeof warningDeliveries);
     if ('riskTypes' in state) setRiskTypes(state.riskTypes as typeof riskTypes);
     if ('sectorRegister' in state) setSectorRegister(state.sectorRegister as typeof sectorRegister);
     if ('planAheadItems' in state) setPlanAheadItems(state.planAheadItems as typeof planAheadItems);
     if ('cropPlantings' in state) setCropPlantings(state.cropPlantings as typeof cropPlantings);
+    if ('farmJobs' in state) setFarmJobs(state.farmJobs as typeof farmJobs);
+    if ('calendarReminders' in state) setCalendarReminders(state.calendarReminders as typeof calendarReminders);
+    if ('pastSeasons' in state) setPastSeasons(state.pastSeasons as typeof pastSeasons);
     if ('coopJoinRequests' in state) setCoopJoinRequests(state.coopJoinRequests as typeof coopJoinRequests);
     if ('trainingMaterials' in state) setTrainingMaterials(state.trainingMaterials as typeof trainingMaterials);
     if ('trainingShares' in state) setTrainingShares(state.trainingShares as typeof trainingShares);
@@ -720,6 +788,45 @@ export default function App() {
     () => findMemberByName(coopMembers, userSettings.fullName),
     [coopMembers, userSettings.fullName]
   );
+  // Warnings this farmer already confirmed (a cooperative member's record also counts)
+  const farmerConfirmedIds = useMemo(
+    () =>
+      farmerWarnings
+        .filter(
+          (w) =>
+            warningConfirmations.some((c) => c.accountId === currentAccountId && c.warningId === w.id) ||
+            !!farmerMember?.acknowledged[w.id]
+        )
+        .map((w) => w.id),
+    [farmerWarnings, warningConfirmations, currentAccountId, farmerMember]
+  );
+  // Advice members shared with the cooperative, while the advice still stands
+  const sharedAdvice = useMemo(
+    () =>
+      adviceShares.flatMap((share) => {
+        const member = coopMembers.find((m) => m.id === share.memberId);
+        const crop = cropAdvisories.find(
+          (a) => a.id === share.adviceId && warnings.some((w) => w.id === a.linkedWarningId && w.status === 'Active')
+        );
+        const plan = planAheadItems.find((p) => p.id === share.adviceId);
+        const advice = crop ?? (plan && planAheadToAdvisory(plan));
+        return member && advice ? [{ share, member, advice }] : [];
+      }),
+    [adviceShares, coopMembers, cropAdvisories, planAheadItems, warnings]
+  );
+  const sharedAdviceNotifications = (memberId: string | undefined): NotificationItem[] =>
+    sharedAdvice
+      .filter(({ member }) => member.id !== memberId)
+      .map(({ share, member, advice }) => ({
+        id: `share-${share.id}`,
+        type: 'advice' as const,
+        title: `${member.fullName} shared advice`,
+        subtitle: `${advice.crop} · ${advice.title}`,
+        time: share.at.slice(0, 5) + share.at.slice(10),
+        isRead: readNotificationIds.includes(`share-${share.id}`),
+        targetId: advice.id,
+        targetData: advice,
+      }));
   // Lessons the farmer's cooperative group received from their leader
   const farmerLessons = useMemo(
     () => lessonsForGroup(trainingShares, trainingMaterials, farmerMember?.groupId),
@@ -752,6 +859,39 @@ export default function App() {
     [equipmentBookings, farmerMember]
   );
 
+  // The farmer's season calendar. Other roles see its reminders too, so it follows the farmer in `userSettings`
+  const farmerAccountId =
+    role === 'farmer' ? currentAccountId : accounts.find((a) => a.role === 'farmer' && a.fullName === userSettings.fullName)?.id ?? '';
+  const farmerCalendarItems = useMemo(
+    () =>
+      buildCalendarItems({
+        accountId: farmerAccountId,
+        crops: userSettings.cropsGrown,
+        plantings: cropPlantings,
+        planItems: farmerPlanItems,
+        farmJobs,
+        meetings: farmerMeetings,
+        bookings: farmerBookings,
+      }),
+    [farmerAccountId, userSettings.cropsGrown, cropPlantings, farmerPlanItems, farmJobs, farmerMeetings, farmerBookings]
+  );
+  const farmerDangers = useMemo(
+    () => computeCalendarDangers(farmerActiveAlerts, farmerSector, rainForecasts, thresholdRules),
+    [farmerActiveAlerts, farmerSector, rainForecasts, thresholdRules]
+  );
+  const farmerReminderIds = useMemo(
+    () => calendarReminders.filter((r) => r.accountId === farmerAccountId).map((r) => r.itemId),
+    [calendarReminders, farmerAccountId]
+  );
+  // Reminders waiting to be sent, for the administrator's Notifications page
+  const farmJobReminders = useMemo(() => {
+    const channel = reminderChannel(userSettings);
+    if (channel === 'off') return [];
+    return farmerCalendarItems
+      .filter((i) => farmerReminderIds.includes(i.id) && canRemindOf(i))
+      .map((i) => ({ id: `rem-${i.id}`, at: reminderStamp(i.date)!, title: i.crop ? `${i.title}: ${i.crop}` : i.title, channel }));
+  }, [farmerCalendarItems, farmerReminderIds, userSettings]);
+
   // Settings show the signed-in person: the farmer's profile, or (other roles) their own account
   const signedInAccount = accounts.find((a) => a.id === currentAccountId);
 
@@ -773,6 +913,27 @@ export default function App() {
   // Farmer notifications: active warnings covering Kinigi + officer feedback for Jean-Baptiste
   const farmerNotifications: NotificationItem[] = useMemo(() => {
     return [
+      // 0. The officer asks again about a warning this farmer has not confirmed
+      ...warningReminders
+        .filter((r) => r.sectors.includes(farmerSector) && !farmerConfirmedIds.includes(r.warningId))
+        .flatMap((r) => {
+          const w = farmerActiveAlerts.find((a) => a.id === r.warningId);
+          return w
+            ? [{
+                id: `reminder-${r.id}`,
+                type: 'warning' as const,
+                title: 'Did you see this warning?',
+                subtitle: w.farmerTitle ?? w.title,
+                time: r.at.slice(0, 5) + r.at.slice(10),
+                severity: w.severity,
+                isRead: readNotificationIds.includes(`reminder-${r.id}`),
+                targetId: w.id,
+                targetData: w,
+              }]
+            : [];
+        }),
+      ...(farmerMember ? sharedAdviceNotifications(farmerMember.id) : []),
+
       // 1. Active warnings covering Kinigi / farmer crops
       ...farmerActiveAlerts.map((a) => ({
         id: `warning-${a.id}`,
@@ -852,11 +1013,26 @@ export default function App() {
         };
       }),
     ];
-  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds, language]);
+  }, [farmerActiveAlerts, farmerMyReports, messages, farmerSector, farmerMeetings, farmerLessons, readNotificationIds, language, warningReminders, farmerConfirmedIds, sharedAdvice, farmerMember]);
+
+  // Messages that members reported, for whoever keeps that group in order
+  const reportedMessages = (kind: 'group' | 'coop'): NotificationItem[] =>
+    chatMessages
+      .filter((m) => chatKind(m.chatId) === kind && m.reportedBy?.length)
+      .map((m) => ({
+        id: `reported-${m.id}`,
+        type: 'reported_message' as const,
+        title: 'A message was reported',
+        subtitle: `${chatTarget(m.chatId)} · ${reportNameOf(m.senderName)}`,
+        time: m.sentAt,
+        isRead: readNotificationIds.includes(`reported-${m.id}`),
+        targetId: m.chatId,
+      }));
 
   // Officer notifications: reports awaiting review + active officer warnings
   const officerNotifications: NotificationItem[] = useMemo(() => {
     return [
+      ...reportedMessages('group'),
       // 1. Reports awaiting review in Musanze
       ...reports
         .filter((r) => r.status === 'Under review')
@@ -884,11 +1060,12 @@ export default function App() {
         targetData: w,
       })),
     ];
-  }, [reports, officerActiveWarnings, readNotificationIds]);
+  }, [reports, officerActiveWarnings, readNotificationIds, chatMessages]);
 
   // Cooperative notifications: warnings covering coop sectors + broadcast messages sent
   const coopNotifications: NotificationItem[] = useMemo(() => {
     return [
+      ...reportedMessages('coop'),
       // 1. Active warnings covering the cooperative's group sectors
       ...officerActiveWarnings
         .filter((w) =>
@@ -908,13 +1085,24 @@ export default function App() {
           targetData: w,
         })),
 
+      // 2. Advice members shared with the cooperative
+      ...sharedAdviceNotifications(undefined),
     ];
-  }, [officerActiveWarnings, coopSummary.groupSectors, readNotificationIds]);
+  }, [officerActiveWarnings, coopSummary.groupSectors, readNotificationIds, sharedAdvice, chatMessages]);
 
   // Administrator: access requests waiting for a decision
   const adminNotifications: NotificationItem[] = useMemo(
-    () =>
-      accessRequests
+    () => [
+      ...removedMessages.map(({ message, removedByName, removedAt }) => ({
+        id: `removed-${message.id}`,
+        type: 'removed_message' as const,
+        title: `${removedByName} removed a message`,
+        subtitle: `${reportNameOf(message.senderName)}: ${message.text ? `“${message.text}”` : message.voice ? 'Voice message' : message.photo ? 'Photo' : 'Warning'}`,
+        time: removedAt,
+        isRead: readNotificationIds.includes(`removed-${message.id}`),
+        targetId: message.id,
+      })),
+      ...accessRequests
         .filter((r) => r.status === 'pending')
         .map((r) => ({
           id: `access-${r.id}`,
@@ -926,7 +1114,8 @@ export default function App() {
           targetId: r.id,
           targetData: r,
         })),
-    [accessRequests, readNotificationIds]
+    ],
+    [accessRequests, readNotificationIds, removedMessages]
   );
 
   const openSignInAlerts = useMemo(
@@ -966,9 +1155,17 @@ export default function App() {
       }
     } else if (item.type === 'feedback' || item.type === 'report_to_review') {
       handleSelectObservation(item.targetData);
+    } else if (item.type === 'reported_message') {
+      setOpenChat({ id: item.targetId, click: Date.now() });
+      setCurrentView('messages');
+    } else if (item.type === 'removed_message') {
+      setOpenRemoved(Date.now());
+      setCurrentView('notifications');
     } else if (item.type === 'message') {
       setOpenChat({ id: newsChatId([farmerSector]), click: Date.now() });
       setCurrentView('messages');
+    } else if (item.type === 'advice') {
+      handleSelectAdvisory(item.targetData);
     } else if (item.type === 'lesson') {
       setOpenLessonId(item.targetId);
       setCurrentView('recommendations');
@@ -997,6 +1194,7 @@ export default function App() {
   const handleSelectView = (view: NavView) => {
     setSecurityTab(undefined);
     setUsersTab(undefined);
+    setOpenRemoved(0);
     setOpenChat({ click: Date.now() }); // Messages always opens on the list from the menu
     setCurrentView(view);
   };
@@ -1018,6 +1216,8 @@ export default function App() {
   };
 
   // Report the officer should review: opens Observations → To review on that report
+  /** Set when the admin's bell opens Notifications › Removed messages. */
+  const [openRemoved, setOpenRemoved] = useState(0);
   /** Tab the admin's Security & audit page opens on (the dashboard's sign-in alert opens Login activity). */
   const [usersTab, setUsersTab] = useState<UsersTabId | undefined>(undefined);
   const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined);
@@ -1068,6 +1268,21 @@ export default function App() {
     { step: 'Received by officer', time: nowReportStamp(), status: 'current' },
     { step: 'Verified', status: 'upcoming' },
   ];
+
+  /** The photo the officer asked for: the report goes back to "To review". */
+  const handleAddReportPhoto = (report: ReportItem, photoUrl: string) => {
+    const updated: ReportItem = {
+      ...report,
+      photoUrl,
+      status: 'Under review',
+      statusCaption: 'Photo added · Under review',
+      officerFeedback: report.officerFeedback && { ...report.officerFeedback, hasAddPhotoButton: false },
+      timeline: retryTimeline(report.date),
+    };
+    setReports((prev) => prev.map((r) => (r.id === report.id ? updated : r)));
+    setDrawerContent({ type: 'observation', data: updated });
+    showToast('Photo sent to your officer');
+  };
 
   const handleRetrySendObservation = (id: string) => {
     setReports((prev) =>
@@ -1412,6 +1627,74 @@ export default function App() {
     );
   };
 
+  /** A farmer saw a warning: their own record, their cooperative record and their sector's count move together. */
+  const handleConfirmWarning = (warningId: string) => {
+    if (role !== 'farmer' || farmerConfirmedIds.includes(warningId)) return;
+    setWarningConfirmations((prev) => [...prev, { accountId: currentAccountId, warningId, at: NOW_STAMP }]);
+    setWarningDeliveries((prev) =>
+      prev.map((d) =>
+        d.warningId === warningId && d.sector === farmerSector
+          ? { ...d, acknowledged: Math.min(d.channels.reduce((n, c) => n + c.sent, 0), d.acknowledged + 1) }
+          : d
+      )
+    );
+    if (farmerMember) {
+      setCoopMembers((prev) =>
+        prev.map((m) => (m.id === farmerMember.id ? { ...m, acknowledged: { ...m.acknowledged, [warningId]: true } } : m))
+      );
+    }
+  };
+
+  /** Remind everyone who has not confirmed, or call those of one sector (nothing is really sent). */
+  const handleRemind = (warningId: string, sector?: string) => {
+    const w = warnings.find((x) => x.id === warningId);
+    if (!w) return;
+    const rows = (w.sectorBreakdown ?? []).filter((b) => (!sector || b.sector === sector) && b.totalCount > b.acknowledgedCount);
+    const farmers = rows.reduce((n, b) => n + b.totalCount - b.acknowledgedCount, 0);
+    setWarningReminders((prev) => [
+      ...prev,
+      { id: `remind-${Date.now()}`, warningId, kind: sector ? 'call' : 'all', sectors: rows.map((b) => b.sector), farmers, at: NOW_STAMP },
+    ]);
+    const count = `${farmers.toLocaleString()} ${farmers === 1 ? 'farmer' : 'farmers'}`;
+    logAudit(sector ? 'Called farmers about warning' : 'Sent warning reminder', `${w.title} · ${count}`);
+    showToast(sector ? `Calling ${count} in ${sector}` : `Reminder sent to ${count}`);
+  };
+
+  const handleExportWarnings = () => {
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + warningsToCsv(warnings, warningReminders)], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `musanze-warnings-${NOW.dateFormatted.replace(/\//g, '-')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    logAudit('Exported data', `Warning report CSV · ${warnings.length} warnings`);
+    showToast('Warning report downloaded');
+  };
+
+  const handleAdviceFeedback = (adviceId: string, helpful: boolean) =>
+    setAdviceFeedback((prev) => [
+      ...prev.filter((f) => !(f.accountId === currentAccountId && f.adviceId === adviceId)),
+      { accountId: currentAccountId, adviceId, helpful },
+    ]);
+
+  const handleShareAdvice = (adviceId: string) => {
+    if (!farmerMember || adviceShares.some((x) => x.adviceId === adviceId && x.memberId === farmerMember.id)) return;
+    setAdviceShares((prev) => [...prev, { id: `${Date.now()}`, adviceId, memberId: farmerMember.id, at: NOW_STAMP }]);
+  };
+
+  /** What the signed-in farmer did with warnings and advice, for the drawer and the phone. */
+  const farmerActions: FarmerActions = {
+    confirmedIds: farmerConfirmedIds,
+    onConfirm: handleConfirmWarning,
+    feedback: Object.fromEntries(adviceFeedback.filter((f) => f.accountId === currentAccountId).map((f) => [f.adviceId, f.helpful])),
+    onFeedback: handleAdviceFeedback,
+    share: farmerMember && {
+      cooperative: COOPERATIVE_DATA.cooperativeName,
+      sharedIds: adviceShares.filter((x) => x.memberId === farmerMember.id).map((x) => x.adviceId),
+      onShare: handleShareAdvice,
+    },
+  };
+
   const handleUpdateWarning = (updatedWarning: WarningItem) => {
     // Only the editable fields; delivery totals stay computed from `warningDeliveries`
     const { timeframe, messageEn, severity } = updatedWarning;
@@ -1594,14 +1877,21 @@ export default function App() {
     () => ({
       id: currentAccountId,
       name: role === 'farmer' ? userSettings.fullName : accounts.find((a) => a.id === currentAccountId)?.fullName || '',
-      role: role === 'farmer' ? 'farmer' : 'officer',
-      sector: role === 'farmer' ? userSettings.sector : '',
+      role: role === 'farmer' || role === 'cooperative' ? role : 'officer',
+      sector: role === 'farmer' ? userSettings.sector : accounts.find((a) => a.id === currentAccountId)?.coopDetails?.sector ?? '',
+      joined: chatJoins.filter((j) => j.accountId === currentAccountId).map((j) => j.sector),
+      inCoop: role === 'cooperative' || (role === 'farmer' && !!farmerMember),
     }),
-    [currentAccountId, role, userSettings.fullName, userSettings.sector, accounts]
+    [currentAccountId, role, userSettings.fullName, userSettings.sector, accounts, chatJoins, farmerMember]
+  );
+  const chatStore = useMemo<ChatStore>(() => ({ messages, chatMessages, warnings }), [messages, chatMessages, warnings]);
+  const silencedChats = useMemo(
+    () => chatSilences.filter((s) => s.accountId === currentAccountId).map((s) => s.chatId),
+    [chatSilences, currentAccountId]
   );
   const unreadChats = useMemo(
-    () => computeChatRows(chatViewer, messages, chatMessages, readNotificationIds).filter((r) => r.unread > 0).length,
-    [chatViewer, messages, chatMessages, readNotificationIds]
+    () => computeChatRows(chatViewer, chatStore, readNotificationIds).filter((r) => r.unread > 0 && !silencedChats.includes(r.id)).length,
+    [chatViewer, chatStore, readNotificationIds, silencedChats]
   );
 
   const recordNews = (news: CoopMessage) => {
@@ -1610,10 +1900,9 @@ export default function App() {
   };
 
   const handleReadChat = (chatId: string) => {
-    if (chatKind(chatId) === 'news') {
-      const ids = chatBubbles(chatId, messages, chatMessages).map((b) => newsNotificationId(b.id));
-      setReadNotificationIds((prev) => [...new Set([...prev, ...ids])]);
-    } else {
+    const bellIds = role === 'officer' ? [] : chatBubbles(chatId, chatStore).flatMap((b) => bubbleNotificationId(b) ?? []);
+    if (bellIds.length > 0) setReadNotificationIds((prev) => [...new Set([...prev, ...bellIds])]);
+    if (chatKind(chatId) !== 'news') {
       setChatMessages((prev) =>
         prev.map((m) => (m.chatId === chatId && !m.readBy.includes(currentAccountId) ? { ...m, readBy: [...m.readBy, currentAccountId] } : m))
       );
@@ -1668,24 +1957,74 @@ export default function App() {
     patchChatMessage(b.id, { checkedBy: b.checkedBy ? undefined : chatViewer.name });
     logAudit(b.checkedBy ? "Took the check off a farmer's message" : "Checked a farmer's message", reportNameOf(b.senderName));
   };
-  const handleHideMessage = (b: ChatBubble) => {
-    patchChatMessage(b.id, { hiddenBy: b.hiddenBy ? undefined : chatViewer.name, checkedBy: undefined });
-    logAudit(b.hiddenBy ? "Showed a farmer's message again" : "Hid a farmer's message", reportNameOf(b.senderName));
+  /** The words leave the group for good. What an officer or a leader removes is kept for the administrator. */
+  const handleRemoveMessage = (b: ChatBubble) => {
+    const message = chatMessages.find((m) => m.id === b.id);
+    if (!message || message.removedBy) return;
+    const moderator = isModerator(chatViewer, message.chatId);
+    if (moderator) {
+      setRemovedMessages((prev) => [{ message, removedByName: chatViewer.name, removedAt: NOW_STAMP }, ...prev]);
+      logAudit('Removed a message', `${reportNameOf(message.senderName)} · ${chatTarget(message.chatId)}`);
+    }
+    patchChatMessage(b.id, {
+      removedBy: !moderator ? 'sender' : role === 'officer' ? 'officer' : 'leader',
+      text: '',
+      textRw: undefined,
+      photo: undefined,
+      voice: undefined,
+      warningId: undefined,
+      checkedBy: undefined,
+      reportedBy: undefined,
+    });
+    setToastMessage(moderator ? 'Message removed. The administrator has a copy.' : 'Message deleted');
+  };
+  const handleReportMessage = (b: ChatBubble) => {
+    patchChatMessage(b.id, { reportedBy: [...new Set([...(b.reportedBy ?? []), currentAccountId])] });
+    // A new report shows again in the bell of whoever keeps the group in order
+    setReadNotificationIds((prev) => prev.filter((id) => id !== `reported-${b.id}`));
+  };
+  const handleMute: ChatViewProps['onMute'] = (chatId, personId, name) => {
+    const muted = chatMutes.some((m) => m.chatId === chatId && m.personId === personId);
+    setChatMutes((prev) =>
+      muted ? prev.filter((m) => !(m.chatId === chatId && m.personId === personId)) : [...prev, { chatId, personId, name }]
+    );
+    logAudit(muted ? 'Let a member write again' : 'Muted a member', `${reportNameOf(name)} · ${chatTarget(chatId)}`);
+    setToastMessage(muted ? `${reportNameOf(name)} can write again` : `${reportNameOf(name)} can read but not write`);
   };
 
   const chatProps: ChatViewProps = {
     viewer: chatViewer,
-    messages,
-    chatMessages,
+    store: chatStore,
+    joins: chatJoins,
+    mutes: chatMutes,
+    coopMembers,
     readNotificationIds,
     register: sectorRegister,
     accounts,
-    canWrite: role === 'farmer' || rolePermissions[role].includes('message_members'),
+    canWrite: role === 'farmer' || role === 'cooperative' || rolePermissions[role].includes('message_members'),
     onRead: handleReadChat,
     onSend: handleSendChat,
     onSendNews: handleSendNews,
     onCheck: handleCheckAnswer,
-    onHide: handleHideMessage,
+    onRemove: handleRemoveMessage,
+    onReport: handleReportMessage,
+    onKeep: (b) => patchChatMessage(b.id, { reportedBy: undefined }),
+    onMute: handleMute,
+    silenced: silencedChats,
+    onSilence: (chatId) =>
+      setChatSilences((prev) =>
+        silencedChats.includes(chatId)
+          ? prev.filter((s) => !(s.accountId === currentAccountId && s.chatId === chatId))
+          : [...prev, { accountId: currentAccountId, chatId }]
+      ),
+    onJoin: (sector) =>
+      setChatJoins((prev) =>
+        prev.some((j) => j.accountId === currentAccountId && j.sector === sector) ? prev : [...prev, { accountId: currentAccountId, sector }]
+      ),
+    onLeave: (sector) => setChatJoins((prev) => prev.filter((j) => !(j.accountId === currentAccountId && j.sector === sector))),
+    // The drawer is written for a farmer; the leader's dashboard says who still has to confirm the warning
+    onOpenWarning: (w) =>
+      role === 'farmer' ? handleSelectAlert(w) : setCurrentView(role === 'officer' ? 'warnings' : 'dashboard'),
     onOpenReceipt: (m) => setDrawerContent({ type: 'coop_message', data: m }),
     onOpenWarnings: role === 'officer' ? () => setCurrentView('warnings') : undefined,
   };
@@ -1880,6 +2219,43 @@ export default function App() {
     showToast(`${crop} planting date saved`);
   };
 
+  // The farmer's own calendar: jobs, reminders and last season
+  const setReminder = (itemId: string, on: boolean) =>
+    setCalendarReminders((prev) => {
+      const others = prev.filter((r) => !(r.accountId === currentAccountId && r.itemId === itemId));
+      return on ? [...others, { accountId: currentAccountId, itemId }] : others;
+    });
+
+  const handleToggleReminder = (item: CalendarItem) => {
+    const on = !farmerReminderIds.includes(item.id);
+    setReminder(item.id, on);
+    showToast(on ? 'We will remind you the day before' : 'Reminder removed');
+  };
+
+  const handleSaveFarmJob = (job: { id?: string; title: string; crop: string; date: string }, remind: boolean) => {
+    const id = job.id ?? `demo-${Date.now()}`;
+    const saved: FarmJob = { ...job, id, accountId: currentAccountId };
+    setFarmJobs((prev) => (job.id ? prev.map((j) => (j.id === id ? saved : j)) : [...prev, saved]));
+    setReminder(`job:${id}`, remind);
+    showToast(job.id ? 'Job saved' : 'Job added to your calendar');
+  };
+
+  const handleRemoveFarmJob = (jobId: string) => {
+    setFarmJobs((prev) => prev.filter((j) => j.id !== jobId));
+    setReminder(`job:${jobId}`, false);
+    showToast('Job removed');
+  };
+
+  const handleSavePastSeason = (crop: string, plantedDate: string, harvestDate: string) => {
+    setPastSeasons((prev) => {
+      const existing = prev.find((p) => p.accountId === currentAccountId && p.crop === crop);
+      return existing
+        ? prev.map((p) => (p === existing ? { ...p, plantedDate, harvestDate } : p))
+        : [...prev, { id: `past-demo-${Date.now()}`, accountId: currentAccountId, crop, plantedDate, harvestDate }];
+    });
+    showToast('Last season saved');
+  };
+
   // Training lessons (officer)
   const handleSaveLesson = (lesson: TrainingMaterial) => {
     const isEdit = trainingMaterials.some((m) => m.id === lesson.id);
@@ -1986,6 +2362,10 @@ export default function App() {
   const handleResetDemo = () => {
     setWarnings(INITIAL_WARNINGS);
     setWarningDeliveries(INITIAL_WARNING_DELIVERIES);
+    setWarningConfirmations([]);
+    setWarningReminders([]);
+    setAdviceFeedback([]);
+    setAdviceShares([]);
     setRiskTypes(INITIAL_RISK_TYPES);
     setSectorRegister(INITIAL_SECTOR_REGISTER);
     setReports(INITIAL_52_REPORTS);
@@ -1995,6 +2375,9 @@ export default function App() {
     setCropAdvisories(INITIAL_CROP_ADVISORIES);
     setPlanAheadItems(INITIAL_PLAN_AHEAD_ITEMS);
     setCropPlantings(INITIAL_CROP_PLANTINGS);
+    setFarmJobs(INITIAL_FARM_JOBS);
+    setCalendarReminders(INITIAL_CALENDAR_REMINDERS);
+    setPastSeasons(INITIAL_PAST_SEASONS);
     setCoopJoinRequests(INITIAL_COOP_JOIN_REQUESTS);
     setTrainingMaterials(INITIAL_TRAINING_MATERIALS);
     setTrainingShares(INITIAL_TRAINING_SHARES);
@@ -2015,6 +2398,10 @@ export default function App() {
     setReportSchedules(INITIAL_SCHEDULED_REPORTS);
     setMessages(INITIAL_COOP_MESSAGES);
     setChatMessages(INITIAL_CHAT_MESSAGES);
+    setChatJoins(INITIAL_CHAT_JOINS);
+    setChatMutes([]);
+    setChatSilences([]);
+    setRemovedMessages([]);
     setOpenChat(undefined);
     setSavedItemIds(['plan-4']);
     setReadNotificationIds(['feedback-obs-3', 'feedback-obs-5']);
@@ -2193,6 +2580,11 @@ export default function App() {
               cropRisk={farmerCropRisk}
               planItems={farmerPlanItems}
               cropPhases={farmerCropPhases}
+              calendarItems={farmerCalendarItems}
+              dangers={farmerDangers}
+              reminders={farmerReminderIds}
+              remindersNote={reminderNote(userSettings)}
+              onToggleReminder={reminderChannel(userSettings) === 'off' ? undefined : handleToggleReminder}
               riskLevel={farmerClimateRisk}
               firstName={userSettings.fullName.split(' ')[0]}
               initials={userSettings.fullName.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('')}
@@ -2203,6 +2595,7 @@ export default function App() {
               onSubmitObservation={(r) => handleSubmitObservation(r, { silent: true })}
               notifications={currentRoleNotifications}
               onNotificationClick={handleNotificationClick}
+              actions={farmerActions}
               chat={chatProps}
               unreadChats={unreadChats}
             />
@@ -2315,6 +2708,9 @@ export default function App() {
 
             {currentView === 'notifications' && (
               <AdminNotificationsView
+                key={openRemoved}
+                openRemoved={openRemoved > 0}
+                removedMessages={removedMessages}
                 warnings={warnings}
                 messages={messages}
                 meetings={meetings}
@@ -2326,6 +2722,8 @@ export default function App() {
                 onSaveTemplate={handleSaveTemplate}
                 onSaveVoiceSettings={handleSaveVoiceSettings}
                 onOpenComposer={rolePermissions[role].includes('message_members') ? () => openComposer({ audience: 'All sectors' }) : undefined}
+                farmJobReminders={farmJobReminders}
+                warningReminders={warningReminders}
                 questions={smsQuestions}
                 officers={accounts.filter((a) => a.role === 'officer' && a.status === 'active')}
               />
@@ -2361,10 +2759,8 @@ export default function App() {
                   sectorRegister={sectorRegister}
                   firstName={(accounts.find((a) => a.id === currentAccountId)?.fullName || 'Claudine Mukamana').split(' ')[0]}
                   onNavigateView={setCurrentView}
-                  onShowToast={(msg) => {
-                    setToastMessage(msg);
-                    setTimeout(() => setToastMessage(null), 3000);
-                  }}
+                  reminders={warningReminders}
+                  onRemind={handleRemind}
                 />
               ) : role === 'cooperative' ? (
                 <CooperativeDashboardView
@@ -2510,6 +2906,10 @@ export default function App() {
                   riskTypes={riskTypes}
                   onAddRiskType={handleAddRiskType}
                   sectorRegister={sectorRegister}
+                  reminders={warningReminders}
+                  onRemind={handleRemind}
+                  onExport={rolePermissions[role].includes('export_data') ? handleExportWarnings : undefined}
+                  adviceFeedback={adviceFeedback}
                   onIssueWarning={handleIssueWarning}
                   onEndWarning={handleEndWarning}
                   onUpdateWarning={handleUpdateWarning}
@@ -2540,7 +2940,7 @@ export default function App() {
               />
             )}
 
-            {currentView === 'messages' && (role === 'officer' || role === 'farmer') && (
+            {currentView === 'messages' && (role === 'officer' || role === 'farmer' || role === 'cooperative') && (
               <ChatView key={`${currentAccountId}-${openChat?.click ?? ''}`} {...chatProps} initialChatId={openChat?.id} />
             )}
 
@@ -2583,11 +2983,17 @@ export default function App() {
               <CropCalendarView
                 cropPhases={farmerCropPhases}
                 onSavePlanting={handleSavePlanting}
-                cooperativeMeetings={farmerMeetings}
-                cooperativeBookings={farmerBookings}
-                memberName={farmerMember?.fullName}
-                groupName={farmerMember ? coopGroupRecords.find((g) => g.id === farmerMember.groupId)?.name : undefined}
-                groupRecords={coopGroupRecords}
+                calendarItems={farmerCalendarItems}
+                dangers={farmerDangers}
+                reminders={farmerReminderIds}
+                settings={userSettings}
+                onToggleReminder={handleToggleReminder}
+                onSaveJob={handleSaveFarmJob}
+                onRemoveJob={handleRemoveFarmJob}
+                pastSeasons={pastSeasons.filter((p) => p.accountId === currentAccountId)}
+                onSavePastSeason={handleSavePastSeason}
+                onOpenAlerts={() => setCurrentView('warnings')}
+                onOpenSettings={() => setCurrentView('settings')}
               />
             )}
 
@@ -2714,6 +3120,8 @@ export default function App() {
         onClose={handleCloseDrawer}
         savedItemIds={savedItemIds}
         onToggleSave={handleToggleSaveItem}
+        farmer={role === 'farmer' ? farmerActions : undefined}
+        onAddPhoto={handleAddReportPhoto}
         onRetrySendObservation={handleRetrySendObservation}
         farmerSector={farmerSector}
       />

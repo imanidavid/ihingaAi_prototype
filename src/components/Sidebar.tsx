@@ -39,7 +39,7 @@ interface SidebarProps {
   /** Open sign-in alerts and late data sources, for the administrator (computed in App). */
   openSignInAlerts?: number;
   lateDataSources?: number;
-  /** Chats with something new, for the farmer and the officer (computed in App). */
+  /** Chats with something new, for the farmer, the officer and the cooperative leader (computed in App). */
   unreadChats?: number;
 }
 
@@ -102,6 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const coopNavItems: { id: NavView; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'members', label: 'Members & groups', icon: Users },
+    { id: 'messages', label: 'Messages', icon: MessageSquare },
     { id: 'meetings', label: 'Meetings', icon: CalendarDays },
     { id: 'training', label: 'Sprayers & training', icon: GraduationCap },
     { id: 'settings', label: 'Settings', icon: Settings },

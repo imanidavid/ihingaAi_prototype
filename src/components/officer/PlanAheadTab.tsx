@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarClock, Pencil, Plus, Trash2 } from 'lucide-react';
-import { PlanAheadItem } from '../../types';
-import { NOW_DATE, PLAN_ALL_CROPS, formatPlanDue, parseDMY, planItemsForCrops } from '../../data/musanzeData';
+import { AdviceFeedback, PlanAheadItem } from '../../types';
+import { NOW_DATE, PLAN_ALL_CROPS, adviceFeedbackLine, formatPlanDue, parseDMY, planItemsForCrops } from '../../data/musanzeData';
 import { ConfirmModal, EmptyState, PRIMARY_BUTTON } from '../coop/CoopUi';
 import { PlanAheadModal } from './PlanAheadModal';
 import { PlanDueBlock } from '../PlanDueBlock';
@@ -28,10 +28,12 @@ const GROUPS: { id: 'week' | 'later' | 'season'; title: string; hint: string }[]
  */
 export const PlanAheadTab: React.FC<{
   items: PlanAheadItem[];
+  /** What farmers answered to "Was this helpful?". */
+  feedback: AdviceFeedback[];
   authorName: string;
   onSave: (item: PlanAheadItem) => void;
   onRemove: (itemId: string) => void;
-}> = ({ items, authorName, onSave, onRemove }) => {
+}> = ({ items, feedback, authorName, onSave, onRemove }) => {
   const [editing, setEditing] = useState<PlanAheadItem | 'new' | null>(null);
   const [toRemove, setToRemove] = useState<PlanAheadItem | null>(null);
   const sorted = planItemsForCrops(items, []);
@@ -75,6 +77,9 @@ export const PlanAheadTab: React.FC<{
                       </span>
                       <h4 className="text-[15px] font-semibold text-[#17271D] leading-snug">{item.title}</h4>
                       <p className="text-[13px] text-[#5B665E] leading-snug">{item.reason}</p>
+                      {adviceFeedbackLine(item.id, feedback) && (
+                        <p className="text-[12.5px] font-semibold text-[#1F4A34]">{adviceFeedbackLine(item.id, feedback)}</p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       <button

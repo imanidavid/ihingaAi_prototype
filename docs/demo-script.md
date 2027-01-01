@@ -14,8 +14,10 @@ This script uses the English names.
    bell's "Report to review" opens it in Observations → To review, type Hail.
 3. As Officer: issue Excess rain · High · Muhoza. Muhoza and the district become High;
    Jean-Baptiste (Kinigi) stays Watch and does not receive it.
-4. As Officer: Messages → Kinigi farmers → hide "Yes, spray in the rain", mark "Not tomorrow" as a good answer.
-   Back → Write news → Kinigi → send. As Farmer: Messages → Kinigi farmers shows the hidden and the checked answer;
+4. As Farmer: Messages → Join a group → join Busogo. Kinigi farmers → three dots under "Yes, spray in the rain" →
+   Report. As Officer: the bell's "A message was reported" opens it → three dots → Remove; mark "Not tomorrow" as a good
+   answer. As Admin: the bell shows the removed words → Notifications → Removed messages.
+   As Officer: Write news → Kinigi → send. As Farmer: Kinigi farmers shows the removed and the checked answer;
    Kinigi news → Answer privately → send a photo or a voice message; the officer sees it (in two tabs: straight away).
    News for Busogo only does not reach Jean-Baptiste. Eric Habyarimana's SMS question: write back → As Admin:
    Notifications → From farmers says it is answered.
@@ -50,4 +52,10 @@ This script uses the English names.
 13. As Admin: Users & access → Add user → Eric Habimana, Agricultural officer, eric.h@ihinga.demo,
     +250 788 000 091 → Send invitation (email shown). Sign out → Sign in with eric.h@ihinga.demo →
     set a password → code 246810 → officer dashboard. Sign up shows the farmer option only.
-14. [Reset demo] restores everything in every role.
+14. As Farmer: My season plan → tap Thu 01/10 → Add my own job → "Look for pests" → Save → it shows with "Reminder on". Print my calendar
+    lists it. As Admin: Notifications → Going out next shows "Farm job reminder: Look for pests". As Officer: end Late Blight
+    Threat → its danger days leave the farmer's calendar.
+15. As Officer: Warnings → Heavy Rain Influx → Remind 579 → "579 farmers reminded today"; Export report downloads a CSV. As Farmer: the bell asks
+    "Did you see this warning?" → Acknowledge warning. Advice → Show me how → Yes, Share, Download. As Officer: 1,062 of 1,640 confirmed, and
+    "1 of 1 farmer said this helped" beside the advice. As Cooperative leader: Kinigi growers 65 of 82, and the shared advice is in the bell.
+16. [Reset demo] restores everything in every role.

@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, CheckCheck, Megaphone, Pause, Play, Users } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Pause, Play, ShieldCheck } from 'lucide-react';
 import { getLanguage } from '../../i18n/translate';
 import { sectorPhoto } from '../../data/chatData';
-import type { ChatMessage } from '../../types';
+import { RISK_LEVEL_COLORS, farmerRiskWord, farmlandImg } from '../../data/musanzeData';
+import type { ChatMessage, RiskLevel, WarningItem } from '../../types';
 
 export const initialsOf = (name: string) =>
   name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
@@ -17,57 +18,91 @@ export const Words: React.FC<{ message: Pick<ChatMessage, 'text' | 'textRw'>; cl
   );
 };
 
-/** Round picture: a person's initials, or the photo of a sector with what kind of chat it is. */
-export const ChatAvatar: React.FC<{ name?: string; sector?: string; kind: 'person' | 'group' | 'news'; size?: number }> = ({
+/** A person's initials in a circle; a sector, its news or a cooperative as a photo with soft corners. */
+export const ChatAvatar: React.FC<{ name?: string; sector?: string; kind: 'person' | 'group' | 'coop' | 'news'; officer?: boolean; size?: number }> = ({
   name = '',
   sector = '',
   kind,
+  officer = false,
   size = 52,
-}) => {
-  if (kind === 'person') {
-    return (
-      <span
-        lang="und"
-        aria-hidden="true"
-        style={{ width: size, height: size, fontSize: size * 0.34 }}
-        className="rounded-full bg-[#1F4A34] text-white font-semibold flex items-center justify-center flex-shrink-0"
-      >
-        {initialsOf(name)}
-      </span>
-    );
-  }
-  const KindIcon = kind === 'news' ? Megaphone : Users;
+}) =>
+  kind === 'person' ? (
+    <span
+      lang="und"
+      aria-hidden="true"
+      style={{ width: size, height: size, fontSize: size * 0.34 }}
+      className={`rounded-full font-semibold flex items-center justify-center flex-shrink-0 ${officer ? 'bg-[#1F4A34] text-white' : 'bg-[#E4ECDB] text-[#1F4A34]'}`}
+    >
+      {officer ? <ShieldCheck style={{ width: size * 0.56, height: size * 0.56 }} strokeWidth={1.75} /> : initialsOf(name)}
+    </span>
+  ) : (
+    <img src={chatPhoto(kind, sector)} alt="" style={{ width: size, height: size }} className="rounded-[12px] object-cover flex-shrink-0" />
+  );
+
+export const chatPhoto = (kind: 'group' | 'coop' | 'news', sector: string) => (kind === 'coop' ? farmlandImg : sectorPhoto(sector, kind));
+
+/** Who speaks with authority: a full green mark for the officer, a lighter one for a cooperative's leader. */
+export const RoleMark: React.FC<{ role: ChatMessage['senderRole'] }> = ({ role }) =>
+  role === 'officer' ? (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1F4A34] text-white text-[12px] font-semibold whitespace-nowrap">
+      <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2} />
+      <span>Agricultural officer</span>
+    </span>
+  ) : role === 'cooperative' ? (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[rgba(31,74,52,0.30)] text-[#1F4A34] text-[11.5px] font-medium whitespace-nowrap">
+      Cooperative leader
+    </span>
+  ) : null;
+
+const RISK_MARK = 'inline-flex px-2 py-0.5 rounded-full text-[12px] font-semibold whitespace-nowrap flex-shrink-0';
+export const RiskMark: React.FC<{ level: RiskLevel }> = ({ level }) => (
+  <span className={RISK_MARK} style={{ backgroundColor: RISK_LEVEL_COLORS[level], color: level === 'Watch' ? '#17271D' : '#FFFFFF' }}>
+    {farmerRiskWord(level)}
+  </span>
+);
+
+export const warningTitle = (w: WarningItem) => w.farmerTitle ?? w.title;
+
+/** An official warning inside a chat. */
+export const WarningCard: React.FC<{ warning: WarningItem; onOpen: () => void }> = ({ warning, onOpen }) => {
+  const ended = warning.status !== 'Active';
   return (
-    <span className="relative block flex-shrink-0" style={{ width: size, height: size }} aria-hidden="true">
-      <img src={sectorPhoto(sector, kind)} alt="" className="block w-full h-full rounded-full object-cover" />
-      <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#1F4A34] border-2 border-[#FBFCF8] text-white flex items-center justify-center">
-        <KindIcon className="w-2.5 h-2.5" strokeWidth={2.5} />
+    <span className="block my-1 max-w-[440px]">
+      <span className="flex flex-wrap items-center gap-2">
+        {ended ? <span className="text-[13px] font-medium text-[#5B665E]">This warning has ended</span> : <RiskMark level={warning.severity} />}
       </span>
+      <span className="block mt-1.5 text-[16px] font-semibold leading-snug text-[#17271D]">{warningTitle(warning)}</span>
+      <span className="block mt-0.5 text-[14px] leading-snug text-[#17271D]">{warning.farmerAction ?? warning.recommendedActions[0]}</span>
+      <span className="block mt-1 text-[13px] text-[#5B665E]">{warning.affectedArea}</span>
+      {!ended && (
+        <button type="button" onClick={onOpen} className="mt-1.5 py-1 text-[14px] font-semibold text-[#1F4A34] underline cursor-pointer">
+          Read the warning
+        </button>
+      )}
     </span>
   );
 };
 
-/** One tick: sent. Two ticks: delivered. Two green ticks: read. */
-export const Ticks: React.FC<{ messageId: string; read: boolean; label?: string }> = ({ messageId, read, label }) => {
-  // A message written just now shows one tick for a moment, then two
-  const sentAt = Number(messageId.match(/-(\d{13})/)?.[1] ?? 0);
-  const [delivered, setDelivered] = useState(Date.now() - sentAt > 1200);
-  useEffect(() => {
-    if (delivered) return;
-    const timer = setTimeout(() => setDelivered(true), 1200);
-    return () => clearTimeout(timer);
-  }, [delivered]);
-  const TickIcon = delivered ? CheckCheck : Check;
-  const word = !delivered ? 'Message sent' : read ? 'Message read' : 'Message delivered';
-  return (
-    <span className="inline-flex items-center gap-1">
-      {label && delivered && <span>{label}</span>}
-      <span role="img" aria-label={word} title={word} className={read && delivered ? 'text-[#3E8E55]' : 'text-[#5B665E]'}>
-        <TickIcon className="w-4 h-4" strokeWidth={2} />
-      </span>
-    </span>
+export const REMOVED_TEXT = {
+  sender: 'This message was deleted',
+  officer: 'Removed by the officer',
+  leader: 'Removed by the cooperative leader',
+} as const;
+
+/** A message in one line: its words, or what it is. */
+export const MessageLine: React.FC<{ message: ChatMessage; warning?: WarningItem; className?: string }> = ({ message, warning, className }) =>
+  message.removedBy ? (
+    <span className={className}>{REMOVED_TEXT[message.removedBy]}</span>
+  ) : message.text ? (
+    <Words message={message} className={className} />
+  ) : (
+    <span className={className}>{warning ? warningTitle(warning) : message.voice ? 'Voice message' : 'Photo'}</span>
   );
-};
+
+/** What happened to a message you sent, in words. */
+export const Receipt: React.FC<{ read: boolean; readers?: number }> = ({ read, readers = 0 }) => (
+  <span>{!read ? 'Sent' : readers > 0 ? `Read by ${readers}` : 'Seen'}</span>
+);
 
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
